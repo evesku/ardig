@@ -41,6 +41,22 @@ Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og me
 
 Listen «Merknader» i panelet har alle flatene med feil eller merknader, med regelbruddene først. Klikk på en linje for å gå til flaten, eller bruk F8 for den neste og Shift+F8 for den forrige. Når du har rettet en merknad, forsvinner den fra listen, og F8 fortsetter fra samme sted.
 
+Arbeidslisten «Jordbruksarealer» i panelet tar deg gjennom alle flatene med fulldyrka jord, overflatedyrka jord og innmarksbeite:
+
+- **Mellomrom** godkjenner flaten og går til den neste. Det første trykket går til den første flaten.
+- **Shift+Mellomrom** angrer den siste godkjenningen, og går tilbake til flaten.
+- Knappene i panelet gjør det samme. Der kan du også hoppe over en flate, eller begynne på nytt.
+
+Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, og «Tegn om» er på til du trykker Esc. Har du valgt en naboflate også, blir den godkjent samtidig. En flate som blir skog går ut av listen, og en ny flate med jordbruksareal kommer inn. ARDig husker hvor langt du er kommet til neste gang du åpner filen, eller filen du har lagret endringene i. Det ligger i en egen mappe på maskinen, og ikke i SOSI-filen. Hvilke flater listen har, står under `arbeidsliste` i spesifikasjonen.
+
+«Skanning» tar deg over hele kartet, rute for rute:
+
+- Zoom til målestokken du vil bruke, og trykk **R**. Rutene går i striper fra nord mot sør, og overlapper litt.
+- **Mellomrom** merker ruten som sett og går til den neste, og **Shift+Mellomrom** går tilbake. Har du zoomet inn for å se nærmere på noe, går den neste ruten tilbake til målestokken du skanner i.
+- Vil du bruke en annen målestokk videre, zoomer du og trykker R igjen. R uten å ha zoomet avslutter.
+
+Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flytter kartet. Steder uten flater hoppes over. ARDig husker også hva du har sett til neste gang.
+
 Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.

@@ -53,6 +53,15 @@ class NewBoundary:
 
 
 @dataclass(frozen=True)
+class WorklistDefinition:
+    """Flatene brukeren skal gå gjennom én etter én."""
+
+    name: str
+    property: str
+    values: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Specification:
     name: str
     version: str
@@ -64,6 +73,7 @@ class Specification:
     """Egenskapene som skal ha fotodatoen når et objekt er tegnet eller vurdert på nytt."""
     registration: tuple[str, ...] = ()
     """Egenskapene som kan få en fast verdi på alt som endres. Verdiene står i ``codes``."""
+    worklist: WorklistDefinition | None = None
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -125,7 +135,7 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    optional = {"kilde", "koder", "ny_grense", "fotodato", "registrering"}
+    optional = {"kilde", "koder", "ny_grense", "fotodato", "registrering", "arbeidsliste"}
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
@@ -160,7 +170,18 @@ def parse_specification(
         new_boundary=_new_boundary(fields.get("ny_grense")),
         photo_dates=tuple(str(name).upper() for name in dates),
         registration=registration,
+        worklist=_worklist(fields.get("arbeidsliste")),
     )
+
+
+def _worklist(data: Any) -> WorklistDefinition | None:
+    if data is None:
+        return None
+    fields = _fields(data, "arbeidsliste", {"navn", "egenskap", "verdier"})
+    if not isinstance(fields["egenskap"], str):
+        raise SpecError("arbeidsliste: egenskap må være et navn")
+    values = _value_set(fields["verdier"], "arbeidsliste: verdier")
+    return WorklistDefinition(str(fields["navn"]), fields["egenskap"].upper(), values)
 
 
 def _new_boundary(data: Any) -> NewBoundary | None:
