@@ -29,11 +29,15 @@ Arealet i dekar står på flatene der det er plass, og for flaten under pekeren 
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
+Listen «Merknader» i panelet har alle flatene med feil eller merknader, med regelbruddene først. Klikk på en linje for å gå til flaten, eller bruk F8 for den neste og Shift+F8 for den forrige. Når du har rettet en merknad, forsvinner den fra listen, og F8 fortsetter fra samme sted.
+
 Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
+
+Endringer som ikke er lagret, blir kopiert til en egen mappe noen sekunder etter hver endring: `~/.local/share/ardig/sikkerhetskopier` på Linux, og `%LOCALAPPDATA%\ardig\sikkerhetskopier` på Windows. Krasjer programmet, spør ARDig neste gang om du vil hente dem fram. Kopien slettes når du lagrer, angrer alt eller lukker uten å lagre.
 
 ## Kommandolinjen
 

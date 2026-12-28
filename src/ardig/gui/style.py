@@ -36,6 +36,12 @@ AREA_TYPES = {
     "82": ("Hav", "204,254,254"),
     "99": ("Ikke kartlagt", "255,255,255"),
 }
+LABEL_CANDIDATES = 0.2
+"""Plassene QGIS prøver for et arealtall, per kvadratcentimeter av flaten.
+
+Standarden er 2,5. Da går nesten hele tegnetiden med til å prøve plasser i de
+største flatene, og nesten ingen flere tall får plass.
+"""
 VERTEX_SCALE = 2500
 """Punktene på grensene tegnes bare når kartet er nærmere enn dette."""
 
