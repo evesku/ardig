@@ -1,8 +1,11 @@
-"""Nedtrekkslister for egenskapene til den valgte flaten.
+"""Nedtrekkslister for egenskapene til flatene som er valgt.
 
 Listene viser bare verdier som er lovlige sammen med dem over. Når en verdi
 endres, beholdes de andre hvis de fortsatt er lovlige. Ingenting endres i
 dokumentet før alle verdiene er på plass.
+
+Er flere flater valgt, gjelder et valg alle. En egenskap lenger ned beholdes på
+hver flate der den fortsatt er lovlig, så flatene kan ha ulike verdier.
 """
 
 from __future__ import annotations
@@ -24,23 +27,23 @@ class Choice(QComboBox):
 
 
 class PropertyEditor(QWidget):
-    chosen = pyqtSignal(dict)
-    """Nye verdier for egenskapene som er endret, når alle er valgt."""
+    chosen = pyqtSignal(object)
+    """Nye verdier for egenskapene som er endret, når alle er valgt. Én ``dict`` for hver flate."""
 
     def __init__(self):
         super().__init__()
         self._rule: AllowedCombinations | None = None
         self._codes: Mapping[str, Mapping[str, str]] = {}
-        self._old: list[str] = []
-        self._values: list[str | None] = []
+        self._old: list[list[str]] = []
+        self._values: list[list[str | None]] = []
         self.choices: dict[str, Choice] = {}
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setVerticalSpacing(6)
         self._grid.setColumnStretch(1, 1)
 
-    def edit(self, rule: AllowedCombinations, codes: Mapping[str, Mapping[str, str]], values: list[str]) -> None:
-        """Vis verdiene til et objekt. Halvferdige valg for det forrige forkastes."""
+    def edit(self, rule: AllowedCombinations, codes: Mapping[str, Mapping[str, str]], values: list[list[str]]) -> None:
+        """Vis verdiene til hver av flatene. Halvferdige valg fra før forkastes."""
         if rule is not self._rule:
             self._build(rule)
         self._rule, self._codes, self._old = rule, codes, values
@@ -64,9 +67,10 @@ class PropertyEditor(QWidget):
 
     def _refresh(self) -> None:
         for row, (name, choice) in enumerate(self.choices.items()):
-            value, before = self._values[row], self._values[:row]
+            found = {values[row] for values in self._values}
+            value = found.pop() if len(found) == 1 else None
             choice.clear()
-            options = [] if None in before else self._rule.options(before)
+            options = self._options(row)
             choice.setEnabled(len(options) > 1 or (bool(options) and value not in options))
             for option in options:
                 choice.addItem(self._name(name, option), option)
@@ -74,17 +78,30 @@ class PropertyEditor(QWidget):
                 choice.setCurrentIndex(options.index(value))
             else:
                 # Tom, eller en verdi som finnes i filen uten å være lovlig her.
-                choice.setPlaceholderText(f"{self._name(name, value)} (ikke lovlig)" if value else "Velg …")
+                missing = "Flere verdier" if found and None not in found else "Velg …"
+                choice.setPlaceholderText(f"{self._name(name, value)} (ikke lovlig)" if value else missing)
                 choice.setCurrentIndex(-1)
 
+    def _options(self, row: int) -> list[str]:
+        """Verdiene som er lovlige på alle flatene, med det som er valgt over."""
+        above = {tuple(values[:row]) for values in self._values}
+        if any(None in before for before in above):
+            return []
+        return sorted(set.intersection(*(set(self._rule.options(before)) for before in above)))
+
     def _activated(self, row: int) -> None:
-        choice = list(self.choices.values())[row]
-        self._values = self._rule.complete([*self._values[:row], choice.currentData()], self._old)
+        value = list(self.choices.values())[row].currentData()
+        self._values = [
+            self._rule.complete([*values[:row], value], old) for values, old in zip(self._values, self._old)
+        ]
         self._refresh()
-        if None in self._values:
+        if any(None in values for values in self._values):
             return
-        new = {n: v for n, v, old in zip(self.choices, self._values, self._old) if v != old}
-        if new:
+        new = [
+            {name: value for name, value, before in zip(self.choices, values, old) if value != before}
+            for values, old in zip(self._values, self._old)
+        ]
+        if any(new):
             self.chosen.emit(new)
 
     def _name(self, name: str, value: str) -> str:

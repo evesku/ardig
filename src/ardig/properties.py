@@ -23,48 +23,55 @@ PROTECTED = {"REF", "OBJTYPE", "KP", *COORDINATE_NAMES}
 class PropertyResult:
     document: Document
     problems: tuple[Problem, ...]
-    """Alle regelbrudd objektet har etter endringen."""
+    """Alle regelbrudd objektene har etter endringen."""
     new_problems: tuple[Problem, ...]
     """De av dem som ikke var der fra før."""
 
 
 def set_properties(
     document: Document,
-    serial: int,
+    serials: int | Iterable[int],
     values: Mapping[str, str],
     specification: Specification | None = None,
 ) -> PropertyResult:
-    """Gi egenskaper på et objekt nye verdier. Dokumentet inn endres aldri.
+    """Gi egenskaper på ett eller flere objekter nye verdier. Dokumentet inn endres aldri.
 
     Alle verdiene settes samlet, så reglene ser bare det ferdige resultatet.
-    Egenskapene må finnes på objektet fra før og ha nøyaktig én verdi.
+    Egenskapene må finnes på hvert objekt fra før og ha nøyaktig én verdi.
     """
-    old = document.by_serial.get(serial)
-    if old is None:
-        raise SosiError(f"Objekt {serial} finnes ikke")
-    index = document.groups.index(old)
-    changes: dict[str, tuple[Token, str]] = {}
+    wanted = {serials} if isinstance(serials, int) else set(serials)
+    if missing := sorted(wanted - document.by_serial.keys()):
+        raise SosiError(f"Objekt {missing[0]} finnes ikke")
+    indexes = [index for index, group in enumerate(document.groups) if group.serial in wanted]
+    texts: dict[str, str] = {}
     for given, value in values.items():
         name = given.lstrip(".").upper()
         if name in PROTECTED:
             raise SosiError(f"{name} kan ikke endres som egenskap")
-        if name in changes:
+        if name in texts:
             raise SosiError(f"{name} er oppgitt flere ganger")
         text = quote(value)
         try:
             text.encode(document.encoding)
         except UnicodeEncodeError:
             raise SosiError(f"{name}: «{value}» kan ikke skrives i tegnsettet til filen") from None
-        changes[name] = (_value_token(old, name), text)
+        texts[name] = text
 
-    result = document.replace({index: changes.values()})
+    result = document.replace(
+        {
+            index: [(_value_token(document.groups[index], name), text) for name, text in texts.items()]
+            for index in indexes
+        }
+    )
     # Egenskaper påvirker ikke geometrien, så kontrollen av flatene gjelder fortsatt.
     result.known_problems = dict(document.known_problems)
 
     before = after = []
     if specification:
-        before = [p for p in specification.check_group(document, old) if not p.advisory]
-        after = [p for p in specification.check_group(result, result.groups[index]) if not p.advisory]
+        before, after = (
+            [p for i in indexes for p in specification.check_group(d, d.groups[i]) if not p.advisory]
+            for d in (document, result)
+        )
     return PropertyResult(
         document=result,
         problems=tuple(after),

@@ -49,7 +49,8 @@ class Session:
         """Som ``preview``, men uten kontroll. Til visning mens noe tegnes."""
         return sketch_tool(self.registry, tool, self.document, values, self.specification)
 
-    def run(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
+    def run(self, tool: str, values: Mapping[str, Any], *more: Mapping[str, Any]) -> ToolRun:
+        """Kjør et verktøy. Med ``more`` kjøres det flere ganger, som angres i ett steg."""
         result = run_tool(
             self.registry,
             tool,
@@ -58,6 +59,7 @@ class Session:
             self.specification,
             self.photo_date,
             self.registration,
+            more,
         )
         if result.document is self.document:
             return result  # verktøyet ga bare meldinger, så det er ingenting å angre

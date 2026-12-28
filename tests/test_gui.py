@@ -256,7 +256,10 @@ def test_panel_shows_the_surface_under_the_pointer(window):
     assert shown(window)[:3] == ["Myr", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
     assert shown(window)[-1].endswith(SMALL)
     move_mouse(window, (6600050, 100300))
-    assert shown(window) == ["Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre."]
+    assert shown(window) == [
+        "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, "
+        "og hold Shift for å velge flere."
+    ]
 
 
 def test_panel_compares_areas_while_dragging(window):
@@ -320,9 +323,9 @@ def test_small_surfaces_are_marked_while_editing(window, only_areas):
     assert window._layers.marked not in window.canvas.layers()
 
 
-def click(window, n, e):
+def click(window, n, e, key=Qt.KeyboardModifier.NoModifier):
     move_mouse(window, (n, e))
-    QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, n, e))
+    QTest.mouseClick(window.canvas.viewport(), LEFT, key, pixel(window, n, e))
 
 
 def choices(window) -> list[str]:
@@ -365,6 +368,42 @@ def test_clicked_surface_can_be_edited(window, only_areas):
     window.undo()
     assert choices(window)[0] == "Fulldyrka jord"
     assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+
+def test_several_surfaces_are_changed_in_one_step(window, only_areas):
+    names = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
+    shift = Qt.KeyboardModifier.ShiftModifier
+
+    def values(serial):
+        return [window.session.document.by_serial[serial].values(name)[0] for name in names]
+
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    click(window, 6600020, 100180, shift)
+    assert window._selected is None and not window._split.isEnabled() and not window._merge.isEnabled()
+    assert "2 flater er valgt" in shown(window) and "19,60 daa" in shown(window)
+    assert choices(window) == ["Flere verdier", "Flere verdier", "Flere verdier", "Jorddekt"]
+    # Treslagene som kan velges må være lovlige på begge flatene, og fulldyrka jord har ingen.
+    assert not window._surface.editor.choices["ARTRESLAG"].isEnabled()
+
+    # Skogen beholder treslaget sitt, men et valg gjelder begge.
+    choose(window, "ARTYPE", "Skog")
+    assert choices(window) == ["Skog", "Velg …", "Velg …", "Velg …"]
+    choose(window, "ARTRESLAG", "Lauvskog")
+    choose(window, "ARSKOGBON", "Høy")
+    assert values(5) == values(6) == ["30", "32", "14", "44"]
+    assert message(window).startswith("2 flater er endret: Lauvskog, Høy")
+    assert choices(window) == ["Skog", "Lauvskog", "Høy", "Jorddekt"]
+
+    window.undo()
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    assert not window.session.can_undo and "2 flater er valgt" in shown(window)
+
+    # Shift på en valgt flate tar den bort, og utenfor flatene skjer ingenting.
+    click(window, 6600050, 100030, shift)
+    assert window._selected is not None and "Flate 6" in shown(window)
+    click(window, 6600050, 100300, shift)
+    assert "Flate 6" in shown(window)
 
 
 def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas):
@@ -1002,7 +1041,7 @@ app.initQgis()
 window = Window()
 window.open(test_gui.FILE)
 window._select(window._layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
-window._change_properties({{"ARTYPE": "22"}})
+window._change_properties([{{"ARTYPE": "22"}}])
 window._backup.write()
 os._exit(1)
 """
@@ -1063,9 +1102,9 @@ def test_the_list_follows_changes(window, only_areas):
     assert window.open(only_areas)
     before = remarks(window)
     window._select(window._layers.surface_at(QgsPointXY(100150, 6600050)))
-    window._change_properties({"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"})
+    window._change_properties([{"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"}])
     changed = remarks(window)
-    window._change_properties({"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"})
+    window._change_properties([{"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"}])
     # Et brudd på en regel står foran de veiledende merknadene.
     assert remarks(window)[0] == "7" and "ikke lovlig" in window._remarks_list.list.item(0).text()
     window.undo()

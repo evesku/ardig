@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from decimal import Decimal
 from pathlib import Path
 
 from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsSettings
@@ -178,8 +179,8 @@ class Window(QMainWindow):
         self._extensions.left.connect(self._stop_tool)
         self._extensions.add_requested.connect(self._add_extension)
 
-        self._selected: int | None = None
-        """Gruppenummeret til den valgte flaten."""
+        self._chosen: list[int] = []
+        """Gruppenumrene til flatene som er valgt."""
         self._outline = QgsRubberBand(self.canvas, Qgis.GeometryType.Polygon)
         self._outline.setFillColor(QColor(0, 0, 0, 0))
         self._outline.setStrokeColor(QColor(0, 90, 200))
@@ -616,26 +617,44 @@ class Window(QMainWindow):
         findings = map(str, (*result.new.rules, *result.new.findings))
         self.statusBar().showMessage(". ".join([text, "Den minste er valgt, så du kan endre den", *findings]))
 
-    def _click(self, point: QgsPointXY | None) -> None:
-        self._select(self._layers.surface_at(point) if point else None)
+    @property
+    def _selected(self) -> int | None:
+        """Gruppenummeret til den valgte flaten. None når ingen eller flere er valgt."""
+        return self._chosen[0] if len(self._chosen) == 1 else None
+
+    def _click(self, point: QgsPointXY | None, adding: bool) -> None:
+        index = self._layers.surface_at(point) if point else None
+        if not adding:
+            self._select(index)
+        elif index in self._chosen:
+            self._choose([other for other in self._chosen if other != index])
+        elif index is not None:
+            self._choose([*self._chosen, index])
         self._show_surface(self._pointer)
 
     def _select(self, index: int | None) -> None:
         """Velg flaten som skal kunne endres. None fjerner valget."""
-        self._selected = index
-        self._remarks_list.follow(index)
+        self._choose([] if index is None else [index])
+
+    def _choose(self, indexes: list[int]) -> None:
+        """Velg flatene som skal kunne endres samlet."""
+        self._chosen = indexes
+        self._remarks_list.follow(indexes[-1] if indexes else None)
         self._outline.reset(Qgis.GeometryType.Polygon)
-        rule = None
-        if index is not None:
-            self._outline.setToGeometry(self._layers.outline(index), self._layers.surfaces)
-            rule, values = self._editable(index)
-            if rule:
-                self._surface.editor.edit(rule, self.session.specification.codes, values)
-            else:
-                self.statusBar().showMessage("Egenskapene til flaten kan ikke endres her")
+        for index in indexes:
+            self._outline.addGeometry(self._layers.outline(index), self._layers.surfaces)
+        found = [self._editable(index) for index in indexes]
+        rule = found[0][0] if found else None
+        if any(other is not rule for other, _ in found):
+            rule = None
+        if rule:
+            self._surface.editor.edit(rule, self.session.specification.codes, [values for _, values in found])
+        elif indexes:
+            which = "flaten" if len(indexes) == 1 else "disse flatene samlet"
+            self.statusBar().showMessage(f"Egenskapene til {which} kan ikke endres her")
         for action in (self._split, self._merge):
-            action.setEnabled(index is not None)
-        if index is None and (self._split.isChecked() or self._merge.isChecked()):
+            action.setEnabled(self._selected is not None)
+        if self._selected is None and (self._split.isChecked() or self._merge.isChecked()):
             self._stop_tool()
         self._editing = rule is not None
         self._surface.set_editing(self._editing)
@@ -647,21 +666,33 @@ class Window(QMainWindow):
         values = [object_value(group, name) for name in rule.properties] if rule else []
         return (None, []) if None in values else (rule, values)
 
-    def _change_properties(self, values: dict[str, str]) -> None:
-        serial = self.session.document.groups[self._selected].serial
+    def _change_properties(self, values: list[dict[str, str]]) -> None:
+        """Gi hver av de valgte flatene sine nye verdier, i ett steg som kan angres."""
+        together: dict[tuple[tuple[str, str], ...], list[int]] = {}
+        for index, new in zip(self._chosen, values):
+            if new:
+                together.setdefault(tuple(new.items()), []).append(self.session.document.groups[index].serial)
+        steps = [
+            {"objekt": serials, "sett": [f"{name}={value}" for name, value in new]}
+            for new, serials in together.items()
+        ]
         try:
-            result = self.session.run(
-                "endre", {"objekt": serial, "sett": [f"{name}={value}" for name, value in values.items()]}
-            )
+            result = self.session.run("endre", *steps)
         except FAILURES as error:
-            self._select(self._selected)
+            self._choose(self._chosen)
             self.statusBar().showMessage(f"Ikke endret. {error}")
             return
         self._show(self.session.previous)
         codes = self.session.specification.codes
-        names = [codes.get(name, {}).get(value, value) for name, value in values.items()]
+        first, *others = together
+        common = [(name, value) for name, value in first if all((name, value) in other for other in others)]
+        names = ", ".join(codes.get(name, {}).get(value, value) for name, value in common)
+        serials = [serial for step in steps for serial in step["objekt"]]
+        which = f"Flate {serials[0]} er endret" if len(serials) == 1 else f"{len(serials)} flater er endret"
         new = [str(problem) for problem in (*result.new.rules, *result.new.findings)]
-        self.statusBar().showMessage(". ".join([f"Flate {serial} er endret: {', '.join(names)}", *new]))
+        if len(new) > 3:
+            new = [*new[:2], f"{len(new) - 2} merknader til"]
+        self.statusBar().showMessage(". ".join([f"{which}: {names}" if names else which, *new]))
 
     def _show(self, before: Document) -> None:
         document = self.session.document
@@ -676,9 +707,9 @@ class Window(QMainWindow):
         self._finder.update(document, changed)
         self._legend.fill(self._layers.area_types)
         self._fill_remarks()
-        if self._selected in changed:
-            exists = self._selected < len(document.groups) and document.groups[self._selected].name == "FLATE"
-            self._select(self._selected if exists else None)
+        if changed.intersection(self._chosen):
+            groups = document.groups
+            self._choose([i for i in self._chosen if i < len(groups) and groups[i].name == "FLATE"])
         self._show_surface(self._pointer)
         self._refresh_actions()
 
@@ -767,6 +798,11 @@ class Window(QMainWindow):
             return  # Panelet viser arealet før og etter så lenge punktet dras.
         if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)):
             return  # Panelet viser arealet slik det blir.
+        if len(self._chosen) > 1:
+            areas = (self._layers.areas.get(index, Decimal(0)) for index in self._chosen)
+            with_remarks = sum(index in self._layers.remarks for index in self._chosen)
+            self._surface.show_selection(len(self._chosen), sum(areas), with_remarks, self._editing)
+            return
         index = self._selected
         if index is None and self._layers and point:
             index = self._layers.surface_at(point)
