@@ -1,9 +1,10 @@
 navn: FKB-AR5
-versjon: 5.0.1
+versjon: 5.0.1 og 5.1
 kilde: https://dokument.geonorge.no/produktspesifikasjoner/fkb-ar5/Versjon 5.0.1/fkb-ar5-501.pdf
 
 regler:
   # Vedlegg C i produktspesifikasjonen: 106 lovlige kombinasjoner.
+  # Listen er hentet fra versjon 5.0.1, og er ikke endret i 5.1.
   # En liste på en plass betyr at hver av verdiene er lovlig der.
   - id: AR5-KLASSE
     type: lovlige_kombinasjoner

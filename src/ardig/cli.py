@@ -7,6 +7,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 
+from .properties import set_properties
 from .rules import SpecError, Specification, load_specification
 from .sosi import Document, SosiError
 from .topology import EditRejected, check, move_point
@@ -26,16 +27,23 @@ def main(argv: list[str] | None = None) -> int:
     move.add_argument("--kurve", type=int, required=True, help="serienummeret til kurven")
     move.add_argument("--punkt", type=int, required=True, help="punktnummer på kurven, fra 1")
     move.add_argument("--til", type=Decimal, nargs=2, required=True, metavar=("NORD", "ØST"))
+    edit = commands.add_parser("endre", help="endre egenskaper på et objekt og skriv en ny fil")
+    edit.add_argument("fil", type=Path)
+    edit.add_argument("ut", type=Path)
+    edit.add_argument("--objekt", type=int, required=True, help="serienummeret til objektet")
+    edit.add_argument("--sett", nargs="+", required=True, metavar="NAVN=VERDI")
+    edit.add_argument("--spesifikasjon", help="avvis endringer som bryter reglene: fkb-ar5 eller en YAML-fil")
     args = parser.parse_args(argv)
 
     try:
         data = args.fil.read_bytes()
         document = Document.from_bytes(data)
         if args.command == "kontroll":
-            specification = load_specification(args.spesifikasjon) if args.spesifikasjon else None
-            return _control(document, data, specification)
+            return _control(document, data, _specification(args.spesifikasjon))
         if args.ut.exists():
             raise SosiError(f"{args.ut} finnes fra før og blir ikke overskrevet")
+        if args.command == "endre":
+            return _edit(document, args)
         result = move_point(document, args.kurve, args.punkt - 1, document.from_world(*args.til))
         result.document.write(args.ut)
     except EditRejected as error:
@@ -53,6 +61,32 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
     if result.area_extended:
         print("OMRÅDE i filhodet er utvidet")
+    return 0
+
+
+def _specification(source: str | None) -> Specification | None:
+    return load_specification(source) if source else None
+
+
+def _edit(document: Document, args: argparse.Namespace) -> int:
+    values: dict[str, str] = {}
+    for pair in args.sett:
+        name, equals, value = pair.partition("=")
+        if not name or not equals:
+            raise SosiError(f"{pair} må skrives som NAVN=VERDI")
+        if name in values:
+            raise SosiError(f"{name} er oppgitt flere ganger")
+        values[name] = value
+    result = set_properties(document, args.objekt, values, _specification(args.spesifikasjon))
+    if result.new_problems:
+        print("Endringen bryter reglene, og ingen fil er skrevet:", file=sys.stderr)
+        for problem in result.new_problems:
+            print(f"  {problem}", file=sys.stderr)
+        return 1
+    result.document.write(args.ut)
+    print(f"Skrev {args.ut}")
+    for problem in result.problems:
+        print(f"Regelbrudd fra før: {problem}")
     return 0
 
 

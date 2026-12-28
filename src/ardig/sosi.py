@@ -42,6 +42,21 @@ class SosiError(ValueError):
     """Filen kan ikke tolkes sikkert."""
 
 
+def unquote(text: str) -> str:
+    """Verdien uten anførselstegn rundt."""
+    mark = text[0]
+    return text[1:-1].replace(mark * 2, mark) if mark in "\"'" else text
+
+
+def quote(value: str) -> str:
+    """Verdien slik den skal stå i filen, med anførselstegn bare når det trengs."""
+    if re.search(r"[\x00-\x1f\x85\u2028\u2029]", value):
+        raise SosiError("En verdi kan ikke ha linjeskift eller andre styretegn")
+    if re.fullmatch(r"[^\s!.:&()\"'][^\s!&\"']*", value):
+        return value
+    return '"' + value.replace('"', '""') + '"'
+
+
 @dataclass(frozen=True)
 class Token:
     kind: str
