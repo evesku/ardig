@@ -1,14 +1,17 @@
 import difflib
 import json
+import math
+import random
 import shutil
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
 
 from ardig.cli import main
 from ardig.sosi import Document, SosiError
-from ardig.topology import EditRejected, check, move_point, ring_coordinates
+from ardig.topology import EditRejected, _on_segment, _Ring, check, move_point, ring_coordinates
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 
@@ -171,6 +174,30 @@ def test_island_may_touch_the_boundary_in_a_node():
     result = move_point(doc, 1, 2, (6000, 9000))
     assert result.curves == (1, 4)
     assert result.surfaces == (5, 6, 7)
+
+
+def test_locate_matches_a_plain_ray_cast():
+    rng = random.Random(1)
+    for _ in range(20):
+        # En stjerneformet ring med tilfeldige radier krysser aldri seg selv.
+        steps = [(math.tau * i / 40, rng.randint(20, 100)) for i in range(40)]
+        ring = [(round(r * math.sin(v)), round(r * math.cos(v))) for v, r in steps]
+        ring.append(ring[0])
+        located = _Ring(ring)
+        assert all(located.locate(p) == 0 for p in ring)
+        for _ in range(200):
+            n, e = rng.randint(-110, 110), rng.randint(-110, 110)
+            edges = list(zip(ring, ring[1:]))
+            if any(_on_segment((n, e), a, b) for a, b in edges):
+                expected = 0
+            else:
+                hits = sum(
+                    (a[0] > n) != (b[0] > n)
+                    and a[1] + Fraction((n - a[0]) * (b[1] - a[1]), b[0] - a[0]) > e
+                    for a, b in edges
+                )
+                expected = 1 if hits % 2 else -1
+            assert located.locate((n, e)) == expected
 
 
 def test_check_accepts_valid_file(doc):
