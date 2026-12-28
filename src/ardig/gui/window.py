@@ -6,7 +6,7 @@ import gc
 from collections.abc import Iterable
 from pathlib import Path
 
-from qgis.core import Qgis, QgsPointXY, QgsProject, QgsSettings
+from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
@@ -30,6 +30,7 @@ from ..rules import AllowedCombinations, Specification, object_value
 from ..sosi import Document, Group, SosiError
 from ..topology import surface_area
 from .background import BackgroundPanel
+from .backup import Backup, BackupKeeper, abandoned
 from .extension_tools import ExtensionTools
 from .island_tool import IslandTool
 from .layers import DocumentLayers, reference_system
@@ -38,9 +39,10 @@ from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
+from .remarks_panel import RemarksPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
-from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
+from .style import AREA_TYPES, LABEL_CANDIDATES, VERTEX_SCALE, area_text, curve_renderer
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
 
@@ -49,6 +51,10 @@ LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader
 THEME = "ardig/tema"
 NARROW = 1570, 1330, 1080
 """Bredden der knappene for visning, for filen og for redigering mister teksten."""
+
+
+CLOSEST = 1000
+"""Nærmeste målestokk når kartet går til en merknad."""
 
 
 class Window(QMainWindow):
@@ -65,6 +71,7 @@ class Window(QMainWindow):
         self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
+        self._backup = BackupKeeper(self)
 
         self.canvas = QgsMapCanvas(self)
         self.canvas.enableAntiAliasing(True)
@@ -119,6 +126,9 @@ class Window(QMainWindow):
         self._zoom_in = QAction("Zoom inn", self, triggered=lambda: self.canvas.zoomIn())
         self._zoom_out = QAction("Zoom ut", self, triggered=lambda: self.canvas.zoomOut())
         self._zoom = QAction("Vis alt", self, triggered=lambda: self._zoom_to_all())
+        self._next = QAction("Neste merknad", self, triggered=lambda: self._step_remark(True))
+        self._previous = QAction("Forrige merknad", self, triggered=lambda: self._step_remark(False))
+        self.addActions([self._next, self._previous])
         buttons = MapButtons(self.canvas)
         for action in (self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
@@ -137,6 +147,8 @@ class Window(QMainWindow):
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
+            ("neste_merknad", self._next, "F8"),
+            ("forrige_merknad", self._previous, "Shift+F8"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
@@ -178,6 +190,11 @@ class Window(QMainWindow):
         self._registration = RegistrationPanel()
         self._registration.changed.connect(self._registration_changed)
         side.add("Registrering", self._registration)
+        self._remarks_list = RemarksPanel()
+        self._remarks_list.add_button(self._previous)
+        self._remarks_list.add_button(self._next)
+        self._remarks_list.chosen.connect(self._go_to)
+        side.add("", self._remarks_list)
         side.add("Tegnforklaring", self._legend)
         side.add("Bakgrunnskart", self._background)
         center = QWidget()
@@ -193,6 +210,7 @@ class Window(QMainWindow):
         self.statusBar().addPermanentWidget(self._scale)
         self.canvas.scaleChanged.connect(self._show_scale)
         self.statusBar().setSizeGripEnabled(False)
+        self._backup.failed.connect(self.statusBar().showMessage)
         self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
         self._refresh_actions()
         if errors:
@@ -201,9 +219,10 @@ class Window(QMainWindow):
 
     # Fil
 
-    def open(self, path: Path) -> bool:
+    def open(self, path: Path, content: bytes | None = None) -> bool:
+        """Åpne filen. ``content`` er innholdet fra en sikkerhetskopi."""
         try:
-            session = Session(path, self._registry)
+            session = Session(path, self._registry, content=content)
             session.specification = specification_for(session.document, self._registry)
             layers = DocumentLayers(session.document, session.specification)
             finder = VertexFinder(session.document)
@@ -212,6 +231,7 @@ class Window(QMainWindow):
             return False
 
         self._close_document()
+        self._backup.remove()
         self.session, self._layers, self._finder = session, layers, finder
         QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
@@ -247,6 +267,7 @@ class Window(QMainWindow):
         self._extensions.open_document(session, finder, layers)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
+        self._fill_remarks()
         self._zoom_to_all()
         self._refresh_actions()
 
@@ -263,6 +284,42 @@ class Window(QMainWindow):
         # Uten dette kan Pythons minneopprydding gi rykk når et punkt dras.
         gc.collect()
         gc.freeze()
+        return True
+
+    def offer_backups(self) -> bool:
+        """Spør om endringer fra en ARDig som ikke ble avsluttet riktig. True når en kopi er åpnet."""
+        opened = False
+        for backup in abandoned():
+            if opened or not (opened := self._offer_backup(backup)):
+                backup.release()
+        return opened
+
+    def _offer_backup(self, backup: Backup) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Endringer som ikke ble lagret")
+        box.setText(f"ARDig ble ikke avsluttet riktig sist. Vil du hente fram endringene i {backup.file.name}?")
+        box.setInformativeText(f"Kopien er fra {backup.time:%d.%m.%Y kl. %H:%M}. Filen var {backup.file}.")
+        restore = box.addButton("Hent fram", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Slett kopien", QMessageBox.ButtonRole.DestructiveRole)
+        later = box.addButton("Spør igjen senere", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(restore)
+        box.setEscapeButton(later)
+        box.exec()
+        try:
+            if box.clickedButton() is discard:
+                backup.remove()
+            if box.clickedButton() is not restore or not self.open(backup.file, backup.document.read_bytes()):
+                return False
+            # Den gamle kopien fjernes først når den nye er skrevet.
+            if self._backup.write():
+                backup.remove()
+            else:
+                backup.release()
+        except OSError as error:
+            self._error("Sikkerhetskopien kunne ikke brukes", str(error))
+            return False
+        self.statusBar().showMessage("Endringene er hentet fram. Lagre dem som en ny fil")
         return True
 
     def save(self) -> bool:
@@ -324,6 +381,7 @@ class Window(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if self._may_discard():
+            self._backup.remove()
             event.accept()
         else:
             event.ignore()
@@ -545,6 +603,7 @@ class Window(QMainWindow):
     def _select(self, index: int | None) -> None:
         """Velg flaten som skal kunne endres. None fjerner valget."""
         self._selected = index
+        self._remarks_list.follow(index)
         self._outline.reset(Qgis.GeometryType.Polygon)
         rule = None
         if index is not None:
@@ -596,11 +655,35 @@ class Window(QMainWindow):
         self._layers.update(document, changed)
         self._finder.update(document, changed)
         self._legend.fill(self._layers.area_types)
+        self._fill_remarks()
         if self._selected in changed:
             exists = self._selected < len(document.groups) and document.groups[self._selected].name == "FLATE"
             self._select(self._selected if exists else None)
         self._show_surface(self._pointer)
         self._refresh_actions()
+
+    # Merknader
+
+    def _fill_remarks(self) -> None:
+        document = self.session.document
+        self._remarks_list.fill(document, document.known_problems, self._layers.remarks)
+
+    def _step_remark(self, forward: bool) -> None:
+        if self.session and self._remarks_list.step(forward) is None:
+            self.statusBar().showMessage("Ingen flater har merknader")
+
+    def _go_to(self, index: int) -> None:
+        """Velg flaten, og vis den med litt av det som ligger rundt."""
+        self._stop_tool()
+        self._select(index)
+        extent = self._layers.outline(index).boundingBox()
+        if not extent.isNull():
+            extent.scale(2)
+            self.canvas.setExtent(extent)
+            if self.canvas.scale() < CLOSEST:
+                self.canvas.zoomScale(CLOSEST)
+            self.canvas.refresh()
+        self._show_surface(self._pointer)
 
     # Visning
 
@@ -614,12 +697,13 @@ class Window(QMainWindow):
         self._redo.setEnabled(session is not None and session.can_redo)
         for action in (self._split, self._merge):
             action.setEnabled(self._selected is not None)
-        for action in (self._zoom_in, self._zoom_out):
+        for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
         name = f"{session.path.name}[*] – " if session else ""
         self.setWindowTitle(f"{name}ARDig")
         self.setWindowModified(session is not None and session.modified)
+        self._backup.follow(session)
 
     def _zoom_to_all(self) -> None:
         extent = self._layers.curves.extent()
@@ -702,6 +786,8 @@ class Window(QMainWindow):
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
+            (self._previous, "previous"),
+            (self._next, "next"),
             (self._extensions_action, "extension"),
             (self._keys_action, "keyboard"),
             (self._theme_action, "sun" if theme is DARK else "moon"),
@@ -712,6 +798,11 @@ class Window(QMainWindow):
         self.canvas.refresh()
 
     def _show_scale(self, scale: float) -> None:
+        # På nært hold er det få flater i kartet, så der er det tid til å finne plass til alle tallene.
+        labeling = QgsLabelingEngineSettings()
+        if scale > VERTEX_SCALE:
+            labeling.setMaximumPolygonCandidatesPerCmSquared(LABEL_CANDIDATES)
+        self.canvas.setLabelingEngineSettings(labeling)
         self._scale.setText(f"1:{scale:,.0f}".replace(",", " "))
 
     def _error(self, title: str, text: str) -> None:
@@ -728,6 +819,7 @@ class Window(QMainWindow):
         self.canvas.setLayers([])
         self._background.close_layers()
         self._show_surface(None)
+        self._remarks_list.clear()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = None
         self._split_tool = self._merge_tool = self._redraw_tool = self._island_tool = None
@@ -736,6 +828,7 @@ class Window(QMainWindow):
     def dispose(self) -> None:
         """Slipp kartet før QGIS avsluttes."""
         self.canvas.stopRendering()
+        self._backup.release()
         self._close_document()
 
 

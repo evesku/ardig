@@ -18,7 +18,7 @@ from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
-from ardig.gui import background, nib  # noqa: E402
+from ardig.gui import backup, background, nib  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
@@ -39,7 +39,14 @@ def application(tmp_path_factory):
 
 
 @pytest.fixture
-def window(application):
+def backups(tmp_path, monkeypatch) -> Path:
+    folder = tmp_path / "kopier"
+    monkeypatch.setattr(backup, "backup_folder", lambda: folder)
+    return folder
+
+
+@pytest.fixture
+def window(application, backups):
     QgsSettings().remove("ardig")
     window = Window()
     window.resize(1000, 700)
@@ -93,6 +100,13 @@ def areas(window) -> dict[int, float]:
 
 def message(window) -> str:
     return window.statusBar().currentMessage()
+
+
+def test_map_tries_fewer_places_for_area_labels_when_zoomed_out(window):
+    for scale, expected in ((2000, 2.5), (5000, 0.2), (2000, 2.5)):
+        window.canvas.zoomScale(scale)
+        engine = window.canvas.mapSettings().labelingEngineSettings()
+        assert engine.maximumPolygonCandidatesPerCmSquared() == expected
 
 
 def test_shows_every_surface_and_curve(window):
@@ -881,6 +895,168 @@ def test_nothing_is_loaded_without_a_yes(window, monkeypatch):
     assert window._extensions.actions == {}
 
 
+def answer(monkeypatch, text: str) -> list[str]:
+    """Svar på spørsmålet om sikkerhetskopien med denne knappen. Listen får spørsmålene."""
+    asked = []
+
+    def choose(box):
+        asked.append(box.text() + box.informativeText())
+        next(button for button in box.buttons() if button.text() == text).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", choose)
+    return asked
+
+
+def names(folder: Path, kind: str) -> list[str]:
+    return sorted(file.name for file in folder.glob(f"*.{kind}"))
+
+
+def test_backup_follows_the_changes_until_they_are_saved(window, backups, tmp_path):
+    assert not backups.exists() and not window._backup.write()
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert window._backup._timer.isActive() and window._backup.write()
+    (copy,) = backups.glob("*.sos")
+    assert copy.read_bytes() == window.session.document.to_bytes() != FILE.read_bytes()
+    drag(window, (6600060, 100080), (6600060, 100090))
+    window._backup._timer.timeout.emit()
+    assert copy.read_bytes() == window.session.document.to_bytes()
+    window.undo()
+    window.undo()
+    assert list(backups.iterdir()) == [] and not window._backup._timer.isActive()
+    window.redo()
+    assert window._backup.write() and window.save_to(tmp_path / "ny.sos")
+    assert list(backups.iterdir()) == []
+
+
+def test_abandoned_backup_can_be_restored(window, backups, monkeypatch):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    window._backup.write()
+    content = window.session.document.to_bytes()
+    asked = answer(monkeypatch, "Hent fram")
+    # Kopien til et vindu som er i gang blir ikke tilbudt.
+    assert not window.offer_backups() and asked == []
+    (old,) = names(backups, "sos")
+    window._backup.release()
+    other = Window()
+    assert other.offer_backups()
+    assert "to_flater.sos" in asked[0] and str(FILE) in asked[0]
+    assert other.session.document.to_bytes() == content and other.isWindowModified()
+    (new,) = names(backups, "sos")
+    assert new != old and (backups / new).read_bytes() == content
+    other.dispose()  # uten et svar fra brukeren blir kopien liggende
+    other.deleteLater()
+    assert names(backups, "sos") == [new] and len(backup.abandoned()) == 1
+
+
+def test_abandoned_backup_can_wait_or_be_deleted(window, backups, monkeypatch):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    window._backup.write()
+    window._backup.release()
+    (backups / "halv.json").write_text("{", encoding="utf-8")
+    asked = answer(monkeypatch, "Spør igjen senere")
+    assert not window.offer_backups() and len(asked) == 1 and len(names(backups, "sos")) == 1
+    asked = answer(monkeypatch, "Slett kopien")
+    assert not window.offer_backups() and len(asked) == 1 and names(backups, "sos") == []
+
+
+def test_broken_backup_is_kept(window, backups, monkeypatch):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    window._backup.write()
+    window._backup.release()
+    (copy,) = backups.glob("*.sos")
+    copy.write_bytes(b"ikke SOSI")
+    answer(monkeypatch, "Hent fram")
+    errors = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: errors.append(args[2]))
+    assert not window.offer_backups() and "TEGNSETT" in errors[0] and copy.exists()
+
+
+def test_backup_survives_a_crash(application, backups):
+    script = f"""
+import os, sys
+sys.path[:0] = {[str(FILE.parents[1]), str(FILE.parents[2] / "src")]!r}
+from pathlib import Path
+import test_gui
+from ardig.gui import backup
+from ardig.gui.window import Window
+backup.backup_folder = lambda: Path({str(backups)!r})
+app = test_gui.QgsApplication([], True)
+app.initQgis()
+window = Window()
+window.open(test_gui.FILE)
+window._select(window._layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
+window._change_properties({{"ARTYPE": "22"}})
+window._backup.write()
+os._exit(1)
+"""
+    subprocess.run([sys.executable, "-c", script], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, timeout=60)
+    (found,) = backup.abandoned()
+    assert found.file == FILE and b"..ARTYPE 22" in found.document.read_bytes()
+    found.release()
+
+
+def test_failed_backup_is_reported_once(window, backups):
+    backups.write_text("ikke en mappe", encoding="utf-8")
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert not window._backup.write() and "Sikkerhetskopien ble ikke skrevet" in message(window)
+    window.statusBar().clearMessage()
+    assert not window._backup.write() and message(window) == ""
+
+
+def test_closing_without_saving_removes_the_backup(window, backups, monkeypatch):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    window._backup.write()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Cancel)
+    assert not window.close() and len(names(backups, "sos")) == 1
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Discard)
+    assert window.close() and list(backups.iterdir()) == []
+
+
+def remarks(window) -> list[str]:
+    items = window._remarks_list.list
+    return [items.item(row).text().split(":")[0] for row in range(items.count())]
+
+
+def test_remarks_are_listed_and_can_be_visited(window):
+    panel = window._remarks_list
+    assert remarks(window) == ["5", "6", "7"] and panel._title.text() == f"Merknader ({len(remarks(window))})"
+    groups = window.session.document.groups
+    assert {int(serial) for serial in remarks(window)} == {groups[i].serial for i in window._layers.remarks}
+    visited = []
+    for _ in range(len(remarks(window)) + 1):
+        window._next.trigger()
+        visited.append(str(groups[window._selected].serial))
+        assert panel.list.currentItem().text().startswith(visited[-1])
+        assert window.canvas.extent().contains(window._layers.outline(window._selected).boundingBox())
+        assert round(window.canvas.scale()) >= 1000
+    assert visited == [*remarks(window), remarks(window)[0]]
+    window._previous.trigger()
+    assert str(groups[window._selected].serial) == remarks(window)[-1]
+
+    row = remarks(window).index("7")
+    QTest.mouseClick(panel.list.viewport(), LEFT, pos=panel.list.visualItemRect(panel.list.item(row)).center())
+    assert groups[window._selected].serial == 7 and window._outline.isVisible()
+    window._merge.trigger()
+    window._next.trigger()
+    assert not window._merge.isChecked()
+    assert window.shortcuts.current()["neste_merknad"] == "F8"
+
+
+def test_the_list_follows_changes(window, only_areas):
+    assert window.open(only_areas)
+    before = remarks(window)
+    window._select(window._layers.surface_at(QgsPointXY(100150, 6600050)))
+    window._change_properties({"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"})
+    changed = remarks(window)
+    window._change_properties({"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"})
+    # Et brudd på en regel står foran de veiledende merknadene.
+    assert remarks(window)[0] == "7" and "ikke lovlig" in window._remarks_list.list.item(0).text()
+    window.undo()
+    assert remarks(window) == changed
+    window.undo()
+    assert remarks(window) == before
+
+
 def test_opening_a_file_while_drawing(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
@@ -940,17 +1116,17 @@ def test_shortcuts_can_be_changed_and_are_remembered(window):
     dialog = ShortcutDialog(window.shortcuts, window._theme, window)
     dialog.show()
     press(dialog.edits["punkter"], Qt.Key.Key_G)
-    press(dialog.edits["punkter"], Qt.Key.Key_F8)  # det siste trykket gjelder
-    assert dialog.chosen()["punkter"] == "F8"
+    press(dialog.edits["punkter"], Qt.Key.Key_F7)  # det siste trykket gjelder
+    assert dialog.chosen()["punkter"] == "F7"
     dialog.save_button.click()
     assert not dialog.isVisible()
     QTest.keyClick(window, Qt.Key.Key_P)
     assert window._vertices.isChecked()
-    QTest.keyClick(window, Qt.Key.Key_F8)
+    QTest.keyClick(window, Qt.Key.Key_F7)
     assert not window._vertices.isChecked()
 
     again = Window()
-    assert again._vertices.shortcut().toString() == "F8"
+    assert again._vertices.shortcut().toString() == "F7"
     assert again._labels.shortcut().toString() == "A"
     again.dispose()
 

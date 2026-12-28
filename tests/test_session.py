@@ -34,6 +34,19 @@ def test_undo_and_redo(session):
     assert not session.can_redo
 
 
+def test_backup_content_is_unsaved_until_it_is_saved(session, tmp_path):
+    session.run("flytt", MOVE)
+    content = session.document.to_bytes()
+    restored = Session(session.path, session.registry, content=content)
+    assert restored.modified and not restored.can_undo and restored.problems == []
+    # Originalen kan være borte, men navnet på den er fortsatt opptatt.
+    session.path.unlink()
+    with pytest.raises(SosiError, match="overskrevet"):
+        restored.save_as(session.path)
+    restored.save_as(tmp_path / "ny.sos")
+    assert not restored.modified and (tmp_path / "ny.sos").read_bytes() == content
+
+
 def test_preview_and_rejected_moves_change_nothing(session):
     original = session.document
     session.preview("flytt", MOVE)

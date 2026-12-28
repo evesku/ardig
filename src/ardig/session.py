@@ -24,7 +24,9 @@ class Session:
         path: str | Path,
         registry: Registry,
         specification: Specification | None = None,
+        content: bytes | None = None,
     ):
+        """Åpne filen. Med ``content`` er innholdet endringer som ikke er lagret, fra en sikkerhetskopi."""
         self.path = Path(path)
         self.registry = registry
         self.specification = specification
@@ -32,10 +34,10 @@ class Session:
         """Datoen til flybildet. Settes på objektene som endres, når den ikke er None."""
         self.registration: dict[str, str] = {}
         """Faste verdier for egenskapene under ``registrering``, for eksempel OPPHAV."""
-        self.document = Document.read(self.path)
+        self.document = Document.read(self.path) if content is None else Document.from_bytes(content)
         # Kontrollen huskes i dokumentet, så senere endringer går raskt.
         self.problems = check(self.document)
-        self._saved = self.document
+        self._saved = self.document if content is None else None
         self._undo: list[Document] = []
         self._redo: list[Document] = []
 
@@ -96,15 +98,19 @@ class Session:
         underveis ikke ødelegger en fil som finnes fra før.
         """
         path = Path(path)
-        if path.exists() and path.samefile(self.path):
+        if path.absolute() == self.path.absolute() or path.exists() and self.path.exists() and path.samefile(self.path):
             raise SosiError("Originalfilen blir ikke overskrevet. Velg et annet navn")
-        data = self.document.to_bytes()
-        handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-        try:
-            with os.fdopen(handle, "wb") as file:
-                file.write(data)
-            os.replace(temporary, path)
-        except BaseException:
-            os.unlink(temporary)
-            raise
+        write_file(path, self.document.to_bytes())
         self._saved = self.document
+
+
+def write_file(path: Path, data: bytes) -> None:
+    """Skriv hele filen, eller ingenting."""
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise

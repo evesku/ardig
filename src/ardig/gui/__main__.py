@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
 
     window = Window(args.utvidelse)
     window.show()
-    if args.fil:
+    if not window.offer_backups() and args.fil:
         window.open(args.fil)
     code = application.exec()
     # Kartet må bort før QGIS avsluttes, ellers kan programmet krasje på vei ut.
