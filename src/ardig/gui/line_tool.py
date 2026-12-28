@@ -11,14 +11,16 @@ from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from ..evaluation import FAILURES, ToolRun
 from ..session import Session
 from ..topology import EditRejected
-from .move_tool import ALLOWED, REJECTED, _reason
+from .layers import DocumentLayers
+from .move_tool import ALLOWED, REACH, REJECTED, _reason
 from .vertices import VertexFinder
 
 
 class LineTool(QgsMapTool):
     """Klikk legger til punkt, og å dra flytter kartet.
 
-    En underklasse sier hvor linjen festes, og hva den skal brukes til.
+    En underklasse sier hva linjen skal brukes til. Verktøyet er på til brukeren
+    avslutter det, så flere linjer kan tegnes etter hverandre.
     """
 
     HELP = ""
@@ -33,9 +35,13 @@ class LineTool(QgsMapTool):
     left = pyqtSignal()
     """Brukeren vil slutte å tegne."""
 
-    def __init__(self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder):
+    def __init__(
+        self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers
+    ):
         super().__init__(canvas)
-        self._session, self._finder = session, finder
+        self._session, self._finder, self._layers = session, finder, layers
+        self._pointer: QgsPointXY | None = None
+        """Stedet pekeren var sist, mens en linje tegnes."""
         self._points: list[QgsPointXY] = []
         self._pressed: QPoint | None = None
         self.valid = False
@@ -58,7 +64,7 @@ class LineTool(QgsMapTool):
 
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         """Stedet på grensen like ved, og om det finnes. Uten et slikt sted er svaret punktet selv."""
-        raise NotImplementedError
+        return self._layers.nearest_boundary(point, REACH * self.canvas().mapUnitsPerPixel())
 
     def sketch(self, line: list[QgsPointXY]):
         """Resultatet med denne linjen, uten å endre dokumentet. Gir SosiError eller EditRejected."""
@@ -96,12 +102,17 @@ class LineTool(QgsMapTool):
         point, on_boundary = self.snap(event.mapPoint())
         self._marker.setCenter(point)
         self._marker.setVisible(on_boundary)
+        self._pointer = event.mapPoint()
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Vis linjen til pekeren på nytt."""
         if self._points:
-            self._preview(self.path(event.mapPoint()))
+            self._preview(self.path(self._pointer))
 
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() == Qt.MouseButton.RightButton:
-            self.finish()
+            self.finish(event.mapPoint())
         elif event.button() == Qt.MouseButton.LeftButton and self._pressed is not None:
             pressed, self._pressed = self._pressed, None
             if event.pixelPoint() != pressed:
@@ -117,10 +128,20 @@ class LineTool(QgsMapTool):
         if event.button() == Qt.MouseButton.LeftButton:
             self.finish()
 
-    def finish(self) -> None:
-        """Bruk linjen, hvis den er hel."""
+    def finish(self, last: QgsPointXY | None = None) -> None:
+        """Bruk linjen. Når den ikke er hel uten, er ``last`` det siste punktet."""
         if not self._points:
             return
+        if last is not None:
+            try:
+                self.sketch(self.path())
+            except FAILURES:
+                before = [*self._points]
+                self.add(last)
+                self.finish()
+                if self._points:
+                    self._points = before  # linjen kunne ikke brukes, så brukeren tegner videre
+                return
         try:
             result = self.run(self.path())
         except FAILURES as error:
@@ -136,7 +157,7 @@ class LineTool(QgsMapTool):
             self._preview(self.path())
 
     def cancel(self) -> None:
-        self._points, self._pressed, self.valid = [], None, False
+        self._points, self._pointer, self._pressed, self.valid = [], None, None, False
         self._band.reset(Qgis.GeometryType.Line)
         self._marker.hide()
 
@@ -184,6 +205,15 @@ class LineTool(QgsMapTool):
         for point in self.shape(line):
             self._band.addPoint(point)
         self.previewed.emit(result)
+
+
+class SurfaceTool(LineTool):
+    """Et verktøy som lager en ny flate av en som finnes."""
+
+    surface = 0
+    """Gruppenummeret til flaten linjen deler eller ligger i."""
+    new_class: dict[str, str] | None = None
+    """Egenskapene den nye flaten får. None gir den de samme som flaten den kommer fra."""
 
 
 def line_values(line: list[QgsPointXY]) -> list[Decimal]:

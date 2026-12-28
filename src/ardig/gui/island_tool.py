@@ -3,29 +3,17 @@
 from __future__ import annotations
 
 from qgis.core import QgsPointXY
-from qgis.gui import QgsMapCanvas
 
 from ..evaluation import ToolRun
 from ..extensions import ToolResult
-from ..session import Session
-from .layers import DocumentLayers
-from .line_tool import LineTool, line_values
-from .vertices import VertexFinder
+from .line_tool import SurfaceTool, line_values
 
 
-class IslandTool(LineTool):
+class IslandTool(SurfaceTool):
     """Det første klikket avgjør hvilken flate den nye ligger i."""
 
-    HELP = "Klikk rundt den nye flaten, inne i en flate som finnes. Esc avslutter"
+    HELP = "Klikk rundt den nye flaten, inne i en flate som finnes. Høyreklikk lager den. Esc avslutter"
     REFUSED = "Ingen ny flate"
-
-    def __init__(
-        self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers
-    ):
-        super().__init__(canvas, session, finder)
-        self._layers = layers
-        self.around = 0
-        """Gruppenummeret til flaten rundt."""
 
     def add(self, point: QgsPointXY) -> None:
         if not self._points:
@@ -33,7 +21,7 @@ class IslandTool(LineTool):
             if index is None:
                 self.message.emit("Begynn inne i en flate")
                 return
-            self.around = index
+            self.surface = index
             self.message.emit("Klikk ut hjørnene. Linjen lukkes av seg selv")
         super().add(point)
 
@@ -51,5 +39,5 @@ class IslandTool(LineTool):
         return self._session.run("ny-flate", self._values(line))
 
     def _values(self, line: list[QgsPointXY]) -> dict:
-        serial = self._session.document.groups[self.around].serial
-        return {"i": serial, "linje": line_values(line)}
+        serial = self._session.document.groups[self.surface].serial
+        return {"i": serial, "linje": line_values(line), "klasse": self.new_class}

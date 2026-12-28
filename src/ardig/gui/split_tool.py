@@ -2,36 +2,19 @@
 
 from __future__ import annotations
 
-from math import sqrt
-
-from qgis.core import QgsGeometry, QgsPointXY
+from qgis.core import QgsPointXY
 
 from ..evaluation import ToolRun
 from ..extensions import ToolResult
-from .line_tool import LineTool, line_values
-from .move_tool import REACH
+from ..sosi import SosiError
+from .line_tool import SurfaceTool, line_values
 
 
-class SplitTool(LineTool):
-    HELP = "Klikk ut linjen fra grense til grense. Høyreklikk eller Enter deler, Esc avbryter"
+class SplitTool(SurfaceTool):
+    """Linjen avgjør hvilken flate som deles: den som har mest av linjen."""
+
+    HELP = "Tegn en linje over flaten, fra grense til grense. Høyreklikk der den skal slutte. Esc avslutter"
     REFUSED = "Ikke delt"
-
-    def begin(self, surface: int, outline: QgsGeometry) -> None:
-        """Gjør klar til å dele flaten med dette serienummeret."""
-        self._surface, self._outline = surface, outline
-        self.start()
-
-    def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
-        """Nærmeste punkt på en grense, ellers nærmeste sted på flatens egen grense."""
-        reach = REACH * self.canvas().mapUnitsPerPixel()
-        if found := self._finder.nearest(point.y(), point.x(), reach):
-            serial, index = found
-            north, east = self._finder.world(self._session.document.by_serial[serial].coordinates[index])
-            return QgsPointXY(east, north), True
-        distance, nearest, *_ = self._outline.closestSegmentWithContext(point)
-        if 0 <= distance and sqrt(distance) < reach:
-            return QgsPointXY(nearest), True
-        return point, False
 
     def sketch(self, line: list[QgsPointXY]) -> ToolResult:
         return self._session.sketch("del", self._values(line))
@@ -40,4 +23,9 @@ class SplitTool(LineTool):
         return self._session.run("del", self._values(line))
 
     def _values(self, line: list[QgsPointXY]) -> dict:
-        return {"flate": self._surface, "linje": line_values(line)}
+        found = self._layers.surface_along(line) if len(line) > 1 else None
+        if found is None:
+            raise SosiError("Linjen går ikke over en flate")
+        self.surface = found
+        serial = self._session.document.groups[found].serial
+        return {"flate": serial, "linje": line_values(line), "klasse": self.new_class}

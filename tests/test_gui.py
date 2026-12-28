@@ -382,7 +382,7 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
     click(window, 6600020, 100180, shift)
-    assert window._selected is None and not window._split.isEnabled() and not window._merge.isEnabled()
+    assert window._selected is None
     assert "2 flater er valgt" in shown(window) and "19,60 daa" in shown(window)
     assert choices(window) == ["Flere verdier", "Flere verdier", "Flere verdier", "Jorddekt"]
     # Treslagene som kan velges må være lovlige på begge flatene, og fulldyrka jord har ingen.
@@ -462,12 +462,21 @@ def test_class_is_fetched_from_the_surface_under_the_pointer(window, only_areas)
     assert values(window, 5) == "60 39 11 45"
 
 
-def test_class_is_not_set_while_a_tool_is_in_use(window, only_areas):
+def test_class_is_not_set_in_the_middle_of_something_else(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
     assert window.open(only_areas)
     click(window, 6600050, 100030)
-    window._split.trigger()
-    QTest.keyClick(window.canvas, Qt.Key.Key_4)
+    window._merge.trigger()
+    QTest.keyClick(canvas, key.Key_4)
     assert not window.session.can_undo and message(window).startswith("Avslutt verktøyet")
+    # «Tegn om» kan stå på mens klassen endres, men ikke midt i en linje.
+    window._redraw.trigger()
+    draw(window, (6600050, 100120))
+    QTest.keyClick(canvas, key.Key_4)
+    assert not window.session.can_undo and window._redraw_tool.drawing
+    QTest.keyClick(canvas, key.Key_Escape)
+    QTest.keyClick(canvas, key.Key_4)
+    assert values(window, 5) == "30 31 13 44" and window._redraw.isChecked()
 
 
 def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
@@ -565,15 +574,16 @@ def draw(window, *places):
         QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, *place))
 
 
-def right_click(window):
-    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=QPoint(20, 20))
+def right_click(window, *place):
+    """Avslutt linjen. Uten et sted er det klikket et sted som ikke gjør linjen hel."""
+    QTest.mouseClick(
+        window.canvas.viewport(), Qt.MouseButton.RightButton, pos=pixel(window, *place) if place else QPoint(20, 20)
+    )
     QgsApplication.processEvents()
 
 
 def test_surface_is_split_along_a_drawn_line(window, only_areas):
     assert window.open(only_areas)
-    assert not window._split.isEnabled()
-    click(window, 6600050, 100030)
     before = areas(window)
     window._split.trigger()
     # Like ved grensen, så endene må festes til den.
@@ -591,8 +601,7 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
     assert after[5] + after[12] == pytest.approx(before[5], abs=0.1)
     assert after[5] > after[12] and after[7] == before[7]
     # Den minste delen er valgt, så den kan få ny arealtype med en gang.
-    assert not window._split.isChecked() and window.canvas.mapTool() is window._tool
-    assert "Flate 12" in shown(window)
+    assert window._split.isChecked() and "Flate 12" in shown(window)
     choose(window, "ARTYPE", "Bebygd")
     assert window.session.document.by_serial[12].values("ARTYPE") == ["11"]
     assert window.session.document.by_serial[5].values("ARTYPE") == ["21"]
@@ -600,6 +609,7 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
     assert line.values("ARAVGRTYPE") == ["4206"]
 
     # Den nye grensen kan flyttes som andre grenser.
+    window._stop_tool()
     drag(window, (6600100, 100100), (6600100, 100120))
     assert "Berørte flater" in message(window)
     for _ in range(3):
@@ -616,7 +626,6 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
 
 def test_neighbour_is_merged_into_the_selected_surface(window, only_areas):
     assert window.open(only_areas)
-    assert not window._merge.isEnabled()
     before = areas(window)
     click(window, 6600050, 100030)
     window._merge.trigger()
@@ -639,6 +648,7 @@ def test_neighbour_is_merged_into_the_selected_surface(window, only_areas):
     # Punktene på den fjernede grensen kan ikke tas tak i lenger.
     assert window._finder.nearest(6600060, 100099, 1) is None
     # Øya har fått en ny flate rundt seg, og kan slås sammen den også.
+    # Pekeren er over den valgte flaten, så den er fortsatt den som utvides.
     window._merge.trigger()
     click(window, 6600050, 100150)
     assert areas(window) == pytest.approx({5: 20000})
@@ -664,7 +674,7 @@ def test_selected_surface_can_vanish_on_redo(window, only_areas):
     click(window, 6600020, 100180)
     assert "Flate 6" in shown(window)
     window.redo()
-    assert window._selected is None and not window._merge.isEnabled()
+    assert window._selected is None
 
 
 def test_split_and_merge_replace_each_other(window, only_areas):
@@ -717,7 +727,7 @@ def test_line_that_does_not_cross_is_refused_and_can_be_changed(window, only_are
     window._split.trigger()
     draw(window, (6600030, 99990), (6600030, 100050))
     assert not window._split_tool.valid
-    right_click(window)
+    right_click(window, 6600050, 100060)
     assert message(window) == "Ikke delt. Linjen må slutte på grensen eller utenfor flaten"
     assert not window.session.can_undo and window._split_tool.drawing
     QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
@@ -740,6 +750,82 @@ def test_double_click_ends_the_line(window, only_areas):
     draw(window, (6600030, 99990), (6600030, 100110))
     QTest.mouseDClick(window.canvas.viewport(), LEFT, pos=pixel(window, 6600030, 100110))
     assert len(areas(window)) == 4
+
+
+def test_several_surfaces_are_drawn_in_a_row_with_the_same_class(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    QTest.keyClick(canvas, key.Key_D)
+    QTest.keyClick(canvas, key.Key_9)
+    assert window._class_label.text() == "Nye flater blir: Bebygd" and not window.session.can_undo
+    # To klikk er nok for en rett linje, og den kan ligge i en flate som ikke er valgt.
+    draw(window, (6600080, 99990))
+    move_mouse(window, (6600080, 100110))
+    assert "den minste blir Bebygd" in message(window)
+    right_click(window, 6600080, 100110)
+    assert values(window, 12) == "11 98 98 98" and values(window, 5) == "21 98 98 44"
+    assert "Den minste ble Bebygd" in message(window)
+    # Arealtypen er ny i filen, og må få sin egen farge.
+    assert "11" in {category.value() for category in window._layers.surfaces.renderer().categories()}
+    # Klassen kan også byttes midt i en linje, og flaten som er ferdig beholder sin.
+    draw(window, (6600020, 99990))
+    QTest.keyClick(canvas, key.Key_1)
+    right_click(window, 6600020, 100110)
+    new = max(areas(window))
+    assert values(window, new) == "21 98 98 44" and values(window, 12) == "11 98 98 98"
+    window._island.trigger()
+    QTest.keyClick(canvas, key.Key_9)
+    draw(window, (6600040, 100020), (6600040, 100040))
+    right_click(window, 6600060, 100040)
+    assert values(window, max(areas(window))) == "11 98 98 98"
+    # Flaten og klassen er ett steg.
+    for _ in range(3):
+        window.undo()
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    QTest.keyClick(canvas, key.Key_9)
+    assert window._new_class is None and window._class_label.text() == ""
+    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_Escape)
+    assert window._new_class is None and window.canvas.mapTool() is window._tool
+
+
+def test_class_chosen_after_drawing_is_only_for_that_surface(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    QTest.keyClick(canvas, key.Key_D)
+    draw(window, (6600080, 99990))
+    right_click(window, 6600080, 100110)
+    QTest.keyClick(canvas, key.Key_9)
+    assert values(window, 12) == "11 98 98 98" and window._new_class is None
+    draw(window, (6600020, 99990))
+    right_click(window, 6600020, 100110)
+    assert values(window, max(areas(window))) == "21 98 98 44"
+
+
+def test_merge_begins_with_the_surface_under_the_pointer(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    before = window.session.document
+    move_mouse(window, (6600050, 100150))
+    QTest.keyClick(canvas, key.Key_S)
+    assert "Flate 7" in shown(window)
+    click(window, 6600020, 100180)
+    assert set(areas(window)) == {5, 7}
+    window.undo()
+    # Er en flate valgt og pekeren over naboen, vises resultatet med en gang.
+    click(window, 6600050, 100030)
+    move_mouse(window, (6600020, 100180))
+    QTest.keyClick(canvas, key.Key_S)
+    assert window._merge_tool.valid and "Areal etter sammenslåing" in shown(window)
+    QTest.keyClick(canvas, key.Key_Escape)
+    # Fra knappen er pekeren utenfor kartet, og da velges begge med klikk.
+    QTest.keyClick(canvas, key.Key_Escape)
+    QgsApplication.sendEvent(canvas, QEvent(QEvent.Type.Leave))
+    window._merge.trigger()
+    assert message(window).startswith("Klikk på flaten som skal beholde") and window.session.document is before
+    click(window, 6600050, 100030)
+    click(window, 6600020, 100180)
+    assert set(areas(window)) == {5, 7}
 
 
 def test_photo_date_is_set_on_what_is_changed(window, only_areas):
@@ -899,7 +985,7 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     assert after[5] + after[10] == pytest.approx(before[5])
     assert message(window).startswith("Ny flate 10 i flate 5 er på 0,")
     # Den nye flaten er valgt, så den kan få egenskaper med en gang.
-    assert not window._island.isChecked() and window.canvas.mapTool() is window._tool
+    assert window._island.isChecked()
     choose(window, "ARTYPE", "Bebygd")
     assert window.session.document.by_serial[10].values("ARTYPE") == ["11"]
     assert window.session.document.by_serial[5].values("ARTYPE") == ["21"]
@@ -1296,6 +1382,43 @@ def test_approvals_are_kept_until_next_time(window, farm, tmp_path, monkeypatch)
     assert message(window).startswith("Filen har ingen arbeidsliste")
 
 
+def test_approvals_follow_the_file_to_another_machine(window, farm, tmp_path, monkeypatch):
+    assert window.open(farm)
+    window._approve.trigger()
+    window._approve.trigger()
+    beside = farm.with_name("gard.sos.ardig.json")
+    assert "1 av 3" in window._worklist_panel.status.text() and beside.is_file()
+    # Ingen stier eller navn fra maskinen følger med.
+    assert str(tmp_path) not in beside.read_text("utf-8") and not (tmp_path / "fremdrift").exists()
+    other = tmp_path / "annen maskin"
+    other.mkdir()
+    for file in (farm, beside):
+        (other / file.name).write_bytes(file.read_bytes())
+    assert window.open(other / farm.name)
+    assert window._worklist_panel.status.text() == "1 av 3 er godkjent"
+
+    # Kan den ikke skrives der, huskes det på maskinen, og det nyeste gjelder.
+    write = progress.write_file
+
+    def refuse(path, data):
+        if path.parent == other:
+            raise PermissionError("skrivebeskyttet")
+        write(path, data)
+
+    monkeypatch.setattr(progress, "write_file", refuse)
+    window._approve.trigger()
+    assert "huskes bare på denne maskinen" in message(window)
+    window._approve.trigger()
+    assert message(window) == "Flate 14. 2 av 3 er godkjent"
+    assert window.open(other / farm.name)
+    assert window._worklist_panel.status.text() == "2 av 3 er godkjent"
+    monkeypatch.setattr(progress, "write_file", write)
+    window._approve.trigger()
+    assert list((tmp_path / "fremdrift").iterdir()) == []
+    (other / beside.name).write_text("ødelagt", encoding="utf-8")
+    assert window.open(other / farm.name) and window._worklist_panel.status.text() == "0 av 3 er godkjent"
+
+
 def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert window.open(farm)
     panel = window._scan_panel
@@ -1360,7 +1483,7 @@ def test_opening_a_file_while_drawing(window, only_areas):
     window._split.trigger()
     draw(window, (6600030, 99990))
     assert window.open(FILE)
-    assert not window._split.isChecked() and not window._split.isEnabled()
+    assert not window._split.isChecked() and not window._split_tool.drawing
     assert window.canvas.mapTool() is window._tool
 
 

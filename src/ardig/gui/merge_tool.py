@@ -1,4 +1,4 @@
-"""Klikk på en naboflate for å slå den sammen med den valgte flaten."""
+"""Slå sammen en flate med en av naboene."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from .layers import DocumentLayers
 from .move_tool import ALLOWED, _reason
 
 HELP = "Klikk på en naboflate for å slå den sammen med den valgte. Esc avbryter"
+FIRST = "Klikk på flaten som skal beholde egenskapene. Esc avbryter"
 
 
 class MergeTool(QgsMapTool):
@@ -23,6 +24,8 @@ class MergeTool(QgsMapTool):
     """Resultatet når flatene er slått sammen."""
     previewed = pyqtSignal(object)
     """Dokumentet slik det blir med naboen under pekeren, eller None."""
+    picked = pyqtSignal(int)
+    """Gruppenummeret til flaten det ble klikket på, når ingen er valgt ennå."""
     message = pyqtSignal(str)
     left = pyqtSignal()
     """Brukeren vil slutte å slå sammen."""
@@ -30,7 +33,7 @@ class MergeTool(QgsMapTool):
     def __init__(self, canvas: QgsMapCanvas, session: Session, layers: DocumentLayers):
         super().__init__(canvas)
         self._session, self._layers = session, layers
-        self._surface = 0
+        self._surface: int | None = None
         self._neighbours: set[int] = set()
         self._over: int | None = None
         self._start: QPoint | None = None
@@ -42,15 +45,23 @@ class MergeTool(QgsMapTool):
         self._band.setWidth(2)
         canvas.keyPressed.connect(self._key_pressed)
 
-    def begin(self, index: int) -> None:
-        """Gjør klar til å utvide flaten med dette gruppenummeret."""
+    def begin(self, index: int | None, pointer: QgsPointXY | None = None) -> None:
+        """Gjør klar til å utvide flaten med dette gruppenummeret. Uten et nummer er den første som klikkes flaten."""
         self.cancel()
-        surface = self._session.document.groups[index]
-        self._surface = surface.serial
-        self._neighbours = neighbours(self._session.document, surface)
+        self._surface, self._neighbours = None, set()
+        if index is not None:
+            surface = self._session.document.groups[index]
+            self._surface = surface.serial
+            self._neighbours = neighbours(self._session.document, surface)
         self.canvas().setMapTool(self)
         self.canvas().setFocus()
-        self.message.emit(HELP)
+        self.message.emit(self._help)
+        if pointer is not None:
+            self._point_at(pointer)
+
+    @property
+    def _help(self) -> str:
+        return FIRST if self._surface is None else HELP
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -68,6 +79,11 @@ class MergeTool(QgsMapTool):
         start, self._start = self._start, None
         if event.pixelPoint() != start:
             self.canvas().panActionEnd(event.pixelPoint())
+            return
+        if self._surface is None:
+            index = self._layers.surface_at(event.mapPoint())
+            if index is not None:
+                self.picked.emit(index)
             return
         self._point_at(event.mapPoint())
         if self._over is None:
@@ -110,7 +126,7 @@ class MergeTool(QgsMapTool):
         self._clear()
         if index is None:
             self.previewed.emit(None)
-            self.message.emit(HELP)
+            self.message.emit(self._help)
             return
         self._over = index
         self._band.setToGeometry(self._layers.outline(index), self._layers.surfaces)

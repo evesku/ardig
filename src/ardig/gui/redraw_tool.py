@@ -9,13 +9,13 @@ from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import Qt
 
-from ..evaluation import FAILURES, ToolRun
+from ..evaluation import ToolRun
 from ..session import Session
 from ..sosi import Document
 from ..topology import CURVES, NE
 from .layers import DocumentLayers
 from .line_tool import LineTool, line_values
-from .move_tool import ALLOWED, REACH, REJECTED
+from .move_tool import ALLOWED, REJECTED
 from .vertices import VertexFinder
 
 
@@ -32,10 +32,7 @@ class RedrawTool(LineTool):
     def __init__(
         self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers
     ):
-        super().__init__(canvas, session, finder)
-        self._layers = layers
-        self._pointer: QgsPointXY | None = None
-        """Stedet for et høyreklikk."""
+        super().__init__(canvas, session, finder, layers)
         # Den nye tegnes øverst, så bare det som forsvinner er rødt.
         self._old = self._make_band(REJECTED, 2, Qt.PenStyle.DashLine)
         self._new = self._make_band(ALLOWED, 4, Qt.PenStyle.SolidLine)
@@ -58,29 +55,6 @@ class RedrawTool(LineTool):
     def path(self, pointer: QgsPointXY | None = None) -> list[QgsPointXY]:
         line = [*self._points, *([] if pointer is None else [pointer])]
         return line if len(line) < 2 else [*line[:-1], self.snap(line[-1])[0]]
-
-    def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
-        """Nærmeste punkt på en grense, ellers nærmeste sted på et linjestykke."""
-        return self._layers.nearest_boundary(point, REACH * self.canvas().mapUnitsPerPixel())
-
-    def canvasReleaseEvent(self, event) -> None:
-        self._pointer = event.mapPoint()
-        super().canvasReleaseEvent(event)
-        self._pointer = None
-
-    def finish(self) -> None:
-        """Bruk linjen. Når den ikke er hel uten, er stedet for høyreklikket det siste punktet."""
-        if self._points and self._pointer is not None:
-            try:
-                self.sketch(self.path())
-            except FAILURES:
-                self._points.append(self._pointer)
-                self._pointer = None
-                super().finish()
-                if self._points:
-                    self._points.pop()  # linjen kunne ikke brukes, så brukeren tegner videre
-                return
-        super().finish()
 
     def cancel(self) -> None:
         super().cancel()

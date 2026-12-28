@@ -119,6 +119,9 @@ class DocumentLayers:
                     new_types |= {kind} - self.area_types if layer is self.surfaces else set()
             if added:
                 self._add(layer, document, added)
+                if layer is self.surfaces:
+                    drawn_types = {object_value(document.groups[index], "ARTYPE") or "" for index in added}
+                    new_types |= drawn_types - self.area_types
             if changed or removed or added:
                 layer.dataProvider().changeGeometryValues(changed)
                 if layer is self.surfaces:
@@ -169,6 +172,17 @@ class DocumentLayers:
             if feature.geometry().contains(point):
                 return self._surface_groups[feature.id()]
         return None
+
+    def surface_along(self, line: list[QgsPointXY]) -> int | None:
+        """Gruppenummeret til flaten den største delen av linjen ligger i."""
+        path = QgsGeometry.fromPolylineXY(line)
+        request = QgsFeatureRequest(path.boundingBox()).setNoAttributes()
+        inside = {
+            self._surface_groups[feature.id()]: feature.geometry().intersection(path).length()
+            for feature in self.surfaces.getFeatures(request)
+        }
+        longest = max(inside, key=inside.__getitem__, default=None)
+        return longest if longest is not None and inside[longest] > 0 else None
 
     def curves_near(self, point: QgsPointXY, reach: float) -> dict[int, QgsGeometry]:
         """Kurvene innenfor avstanden, etter serienummer."""
