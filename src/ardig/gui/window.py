@@ -31,6 +31,7 @@ from ..sosi import Document, Group, SosiError
 from ..topology import EditRejected, surface_area
 from .background import BackgroundPanel
 from .date_panel import DatePanel
+from .island_tool import IslandTool
 from .layers import DocumentLayers, reference_system
 from .merge_tool import MergeTool
 from .move_tool import MoveTool
@@ -45,7 +46,8 @@ from .vertices import VertexFinder
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
-NARROW, NARROWEST = 1470, 1230
+NARROW = 1570, 1330, 1080
+"""Bredden der knappene for visning, for filen og for redigering mister teksten."""
 
 
 class Window(QMainWindow):
@@ -58,6 +60,7 @@ class Window(QMainWindow):
         self._split_tool: SplitTool | None = None
         self._merge_tool: MergeTool | None = None
         self._redraw_tool: RedrawTool | None = None
+        self._island_tool: IslandTool | None = None
         self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
@@ -89,6 +92,9 @@ class Window(QMainWindow):
         self._redraw = bar.addAction("Tegn om", self._redraw_changed)
         self._redraw.setCheckable(True)
         self._redraw.setToolTip("Tegn en del av en grense på nytt, fra et sted på den til et annet")
+        self._island = bar.addAction("Ny flate", self._island_changed)
+        self._island.setCheckable(True)
+        self._island.setToolTip("Tegn en ny flate inni en som finnes")
         self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
@@ -125,6 +131,7 @@ class Window(QMainWindow):
             ("del", self._split, "D"),
             ("sla_sammen", self._merge, "S"),
             ("tegn_om", self._redraw, "T"),
+            ("ny_flate", self._island, "N"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -218,6 +225,11 @@ class Window(QMainWindow):
         self._redraw_tool.previewed.connect(self._show_redraw)
         self._redraw_tool.message.connect(self.statusBar().showMessage)
         self._redraw_tool.left.connect(self._stop_tool)
+        self._island_tool = IslandTool(self.canvas, session, finder, layers)
+        self._island_tool.finished.connect(self._after_island)
+        self._island_tool.previewed.connect(self._show_island)
+        self._island_tool.message.connect(self.statusBar().showMessage)
+        self._island_tool.left.connect(self._stop_tool)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -281,11 +293,15 @@ class Window(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        # I et smalt vindu får knappene for visning bare ikon, og til slutt de andre også.
+        # I et smalt vindu får noen av knappene bare ikon, og verktøyene til slutt.
         styles = Qt.ToolButtonStyle
-        for limit, actions in (
-            (NARROW, (self._labels, self._vertices, self._remarks)),
-            (NARROWEST, (self._open, self._save, self._undo, self._redo, self._split, self._merge, self._redraw)),
+        for limit, actions in zip(
+            NARROW,
+            (
+                (self._labels, self._vertices, self._remarks),
+                (self._open, self._save, self._undo, self._redo),
+                (self._split, self._merge, self._redraw, self._island),
+            ),
         ):
             style = styles.ToolButtonTextBesideIcon if self.width() >= limit else styles.ToolButtonIconOnly
             for action in actions:
@@ -300,7 +316,7 @@ class Window(QMainWindow):
     # Redigering
 
     def undo(self) -> None:
-        for tool in (self._split_tool, self._redraw_tool):
+        for tool in (self._split_tool, self._redraw_tool, self._island_tool):
             if tool and tool.drawing:
                 tool.remove_last()
                 return
@@ -316,6 +332,7 @@ class Window(QMainWindow):
         self._split_tool.cancel()
         self._merge_tool.cancel()
         self._redraw_tool.cancel()
+        self._island_tool.cancel()
         before = self.session.document
         action()
         self._show(before)
@@ -353,7 +370,7 @@ class Window(QMainWindow):
         if not self._split.isChecked():
             self._stop_tool()
             return
-        self._release(self._merge, self._redraw)
+        self._release(self._merge, self._redraw, self._island)
         group = self.session.document.groups[self._selected]
         self._split_tool.begin(group.serial, self._layers.outline(self._selected))
 
@@ -361,15 +378,42 @@ class Window(QMainWindow):
         if not self._merge.isChecked():
             self._stop_tool()
             return
-        self._release(self._split, self._redraw)
+        self._release(self._split, self._redraw, self._island)
         self._merge_tool.begin(self._selected)
 
     def _redraw_changed(self) -> None:
         if not self._redraw.isChecked():
             self._stop_tool()
             return
-        self._release(self._split, self._merge)
+        self._release(self._split, self._merge, self._island)
         self._redraw_tool.start()
+
+    def _island_changed(self) -> None:
+        if not self._island.isChecked():
+            self._stop_tool()
+            return
+        self._release(self._split, self._merge, self._redraw)
+        self._island_tool.start()
+
+    def _show_island(self, result: ToolResult | None) -> None:
+        """Arealet av den nye flaten og flaten rundt mens den tegnes."""
+        if result is None:
+            self._show_surface(self._pointer)
+            return
+        document = result.document
+        parts = self._parts(document, self._island_tool.around)
+        around, island = (surface_area(document, part) for part in parts)
+        self._surface.show_island(around, island, self._remarks_for(document, parts))
+        self.statusBar().showMessage(f"Høyreklikk eller Enter lager en flate på {area_text(island)}")
+
+    def _after_island(self, result: ToolRun) -> None:
+        self._show(self.session.previous)
+        new = max(self._layers.areas)
+        self._select(new)
+        self._stop_tool()
+        text = f"{result.messages[0]} er på {area_text(self._layers.areas[new])}"
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.statusBar().showMessage(". ".join([text, "Den er valgt, så du kan endre den", *findings]))
 
     def _release(self, *actions: QAction) -> None:
         for action in actions:
@@ -414,7 +458,7 @@ class Window(QMainWindow):
 
     def _stop_tool(self) -> None:
         """Gå tilbake til å flytte punkt."""
-        self._release(self._split, self._merge, self._redraw)
+        self._release(self._split, self._merge, self._redraw, self._island)
         self.canvas.setMapTool(self._tool)
         self._show_surface(self._pointer)
         self.statusBar().clearMessage()
@@ -425,16 +469,16 @@ class Window(QMainWindow):
             self._show_surface(self._pointer)
             return
         document = result.document
-        parts = self._parts(document)
+        parts = self._parts(document, self._selected)
         areas = [surface_area(document, part) for part in parts]
         self._surface.show_split(areas, self._remarks_for(document, parts))
         self.statusBar().showMessage(f"Delene blir {_and(map(area_text, areas))}. Høyreklikk eller Enter deler flaten")
 
-    def _parts(self, document: Document) -> list[Group]:
-        """Flaten som deles og de nye flatene, den største først."""
+    def _parts(self, document: Document, index: int) -> list[Group]:
+        """Flaten med dette gruppenummeret og de nye flatene, slik de blir."""
         first = len(self.session.document.groups) - 1
         new = [group for group in document.groups[first:] if group.name == "FLATE"]
-        return [document.groups[self._selected], *new]
+        return [document.groups[index], *new]
 
     def _after_split(self, result: ToolRun) -> None:
         before = self.session.previous
@@ -515,6 +559,7 @@ class Window(QMainWindow):
         session = self.session
         self._save.setEnabled(session is not None)
         self._redraw.setEnabled(session is not None)
+        self._island.setEnabled(session is not None)
         self._zoom.setEnabled(session is not None)
         self._undo.setEnabled(session is not None and session.can_undo)
         self._redo.setEnabled(session is not None and session.can_redo)
@@ -567,7 +612,7 @@ class Window(QMainWindow):
         self._pointer = point
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
-        if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool)):
+        if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)):
             return  # Panelet viser arealet slik det blir.
         index = self._selected
         if index is None and self._layers and point:
@@ -601,6 +646,7 @@ class Window(QMainWindow):
             (self._split, "split"),
             (self._merge, "merge"),
             (self._redraw, "redraw"),
+            (self._island, "island"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
@@ -625,7 +671,7 @@ class Window(QMainWindow):
         if not self._layers:
             return
         self._select(None)
-        for tool in (self._tool, self._split_tool, self._merge_tool, self._redraw_tool):
+        for tool in (self._tool, self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool):
             self.canvas.unsetMapTool(tool)
             tool.dispose()
         self.canvas.setLayers([])
@@ -633,7 +679,7 @@ class Window(QMainWindow):
         self._show_surface(None)
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = None
-        self._split_tool = self._merge_tool = self._redraw_tool = None
+        self._split_tool = self._merge_tool = self._redraw_tool = self._island_tool = None
         gc.unfreeze()
 
     def dispose(self) -> None:

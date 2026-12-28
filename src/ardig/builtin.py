@@ -8,10 +8,11 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
+from .island import add_island
 from .merge import merge_surfaces
 from .properties import set_properties
 from .redraw import redraw_boundary
-from .rules import BUILT_IN_RULE_TYPES, Specification, built_in_specifications
+from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import split_surface
 from .topology import move_point
@@ -88,6 +89,18 @@ def register(registry: Registry) -> None:
             ),
         )
     )
+    registry.add_tool(
+        Tool(
+            "ny-flate",
+            "tegn en ny flate inni en annen",
+            island,
+            (
+                Parameter("i", int, "serienummeret til flaten rundt"),
+                Parameter("linje", number, "punktene rundt den nye flaten", count=None, labels=("NORD ØST",)),
+            ),
+            uses_specification=True,
+        )
+    )
     for name, factory in BUILT_IN_RULE_TYPES.items():
         registry.add_rule_type(name, factory)
     for name, source in built_in_specifications().items():
@@ -123,10 +136,7 @@ def split(
     document: Document, flate: int, linje: list[Decimal], specification: Specification | None
 ) -> ToolResult:
     line = _line(document, linje)
-    surface = document.by_serial.get(flate)
-    covered = specification and surface and specification.covers(surface)
-    boundary = specification.new_boundary if covered else None
-    result = split_surface(document, flate, line, boundary)
+    result = split_surface(document, flate, line, _new_boundary(document, flate, specification))
     return ToolResult(
         result.document,
         (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
@@ -149,6 +159,24 @@ def redraw(document: Document, kurve: int, linje: list[Decimal]) -> ToolResult:
     if result.points_left:
         messages.append(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
     return ToolResult(result.document, tuple(messages), (kurve,))
+
+
+def island(
+    document: Document, i: int, linje: list[Decimal], specification: Specification | None
+) -> ToolResult:
+    result = add_island(document, i, _line(document, linje), _new_boundary(document, i, specification))
+    return ToolResult(
+        result.document,
+        (f"Ny flate {result.surface} i flate {i}", f"Nye grenser: {result.boundary}"),
+        (result.surface, result.boundary),
+    )
+
+
+def _new_boundary(
+    document: Document, serial: int, specification: Specification | None
+) -> NewBoundary | None:
+    surface = document.by_serial.get(serial)
+    return specification.new_boundary if specification and surface and specification.covers(surface) else None
 
 
 def _line(document: Document, values: list[Decimal]) -> list[tuple[int, int]]:

@@ -76,6 +76,10 @@ class LineTool(QgsMapTool):
         """Linjen, med pekeren som siste punkt når den er oppgitt."""
         return [*self._points, *([] if pointer is None else [self.snap(pointer)[0]])]
 
+    def shape(self, line: list[QgsPointXY]) -> list[QgsPointXY]:
+        """Linjen slik den skal vises i kartet."""
+        return line
+
     def start(self) -> None:
         self.cancel()
         self.canvas().setMapTool(self)
@@ -177,7 +181,7 @@ class LineTool(QgsMapTool):
         self._band.reset(Qgis.GeometryType.Line)
         self._band.setStrokeColor(color)
         self._band.setLineStyle(Qt.PenStyle.SolidLine if self.valid else Qt.PenStyle.DashLine)
-        for point in line:
+        for point in self.shape(line):
             self._band.addPoint(point)
         self.previewed.emit(result)
 

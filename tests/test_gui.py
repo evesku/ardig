@@ -521,7 +521,7 @@ def test_split_and_merge_replace_each_other(window, only_areas):
     assert window.canvas.mapTool() is window._tool and window._selected is not None
 
 
-@pytest.mark.parametrize("width", [900, 1229, 1230, 1280, 1469, 1470])
+@pytest.mark.parametrize("width", [900, 1079, 1080, 1280, 1329, 1330, 1569, 1570])
 def test_every_button_fits_in_the_toolbar(window, width):
     window.resize(width, 700)
     QgsApplication.processEvents()
@@ -660,6 +660,39 @@ def test_new_boundary_over_another_is_refused(window, only_areas):
     click(window, 6600050, 100121)
     window._stop_tool()
     assert not window._redraw_tool.drawing
+
+
+def test_new_surface_is_drawn_inside_another(window, only_areas):
+    assert window.open(only_areas)
+    before = areas(window)
+    window._island.trigger()
+    draw(window, (6600050, 100300))
+    assert not window._island_tool.drawing and message(window) == "Begynn inne i en flate"
+    draw(window, (6600010, 100010), (6600010, 100050))
+    assert not window._island_tool.valid
+    # Utenfor flaten er linjen rød, og tilbake inne er den lov.
+    move_mouse(window, (6600050, 100130))
+    assert not window._island_tool.valid and "helt inne i flaten" in message(window)
+    move_mouse(window, (6600050, 100050))
+    assert window._island_tool.valid and {"Areal av ny flate", "Ny flate", "Flaten rundt"} <= set(shown(window))
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    draw(window, (6600050, 100050))
+    right_click(window)
+
+    after = areas(window)
+    assert set(after) - set(before) == {10}
+    assert after[10] == pytest.approx(800, abs=15)
+    assert after[5] + after[10] == pytest.approx(before[5])
+    assert message(window).startswith("Ny flate 10 i flate 5 er på 0,")
+    # Den nye flaten er valgt, så den kan få egenskaper med en gang.
+    assert not window._island.isChecked() and window.canvas.mapTool() is window._tool
+    choose(window, "ARTYPE", "Bebygd")
+    assert window.session.document.by_serial[10].values("ARTYPE") == ["11"]
+    assert window.session.document.by_serial[5].values("ARTYPE") == ["21"]
+    window.undo()
+    window.undo()
+    assert areas(window) == before
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
 
 
 def test_opening_a_file_while_drawing(window, only_areas):
