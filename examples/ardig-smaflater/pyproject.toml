@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ardig-smaflater"
+version = "0.0.1"
+description = "Eksempel på en utvidelse til ARDig"
+requires-python = ">=3.10"
+dependencies = ["ardig"]
+
+[project.entry-points."ardig.extensions"]
+smaflater = "ardig_smaflater:register"
+
+[tool.setuptools]
+py-modules = ["ardig_smaflater"]

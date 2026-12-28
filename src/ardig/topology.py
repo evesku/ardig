@@ -94,12 +94,12 @@ def check(document: Document) -> list[Problem]:
         problem
         for index, group in enumerate(document.groups)
         if group.name == "FLATE"
-        for problem in _problems(document, index)
+        for problem in check_surface(document, index)
     ]
 
 
-def _problems(document: Document, surface: int) -> tuple[Problem, ...]:
-    """Feilene i en flate. Svaret huskes, for dokumentet endrer seg ikke."""
+def check_surface(document: Document, surface: int) -> tuple[Problem, ...]:
+    """Feilene i flaten med dette gruppenummeret. Svaret huskes, for dokumentet endrer seg ikke."""
     if surface not in document.known_problems:
         found = tuple(_check_surface(document, document.groups[surface]))
         document.known_problems[surface] = found
@@ -202,7 +202,7 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
     known = dict(document.known_problems)
     new: list[Problem] = []
     for surface in surfaces:
-        before = _problems(document, surface)
+        before = check_surface(document, surface)
         after = tuple(_check_surface(result, result.groups[surface], None if before else moved))
         known[surface] = after
         codes = {problem.code for problem in before}

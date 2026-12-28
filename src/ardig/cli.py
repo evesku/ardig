@@ -1,117 +1,148 @@
-"""Kommandolinje for å prøve SOSI-kjernen på egne filer."""
+"""Kommandolinje for å prøve ARDig på egne filer."""
 
 from __future__ import annotations
 
 import argparse
 import sys
-from decimal import Decimal
 from pathlib import Path
 
-from .properties import set_properties
-from .rules import SpecError, Specification, load_specification
+from .evaluation import evaluate, run_tool
+from .extensions import ExtensionError, Registry, Tool, load_registry
+from .rules import SpecError
 from .sosi import Document, SosiError
-from .topology import EditRejected, check, move_point
+from .topology import EditRejected
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ardig-sosi", description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    control = commands.add_parser("kontroll", help="les filen og kontroller flatene")
-    control.add_argument("fil", type=Path)
-    control.add_argument(
-        "--spesifikasjon", help="kontroller også mot en spesifikasjon: fkb-ar5 eller en YAML-fil"
+    # Utvidelsene bestemmer hvilke kommandoer som finnes, så de må lastes først.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument(
+        "--utvidelse",
+        action="append",
+        default=[],
+        metavar="FIL",
+        help="last en utvidelse fra en Python-fil. Står foran kommandoen og kan gjentas",
     )
-    move = commands.add_parser("flytt", help="flytt et punkt på en grense og skriv en ny fil")
-    move.add_argument("fil", type=Path)
-    move.add_argument("ut", type=Path)
-    move.add_argument("--kurve", type=int, required=True, help="serienummeret til kurven")
-    move.add_argument("--punkt", type=int, required=True, help="punktnummer på kurven, fra 1")
-    move.add_argument("--til", type=Decimal, nargs=2, required=True, metavar=("NORD", "ØST"))
-    edit = commands.add_parser("endre", help="endre egenskaper på et objekt og skriv en ny fil")
-    edit.add_argument("fil", type=Path)
-    edit.add_argument("ut", type=Path)
-    edit.add_argument("--objekt", type=int, required=True, help="serienummeret til objektet")
-    edit.add_argument("--sett", nargs="+", required=True, metavar="NAVN=VERDI")
-    edit.add_argument("--spesifikasjon", help="avvis endringer som bryter reglene: fkb-ar5 eller en YAML-fil")
-    args = parser.parse_args(argv)
-
+    early, _ = common.parse_known_args(argv)
     try:
-        data = args.fil.read_bytes()
-        document = Document.from_bytes(data)
+        registry, errors = load_registry(early.utvidelse)
+    except ExtensionError as error:
+        print(f"Feil: {error}", file=sys.stderr)
+        return 2
+    for error in errors:
+        print(f"Advarsel: {error}", file=sys.stderr)
+
+    args = _parser(common, registry).parse_args(argv)
+    try:
+        if args.command == "utvidelser":
+            return _overview(registry)
         if args.command == "kontroll":
-            return _control(document, data, _specification(args.spesifikasjon))
-        if args.ut.exists():
-            raise SosiError(f"{args.ut} finnes fra før og blir ikke overskrevet")
-        if args.command == "endre":
-            return _edit(document, args)
-        result = move_point(document, args.kurve, args.punkt - 1, document.from_world(*args.til))
-        result.document.write(args.ut)
+            return _control(args, registry)
+        return _run(args, registry)
     except EditRejected as error:
-        print("Flyttingen ble avvist, og ingen fil er skrevet:", file=sys.stderr)
+        print("Endringen ble avvist, og ingen fil er skrevet:", file=sys.stderr)
         for problem in error.problems:
             print(f"  {problem}", file=sys.stderr)
         return 1
-    except (SosiError, SpecError, OSError) as error:
+    except (SosiError, SpecError, ExtensionError, OSError) as error:
         print(f"Feil: {error}", file=sys.stderr)
         return 2
-    print(f"Skrev {args.ut}")
-    print(f"Flyttet på kurver: {_list(result.curves)}")
-    print(f"Berørte flater: {_list(result.surfaces)}")
-    if result.points_left:
-        print(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
-    if result.area_extended:
-        print("OMRÅDE i filhodet er utvidet")
-    return 0
 
 
-def _specification(source: str | None) -> Specification | None:
-    return load_specification(source) if source else None
+def _parser(common: argparse.ArgumentParser, registry: Registry) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ardig-sosi", description=__doc__, parents=[common])
+    commands = parser.add_subparsers(dest="command", required=True)
+    specifications = f"{', '.join(sorted(registry.specifications))} eller en YAML-fil"
+
+    commands.add_parser("utvidelser", help="vis verktøy, kontroller og spesifikasjoner")
+    control = commands.add_parser("kontroll", help="les filen og kontroller den")
+    control.add_argument("fil", type=Path)
+    control.add_argument("--spesifikasjon", help=f"kontroller også reglene i {specifications}")
+    for tool in registry.tools.values():
+        _add_tool(commands, tool, specifications)
+    return parser
 
 
-def _edit(document: Document, args: argparse.Namespace) -> int:
-    values: dict[str, str] = {}
-    for pair in args.sett:
-        name, equals, value = pair.partition("=")
-        if not name or not equals:
-            raise SosiError(f"{pair} må skrives som NAVN=VERDI")
-        if name in values:
-            raise SosiError(f"{name} er oppgitt flere ganger")
-        values[name] = value
-    result = set_properties(document, args.objekt, values, _specification(args.spesifikasjon))
-    if result.new_problems:
+def _add_tool(commands, tool: Tool, specifications: str) -> None:
+    command = commands.add_parser(tool.name, help=f"{tool.help}, og skriv en ny fil")
+    command.add_argument("fil", type=Path)
+    command.add_argument("ut", type=Path)
+    for parameter in tool.parameters:
+        labels = parameter.labels or (parameter.name.upper(),) * (parameter.count or 1)
+        command.add_argument(
+            f"--{parameter.name}",
+            dest=f"value {parameter.name}",
+            type=parameter.type,
+            nargs={1: None, None: "+"}.get(parameter.count, parameter.count),
+            required=True,
+            metavar=labels[0] if len(labels) == 1 else labels,
+            help=parameter.help,
+        )
+    command.add_argument(
+        "--spesifikasjon", help=f"avvis endringer som bryter reglene i {specifications}"
+    )
+
+
+def _run(args: argparse.Namespace, registry: Registry) -> int:
+    tool = registry.tools[args.command]
+    specification = registry.load_specification(args.spesifikasjon) if args.spesifikasjon else None
+    document = Document.read(args.fil)
+    if args.ut.exists():
+        raise SosiError(f"{args.ut} finnes fra før og blir ikke overskrevet")
+    values = {p.name: getattr(args, f"value {p.name}") for p in tool.parameters}
+    result = run_tool(registry, tool.name, document, values, specification)
+    if result.new.rules:
         print("Endringen bryter reglene, og ingen fil er skrevet:", file=sys.stderr)
-        for problem in result.new_problems:
+        for problem in result.new.rules:
             print(f"  {problem}", file=sys.stderr)
         return 1
     result.document.write(args.ut)
     print(f"Skrev {args.ut}")
-    for problem in result.problems:
+    for message in result.messages:
+        print(message)
+    for problem in result.changed.rules:
         print(f"Regelbrudd fra før: {problem}")
+    for problem in result.new.findings:
+        print(f"Nytt funn ({problem.code}): {problem}")
     return 0
 
 
-def _control(document: Document, data: bytes, specification: Specification | None) -> int:
-    print(f"Grupper: {len(document.groups)}")
+def _control(args: argparse.Namespace, registry: Registry) -> int:
+    specification = registry.load_specification(args.spesifikasjon) if args.spesifikasjon else None
+    data = args.fil.read_bytes()
+    document = Document.from_bytes(data)
     same = document.to_bytes() == data
+    print(f"Grupper: {len(document.groups)}")
     print(f"Lest og skrevet uten endring: {'ja' if same else 'NEI'}")
-    problems = check(document)
-    print(f"Feil i flater: {len(problems)}")
-    for problem in problems:
+
+    result = evaluate(document, registry, specification)
+    print(f"Feil i flater: {len(result.geometry)}")
+    for problem in result.geometry:
         print(f"  {problem}")
     if specification:
-        covered = [group for group in document.groups if specification.covers(group)]
-        broken = [problem for group in covered for problem in specification.check_group(group)]
         print(f"Spesifikasjon: {specification.name} {specification.version}")
-        print(f"Objekter med regler: {len(covered)}")
-        print(f"Regelbrudd: {len(broken)}")
-        for problem in broken:
+        print(f"Objekter med regler: {sum(map(specification.covers, document.groups))}")
+        print(f"Regelbrudd: {len(result.rules)}")
+        for problem in result.rules:
             print(f"  {problem}")
-        problems += broken
-    return 0 if same and not problems else 1
+    for name in registry.checks:
+        found = [problem for problem in result.findings if problem.code == name]
+        print(f"Funn fra {name}: {len(found)}")
+        for problem in found:
+            print(f"  {problem}")
+    return 0 if same and not result.geometry and not result.rules else 1
 
 
-def _list(serials: tuple[int, ...]) -> str:
-    return ", ".join(map(str, serials)) or "ingen"
+def _overview(registry: Registry) -> int:
+    print("Verktøy:")
+    for tool in registry.tools.values():
+        print(f"  {tool.name}: {tool.help}")
+    print("Kontroller:")
+    for check in registry.checks.values():
+        print(f"  {check.name}: {check.help}")
+    print(f"Regeltyper: {', '.join(registry.rule_types)}")
+    print(f"Spesifikasjoner: {', '.join(registry.specifications)}")
+    return 0
 
 
 if __name__ == "__main__":
