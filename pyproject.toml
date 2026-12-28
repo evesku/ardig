@@ -23,7 +23,7 @@ ardig = "ardig.gui.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-ardig = ["specs/*.yaml"]
+ardig = ["specs/*.yaml", "gui/icons/*.svg"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

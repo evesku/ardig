@@ -50,6 +50,10 @@ class MoveTool(QgsMapTool):
         # Mens en museknapp er nede sender QGIS taster hit, og ikke til verktøyet.
         canvas.keyPressed.connect(self._key_pressed)
 
+    @property
+    def dragging(self) -> bool:
+        return self._grabbed is not None
+
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return

@@ -14,6 +14,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from qgis.core import QgsApplication
         from qgis.PyQt import sip
+        from qgis.PyQt.QtCore import Qt
     except ImportError as error:
         print(
             f"Feil: fant ikke QGIS for denne Python-versjonen ({error}).\n"
@@ -25,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
     # Samme innstillinger som QGIS, så lagrede karttilkoblinger og innlogging kan brukes.
     QgsApplication.setOrganizationName(QgsApplication.QGIS_ORGANIZATION_NAME)
     QgsApplication.setApplicationName(QgsApplication.QGIS_APPLICATION_NAME)
+    # Skarpe ikoner og riktig størrelse på skjermer med skalering. Qt 6 gjør dette selv.
+    for name in ("AA_EnableHighDpiScaling", "AA_UseHighDpiPixmaps"):
+        if hasattr(Qt, name):
+            QgsApplication.setAttribute(getattr(Qt, name))
     application = QgsApplication([], True)
     application.initQgis()
     from .window import Window

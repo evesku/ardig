@@ -18,13 +18,14 @@ from qgis.PyQt.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QPushButton,
     QSlider,
     QVBoxLayout,
     QWidget,
 )
+
+from .panels import FittedList
 
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"
 KARTVERKET = "https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml"
@@ -71,7 +72,7 @@ class BackgroundPanel(QWidget):
         self._loaded: dict[Source, QgsRasterLayer] = {}
         self.dialog: QWidget | None = None
 
-        self._list = QListWidget()
+        self._list = FittedList()
         self._add = QPushButton("Legg til WMS/WMTS …")
         self._add.clicked.connect(self.choose)
         self._remove = QPushButton("Fjern")
@@ -88,6 +89,8 @@ class BackgroundPanel(QWidget):
         opacity.addWidget(QLabel("Dekkevne for flatene"))
         opacity.addWidget(self._opacity, 1)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
         layout.addWidget(self._list)
         layout.addLayout(buttons)
         layout.addLayout(opacity)

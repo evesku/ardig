@@ -15,7 +15,7 @@ from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QComboBox, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
 from ardig.gui import background  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
@@ -216,14 +216,40 @@ def test_areas_in_daa_follow_the_geometry(window):
     assert labels(window)[5] == "10,0 daa"
 
 
-def test_status_shows_the_surface_under_the_pointer(window):
+def shown(window) -> list[str]:
+    """Teksten i panelet for flaten under pekeren, ovenfra og ned."""
+    texts = [w for w in window._surface.findChildren(QLabel) if w.isVisible() and w.text()]
+    texts.sort(key=lambda w: (w.y() // 10, w.x()))
+    return [w.text().replace("\N{NO-BREAK SPACE}", " ") for w in texts]
+
+
+def test_panel_shows_the_surface_under_the_pointer(window):
     move_mouse(window, (6600050, 100030))
-    assert window._here.text().startswith("Flate 5, Fulldyrka jord, 10,03 daa")
+    assert shown(window)[:3] == ["Fulldyrka jord", "Flate 5", "10,03 daa"]
     move_mouse(window, (6600050, 100150))
-    assert window._here.text().startswith("Flate 7, Myr, 0,40 daa")  # øya, ikke skogen rundt
-    assert window._here.text().endswith(SMALL)
+    assert shown(window)[:3] == ["Myr", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
+    assert shown(window)[-1].endswith(SMALL)
     move_mouse(window, (6600050, 100300))
-    assert window._here.text() == ""
+    assert shown(window) == ["Pek på en flate i kartet for å se areal og egenskaper."]
+
+
+def test_panel_compares_areas_while_dragging(window):
+    drag(window, (6600060, 100099), (6600060, 100080), release=False)
+    text = shown(window)
+    assert text[0] == "Areal etter flytting"
+    assert {"Fulldyrka jord", "Skog"} <= set(text)
+    QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100080))
+    assert "Areal etter flytting" not in shown(window)
+
+
+def test_theme_is_remembered(window):
+    light = window.canvas.canvasColor()
+    window._theme_action.trigger()
+    dark = window.canvas.canvasColor()
+    assert dark != light
+    again = Window()
+    assert again.canvas.canvasColor() == dark
+    again.dispose()
 
 
 @pytest.fixture
