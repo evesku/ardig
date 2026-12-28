@@ -164,6 +164,17 @@ class SurfacePanel(QWidget):
         self._fill(rows)
         self._show_remarks(remarks)
 
+    def show_split(self, areas: list[Decimal], remarks: list[str]) -> None:
+        """Arealet av hver del, den største først."""
+        for widget in (self._hint, self._swatch, self._area, self.editor):
+            widget.hide()
+        self._title("Areal etter deling", "")
+        rows = [(f"Del {number}", area_text(area)) for number, area in enumerate(areas, 1)]
+        if len(rows) > 4:
+            rows = [*rows[:3], (f"og {len(rows) - 3} til", "")]
+        self._fill(rows)
+        self._show_remarks(remarks)
+
     def show_rejected(self, reason: str) -> None:
         """Ingen arealer, for punktet kan ikke slippes her."""
         for widget in (self._hint, self._swatch, self._area, self.editor):

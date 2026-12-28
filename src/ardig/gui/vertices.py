@@ -20,14 +20,14 @@ class VertexFinder:
         self.update(document, range(len(document.groups)))
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
-        """Les på nytt kurvene blant gruppene med disse numrene."""
+        """Les på nytt kurvene blant gruppene med disse numrene. Noen av dem kan være nye eller fjernet."""
         self._document = document
         for index in groups:
-            group = document.groups[index]
-            if group.name not in CURVES or group.serial is None:
-                continue
-            for cell in self._by_curve.get(index, ()):
+            for cell in self._by_curve.pop(index, ()):
                 self._cells[cell].discard(index)
+            group = document.groups[index] if index < len(document.groups) else None
+            if group is None or group.name not in CURVES or group.serial is None:
+                continue
             cells = {self._cell(*self.world(ne)) for ne in group.coordinates}
             self._by_curve[index] = cells
             for cell in cells:

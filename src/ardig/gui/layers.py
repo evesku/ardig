@@ -55,7 +55,10 @@ class DocumentLayers:
         self.hidden = 0
         """Antall flater som ikke kan tegnes, for eksempel fordi de har buer."""
         for layer, names in ((self.surfaces, {"FLATE"}), (self.curves, CURVES)):
-            self._fill(layer, document, names)
+            indexes = [index for index, group in enumerate(document.groups) if group.name in names]
+            self._add(layer, document, indexes)
+            layer.dataProvider().createSpatialIndex()
+            layer.updateExtents()
         self._mark(document, range(len(document.groups)))
 
     @property
@@ -63,11 +66,10 @@ class DocumentLayers:
         """Alle lagene, øverste først."""
         return [self.marked, self.curves, self.surfaces]
 
-    def _fill(self, layer: QgsVectorLayer, document: Document, names: set[str]) -> None:
-        indexes, features = [], []
-        for index, group in enumerate(document.groups):
-            if group.name not in names:
-                continue
+    def _add(self, layer: QgsVectorLayer, document: Document, indexes: list[int]) -> None:
+        features = []
+        for index in indexes:
+            group = document.groups[index]
             feature = QgsFeature(layer.fields())
             feature.setAttributes([group.serial, object_value(group, "ARTYPE") or "", self._area(document, index)])
             geometry = self._geometry(document, index)
@@ -75,7 +77,6 @@ class DocumentLayers:
                 self.hidden += group.name == "FLATE"
             else:
                 feature.setGeometry(geometry)
-            indexes.append(index)
             features.append(feature)
         ok, added = layer.dataProvider().addFeatures(features)
         if not ok:
@@ -85,22 +86,39 @@ class DocumentLayers:
         self._surface_groups |= {
             feature.id(): index for index, feature in zip(indexes, added) if layer is self.surfaces
         }
-        layer.dataProvider().createSpatialIndex()
-        layer.updateExtents()
+
+    def _remove(self, layer: QgsVectorLayer, indexes: list[int]) -> None:
+        features = [self._features.pop(index)[1] for index in indexes]
+        layer.dataProvider().deleteFeatures(features)
+        for index, feature in zip(indexes, features):
+            self._surface_groups.pop(feature, None) if layer is self.surfaces else None
+            self.areas.pop(index, None)
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
+        """Tegn gruppene med disse numrene på nytt. Noen av dem kan være nye eller fjernet."""
+        names = {
+            index: document.groups[index].name if index < len(document.groups) else "" for index in groups
+        }
         self._mark(document, groups)
         new_types: set[str] = set()
         for layer in (self.surfaces, self.curves):
             changed, values = {}, {}
-            for index in groups:
-                target, feature = self._features.get(index, (None, 0))
-                if target is layer:
+            kinds = {"FLATE"} if layer is self.surfaces else CURVES
+            drawn = [index for index in groups if self._features.get(index, (None,))[0] is layer]
+            removed = [index for index in drawn if names[index] not in kinds]
+            added = [index for index in groups if index not in self._features and names[index] in kinds]
+            if removed:
+                self._remove(layer, removed)
+            for index in drawn:
+                if index in self._features:
+                    feature = self._features[index][1]
                     changed[feature] = self._geometry(document, index) or QgsGeometry()
                     kind = object_value(document.groups[index], "ARTYPE") or ""
                     values[feature] = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index)}
                     new_types |= {kind} - self.area_types if layer is self.surfaces else set()
-            if changed:
+            if added:
+                self._add(layer, document, added)
+            if changed or removed or added:
                 layer.dataProvider().changeGeometryValues(changed)
                 if layer is self.surfaces:
                     layer.dataProvider().changeAttributeValues(values)
@@ -115,10 +133,11 @@ class DocumentLayers:
         if not self._specification:
             return
         provider = self.marked.dataProvider()
-        surfaces = [index for index in groups if document.groups[index].name == "FLATE"]
-        old = {self._marked.pop(index) for index in surfaces if index in self._marked}
-        for index in surfaces:
+        old = {self._marked.pop(index) for index in groups if index in self._marked}
+        for index in groups:
             self.remarks.pop(index, None)
+        surfaces = [i for i in groups if i < len(document.groups) and document.groups[i].name == "FLATE"]
+        for index in surfaces:
             if found := self._specification.check_group(document, document.groups[index]):
                 self.remarks[index] = found
         new = [index for index in surfaces if index in self.remarks]

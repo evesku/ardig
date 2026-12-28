@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 
 from ardig.cli import main
+from ardig.properties import set_properties
 from ardig.sosi import Document, SosiError
+from ardig.split import split_surface
 from ardig.topology import EditRejected, _on_segment, _Ring, check, move_point, ring_coordinates, surface_area
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
@@ -289,6 +291,28 @@ def gdal_surfaces(path: Path) -> dict[int, dict]:
         check=True,
     )
     return {int(f["properties"]["arealressursArealtype"]): f["geometry"] for f in json.loads(run.stdout)["features"]}
+
+
+def _gdal_has_sosi() -> bool:
+    if not shutil.which("ogr2ogr"):
+        return False
+    return "SOSI" in subprocess.run(["ogr2ogr", "--formats"], capture_output=True, text=True).stdout
+
+
+@pytest.mark.skipif(not _gdal_has_sosi(), reason="GDAL med SOSI er ikke installert")
+def test_fyba_reads_a_split_surface(tmp_path):
+    text = FILE.read_text(encoding="utf-8").replace("UTF-8", "ISO8859-1")
+    result = split_surface(Document.from_bytes(text.encode("iso8859-1")), 6, [(5000, 9000), (5000, 21000)])
+    # Hver del får sin egen arealtype, så de kan kjennes igjen.
+    new = set_properties(result.document, result.surfaces[1], {"ARTYPE": "50"}).document
+    path = tmp_path / "delt.sos"
+    new.write(path)
+    surfaces = gdal_surfaces(path)
+    assert set(surfaces) == {21, 30, 50, 60}
+    for serial in (*result.surfaces, 5, 7):
+        group = new.by_serial[serial]
+        expected = float(surface_area(new, group))
+        assert area(surfaces[int(group.values("ARTYPE")[0])]) == pytest.approx(expected, abs=0.01)
 
 
 def area(geometry: dict) -> float:

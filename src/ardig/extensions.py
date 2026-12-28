@@ -60,6 +60,8 @@ class Tool:
     help: str
     run: Callable[..., ToolResult]
     parameters: tuple[Parameter, ...] = ()
+    uses_specification: bool = False
+    """Om ``run`` også skal få ``specification``, som er None når ingen er valgt."""
 
 
 @dataclass(frozen=True)

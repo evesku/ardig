@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .extensions import ExtensionError, Registry
+from .extensions import ExtensionError, Registry, ToolResult
 from .rules import Specification
 from .sosi import Document, SosiError
 from .topology import EditRejected, Problem, check_surface
@@ -51,6 +51,8 @@ def evaluate(
     rules: list[Problem] = []
     findings: list[Problem] = []
     for index in range(len(document.groups)) if only is None else sorted(only):
+        if index >= len(document.groups):
+            continue  # gruppen finnes bare i det andre dokumentet
         group = document.groups[index]
         if group.name == "FLATE":
             geometry += check_surface(document, index)
@@ -70,6 +72,26 @@ def evaluate(
     return Evaluation(tuple(geometry), tuple(rules), tuple(findings))
 
 
+def sketch_tool(
+    registry: Registry,
+    name: str,
+    document: Document,
+    values: Mapping[str, Any],
+    specification: Specification | None = None,
+) -> ToolResult:
+    """Kjør et verktøy uten å kontrollere resultatet. Det er raskere, og bare til visning."""
+    tool = registry.tools[name]
+    arguments = {key.replace("-", "_"): value for key, value in values.items()}
+    if tool.uses_specification:
+        arguments["specification"] = specification
+    try:
+        return tool.run(document, **arguments)
+    except (SosiError, EditRejected, ExtensionError):
+        raise
+    except Exception as error:
+        raise ExtensionError(f"Verktøyet {name} feilet: {error!r}") from error
+
+
 def run_tool(
     registry: Registry,
     name: str,
@@ -82,15 +104,8 @@ def run_tool(
     Gir EditRejected hvis verktøyet lager en ny feil i geometrien. Regelbrudd og
     funn følger med i svaret, så den som kaller kan bestemme.
     """
-    tool = registry.tools[name]
-    try:
-        result = tool.run(document, **{key.replace("-", "_"): value for key, value in values.items()})
-        after = result.document
-    except (SosiError, EditRejected, ExtensionError):
-        raise
-    except Exception as error:
-        raise ExtensionError(f"Verktøyet {name} feilet: {error!r}") from error
-
+    result = sketch_tool(registry, name, document, values, specification)
+    after = result.document
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)
@@ -116,24 +131,29 @@ def run_tool(
 
 
 def affected_groups(before: Document, after: Document) -> set[int] | None:
-    """Numrene på gruppene som er endret, og på flatene som kan være påvirket.
+    """Numrene på gruppene som er endret, lagt til eller fjernet, og på flatene som kan være påvirket.
 
-    Det er flatene rundt endrede kurver, og naboene til endrede flater.
+    Det er flatene rundt endrede kurver, og naboene til endrede flater. Nye
+    grupper står rett før .SLUTT, så et nummer kan mangle i det ene dokumentet.
 
-    None betyr at grupper er lagt til, fjernet eller byttet om, så alt må kontrolleres.
+    None betyr at grupper er byttet om, eller fjernet midt i filen, så alt må kontrolleres.
     """
-    if len(before.groups) != len(after.groups):
-        return None
     changed: set[int] = set()
-    for index, (old, new) in enumerate(zip(before.groups, after.groups)):
+    for index, (old, new) in enumerate(zip(before.groups[:-1], after.groups[:-1])):
         if old is not new:
             if (old.name, old.serial) != (new.name, new.serial):
                 return None
             if old != new:
                 changed.add(index)
+    ends = sorted((len(before.groups) - 1, len(after.groups) - 1))
+    changed.update(range(*ends))
+    if before.groups[-1] != after.groups[-1]:
+        changed.add(ends[1])
     surfaces: set[int] = set()
     for document in (before, after):
         for index in changed:
+            if index >= len(document.groups):
+                continue
             group = document.groups[index]
             curves = {abs(ref) for ring in group.rings for ref in ring} or {group.serial}
             for curve in curves:

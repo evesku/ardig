@@ -8,8 +8,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .evaluation import ToolRun, run_tool
-from .extensions import Registry
+from .evaluation import ToolRun, run_tool, sketch_tool
+from .extensions import Registry, ToolResult
 from .rules import Specification
 from .sosi import Document, SosiError
 from .topology import check
@@ -37,6 +37,10 @@ class Session:
     def preview(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
         """Prøv et verktøy uten å endre noe. Gir EditRejected når det ikke er lov."""
         return run_tool(self.registry, tool, self.document, values, self.specification)
+
+    def sketch(self, tool: str, values: Mapping[str, Any]) -> ToolResult:
+        """Som ``preview``, men uten kontroll. Til visning mens noe tegnes."""
+        return sketch_tool(self.registry, tool, self.document, values, self.specification)
 
     def run(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
         result = self.preview(tool, values)

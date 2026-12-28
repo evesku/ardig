@@ -40,7 +40,7 @@ def tool(run, *parameters) -> Tool:
 
 
 def test_core_tools_use_the_same_api(registry):
-    assert set(registry.tools) == {"flytt", "endre"}
+    assert set(registry.tools) == {"flytt", "endre", "del"}
     assert set(registry.rule_types) == {"lovlige_kombinasjoner", "minsteareal"}
     assert set(registry.specifications) == {"fkb-ar5"}
 

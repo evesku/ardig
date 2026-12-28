@@ -9,8 +9,9 @@ from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
 from .properties import set_properties
-from .rules import BUILT_IN_RULE_TYPES, built_in_specifications
+from .rules import BUILT_IN_RULE_TYPES, Specification, built_in_specifications
 from .sosi import Document, SosiError
+from .split import split_surface
 from .topology import move_point
 
 
@@ -49,6 +50,18 @@ def register(registry: Registry) -> None:
             ),
         )
     )
+    registry.add_tool(
+        Tool(
+            "del",
+            "del en flate langs en linje",
+            split,
+            (
+                Parameter("flate", int, "serienummeret til flaten"),
+                Parameter("linje", number, "punktene på linjen", count=None, labels=("NORD ØST",)),
+            ),
+            uses_specification=True,
+        )
+    )
     for name, factory in BUILT_IN_RULE_TYPES.items():
         registry.add_rule_type(name, factory)
     for name, source in built_in_specifications().items():
@@ -78,6 +91,22 @@ def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
             raise SosiError(f"{name} er oppgitt flere ganger")
         values[name] = value
     return ToolResult(set_properties(document, objekt, values).document)
+
+
+def split(
+    document: Document, flate: int, linje: list[Decimal], specification: Specification | None
+) -> ToolResult:
+    if len(linje) % 2:
+        raise SosiError("Linjen må ha både nord og øst for hvert punkt")
+    line = [document.from_world(n, e) for n, e in zip(linje[::2], linje[1::2])]
+    surface = document.by_serial.get(flate)
+    covered = specification and surface and specification.covers(surface)
+    boundary = specification.new_boundary if covered else None
+    result = split_surface(document, flate, line, boundary)
+    return ToolResult(
+        result.document,
+        (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
+    )
 
 
 def _list(serials: tuple[int, ...]) -> str:

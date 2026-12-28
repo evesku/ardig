@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import gc
+from collections.abc import Iterable
 from pathlib import Path
 
 from qgis.core import Qgis, QgsPointXY, QgsProject, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QAction, QColor, QKeySequence
+from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -22,16 +23,17 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..evaluation import ToolRun, affected_groups
-from ..extensions import Registry, load_registry
+from ..extensions import Registry, ToolResult, load_registry
 from ..session import Session
 from ..rules import AllowedCombinations, Specification, object_value
-from ..sosi import Document, SosiError
+from ..sosi import Document, Group, SosiError
 from ..topology import EditRejected, surface_area
 from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
 from .shortcuts import ShortcutDialog, Shortcuts
+from .split_tool import SplitTool
 from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
@@ -39,6 +41,7 @@ from .vertices import VertexFinder
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
+NARROW = 1240
 
 
 class Window(QMainWindow):
@@ -48,6 +51,7 @@ class Window(QMainWindow):
         self._layers: DocumentLayers | None = None
         self._finder: VertexFinder | None = None
         self._tool: MoveTool | None = None
+        self._split_tool: SplitTool | None = None
         self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
@@ -60,7 +64,7 @@ class Window(QMainWindow):
         self.canvas.setParallelRenderingEnabled(True)
         self.resize(1280, 820)
 
-        bar = self.addToolBar("Fil og redigering")
+        bar = self._bar = self.addToolBar("Fil og redigering")
         bar.setMovable(False)
         bar.setIconSize(QSize(20, 20))
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -69,11 +73,13 @@ class Window(QMainWindow):
         bar.addSeparator()
         self._undo = bar.addAction("Angre", self.undo)
         self._redo = bar.addAction("Gjør om", self.redo)
-        bar.addWidget(_spacer())
-        self._file = QLabel()
+        bar.addSeparator()
+        self._split = bar.addAction("Del flate", self._split_changed)
+        self._split.setCheckable(True)
+        self._split.setToolTip("Klikk på en flate, og tegn en linje over den for å dele den")
+        self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
-        bar.addWidget(_spacer())
         self._labels = bar.addAction("Arealtall", self._labels_changed)
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
@@ -104,6 +110,7 @@ class Window(QMainWindow):
             ("lagre", self._save, "Ctrl+S"),
             ("angre", self._undo, "Ctrl+Z"),
             ("gjor_om", self._redo, redo),
+            ("del", self._split, "D"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -178,6 +185,11 @@ class Window(QMainWindow):
         self._tool.clicked.connect(self._click)
         self._tool.message.connect(self._tool_message)
         self._tool.rejected.connect(self._surface.show_rejected)
+        self._split_tool = SplitTool(self.canvas, session, finder)
+        self._split_tool.split.connect(self._after_split)
+        self._split_tool.previewed.connect(self._show_split)
+        self._split_tool.message.connect(self.statusBar().showMessage)
+        self._split_tool.left.connect(self._stop_split)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -239,6 +251,14 @@ class Window(QMainWindow):
             return self.save()
         return answer == buttons.Discard
 
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # I et smalt vindu får knappene for visning bare ikon, så alle får plass.
+        styles = Qt.ToolButtonStyle
+        style = styles.ToolButtonTextBesideIcon if self.width() >= NARROW else styles.ToolButtonIconOnly
+        for action in (self._labels, self._vertices, self._remarks):
+            self._bar.widgetForAction(action).setToolButtonStyle(style)
+
     def closeEvent(self, event) -> None:
         if self._may_discard():
             event.accept()
@@ -248,6 +268,9 @@ class Window(QMainWindow):
     # Redigering
 
     def undo(self) -> None:
+        if self._split_tool and self._split_tool.drawing:
+            self._split_tool.remove_last()
+            return
         if self.session and self.session.can_undo:
             self._change(self.session.undo, "Angret")
 
@@ -257,6 +280,7 @@ class Window(QMainWindow):
 
     def _change(self, action, message: str) -> None:
         self._tool.cancel()
+        self._split_tool.cancel()
         before = self.session.document
         action()
         self._show(before)
@@ -286,6 +310,51 @@ class Window(QMainWindow):
         self._surface.show_change(changes, [problem.message for problem in problems])
         return ". ".join([*parts, *result.messages])
 
+    def _split_changed(self) -> None:
+        if not self._split.isChecked():
+            self._stop_split()
+            return
+        group = self.session.document.groups[self._selected]
+        self._split_tool.begin(group.serial, self._layers.outline(self._selected))
+
+    def _stop_split(self) -> None:
+        self._split.setChecked(False)
+        self.canvas.setMapTool(self._tool)
+        self._show_surface(self._pointer)
+        self.statusBar().clearMessage()
+
+    def _show_split(self, result: ToolResult | None) -> None:
+        """Arealet av delene mens linjen tegnes, og hvilke merknader de ville fått."""
+        if result is None:
+            self._show_surface(self._pointer)
+            return
+        document = result.document
+        parts = self._parts(document)
+        areas = [surface_area(document, part) for part in parts]
+        specification = self.session.specification
+        remarks = [p.message for part in parts for p in (specification.check_group(document, part) if specification else ())]
+        self._surface.show_split(areas, list(dict.fromkeys(remarks)))
+        self.statusBar().showMessage(f"Delene blir {_and(map(area_text, areas))}. Høyreklikk eller Enter deler flaten")
+
+    def _parts(self, document: Document) -> list[Group]:
+        """Flaten som deles og de nye flatene, den største først."""
+        first = len(self.session.document.groups) - 1
+        new = [group for group in document.groups[first:] if group.name == "FLATE"]
+        return [document.groups[self._selected], *new]
+
+    def _after_split(self, result: ToolRun) -> None:
+        before = self.session.previous
+        self._show(before)
+        new = [i for i in range(len(before.groups) - 1, len(result.document.groups)) if i in self._layers.areas]
+        parts = [self._selected, *new]
+        text = f"Flate {result.document.groups[self._selected].serial} er delt i "
+        text += _and(area_text(self._layers.areas[i]) for i in parts)
+        # Den minste delen er oftest den som skal få nye egenskaper.
+        self._select(new[-1])
+        self._stop_split()
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.statusBar().showMessage(". ".join([text, "Den minste er valgt, så du kan endre den", *findings]))
+
     def _click(self, point: QgsPointXY | None) -> None:
         self._select(self._layers.surface_at(point) if point else None)
         self._show_surface(self._pointer)
@@ -302,6 +371,9 @@ class Window(QMainWindow):
                 self._surface.editor.edit(rule, self.session.specification.codes, values)
             else:
                 self.statusBar().showMessage("Egenskapene til flaten kan ikke endres her")
+        self._split.setEnabled(index is not None)
+        if index is None and self._split.isChecked():
+            self._stop_split()
         self._editing = rule is not None
         self._surface.set_editing(self._editing)
 
@@ -332,12 +404,13 @@ class Window(QMainWindow):
         document = self.session.document
         changed = affected_groups(before, document)
         if changed is None:
-            raise RuntimeError("Kartet kan ikke vise nye eller fjernede objekter ennå")
+            raise RuntimeError("Kartet kan ikke vise at objekter er byttet om")
         self._layers.update(document, changed)
         self._finder.update(document, changed)
         self._legend.fill(self._layers.area_types)
         if self._selected in changed:
-            self._select(self._selected)
+            exists = self._selected < len(document.groups) and document.groups[self._selected].name == "FLATE"
+            self._select(self._selected if exists else None)
         self._show_surface(self._pointer)
         self._refresh_actions()
 
@@ -349,6 +422,7 @@ class Window(QMainWindow):
         self._zoom.setEnabled(session is not None)
         self._undo.setEnabled(session is not None and session.can_undo)
         self._redo.setEnabled(session is not None and session.can_redo)
+        self._split.setEnabled(self._selected is not None)
         for action in (self._zoom_in, self._zoom_out):
             action.setEnabled(session is not None)
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
@@ -396,6 +470,8 @@ class Window(QMainWindow):
         self._pointer = point
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
+        if self._split_tool and self._split_tool.valid:
+            return  # Panelet viser arealet av delene.
         index = self._selected
         if index is None and self._layers and point:
             index = self._layers.surface_at(point)
@@ -425,6 +501,7 @@ class Window(QMainWindow):
             (self._save, "save"),
             (self._undo, "undo"),
             (self._redo, "redo"),
+            (self._split, "split"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
@@ -448,14 +525,15 @@ class Window(QMainWindow):
     def _close_document(self) -> None:
         if not self._layers:
             return
-        self.canvas.unsetMapTool(self._tool)
-        self._tool.dispose()
+        self._select(None)
+        for tool in (self._tool, self._split_tool):
+            self.canvas.unsetMapTool(tool)
+            tool.dispose()
         self.canvas.setLayers([])
         self._background.close_layers()
-        self._select(None)
         self._show_surface(None)
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
-        self.session = self._layers = self._finder = self._tool = None
+        self.session = self._layers = self._finder = self._tool = self._split_tool = None
         gc.unfreeze()
 
     def dispose(self) -> None:
@@ -464,10 +542,30 @@ class Window(QMainWindow):
         self._close_document()
 
 
-def _spacer() -> QWidget:
-    widget = QWidget()
-    widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-    return widget
+def _and(texts: Iterable[str]) -> str:
+    *first, last = texts
+    return f"{', '.join(first)} og {last}" if first else last
+
+
+class FileLabel(QLabel):
+    """Filnavnet midt i verktøylinjen. Det forkortes før knappene mister plassen."""
+
+    def __init__(self):
+        super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+
+    def sizeHint(self) -> QSize:
+        return QSize(60, super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event) -> None:
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.width() - 8)
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, text)
+        painter.end()
 
 
 def specification_for(document: Document, registry: Registry) -> Specification | None:
