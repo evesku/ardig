@@ -179,7 +179,8 @@ class ProjectService(QObject):
             self.received.emit(image, extent)
             return
         code, reason = read_error(body)
-        if retry and (status in (401, 498, 499) or code in (498, 499)):
+        rejected = status in (401, 498, 499) or code in (498, 499)
+        if retry and rejected:
             try:
                 self._login.renew()
             except NibError as error:
@@ -187,6 +188,8 @@ class ProjectService(QObject):
             else:
                 self._get_image(url, extent, retry=False)
             return
+        if rejected:
+            reason = "Norge i bilder godtok ikke tokenet"
         reason = reason.rstrip(". ") or f"Svar fra tjenesten: {status or 'ingen kontakt'}"
         self.failed.emit(f"Bildet kunne ikke hentes. {reason}")
 

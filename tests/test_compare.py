@@ -124,6 +124,14 @@ def test_a_rejected_token_is_renewed(window, panel, server):
     shows(panel, NEWEST)
 
 
+def test_says_when_a_new_token_is_rejected_too(window, panel, monkeypatch):
+    shows(panel, OLD)
+    monkeypatch.setattr(panel._login, "renew", lambda: None)
+    panel._login._token = "feil"
+    window._newer.trigger()
+    until(lambda: "godtok ikke tokenet" in panel.status.text())
+
+
 def test_reports_the_answer_from_the_service_and_tries_again(window, panel, monkeypatch):
     shows(panel, OLD)
     unknown = Project("Borte", date(2017, 6, 2))
