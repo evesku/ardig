@@ -6,6 +6,7 @@ import subprocess
 import sys
 import urllib.request
 import weakref
+from math import pi, sin
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTo
 from ardig.gui import background, backup, nib, progress  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
-from ardig.sosi import Document  # noqa: E402
+from ardig.sosi import Document, SosiError  # noqa: E402
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 LEFT = Qt.MouseButton.LeftButton
@@ -1668,3 +1669,53 @@ def test_opening_another_file_releases_the_first(window):
     gc.collect()
     assert first() is None
     assert gc.isenabled()
+
+
+EDGE = Path(__file__).parent.parent / "examples" / "ardig-kantfolging" / "ardig_kantfolging.py"
+
+
+def test_boundary_follows_the_edge_in_the_visible_map(window, server):
+    assert window.add_extension(EDGE)
+    form = extension(window, "følg-kant")
+    draw(window, (6600000, 100100), (6600050, 100106))
+    assert "Slå på et flybilde" in shown_in(form)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
+    window._background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    # Et klikk nær den gamle grensen skal ikke bli trukket til den.
+    draw(window, (6600050, 100106), (6600100, 100100))
+    pick = window._extensions._pick
+    assert "fra 3 klikk" in shown_in(form) and {" ny", " gammel"} < pick._bands.keys()
+    assert not window.session.can_undo
+    right_click(window)
+    assert window.session.can_undo and pick._bands == {} and form.isVisible()
+    document = window.session.document
+    world = [document.to_world(ne) for ne in document.by_serial[1].coordinates]
+    for n, e in world:
+        assert float(e) == pytest.approx(100100 + 6 * sin(pi * (float(n) - 6600000) / 100), abs=1.2)
+    assert len(world) > 3
+
+    result = window.session.run("mål-kanter", {})
+    assert window.session.document is document
+    assert "21 mot 30: 1 grenser" in result.messages[1] + result.messages[2] + result.messages[-1]
+    window.undo()
+    assert window.session.document.to_bytes() == FILE.read_bytes()
+
+
+def test_a_line_that_is_refused_can_be_continued(window, server):
+    assert window.add_extension(EDGE)
+    window._background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    form = extension(window, "følg-kant")
+    draw(window, (6600000, 100100), (6600050, 100106))
+    right_click(window)
+    assert "Ikke utført" in shown_in(form) and not window.session.can_undo
+    draw(window, (6600100, 100100))
+    right_click(window)
+    assert window.session.can_undo
+
+
+def test_edges_are_read_from_norge_i_bilder(window, aerial, monkeypatch):
+    assert window.add_extension(EDGE)
+    fill_in(monkeypatch, (USER, PASSWORD), remember=False)
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    result = window.session.run("mål-kanter", {})
+    assert result.messages[0].endswith("færre på 0")

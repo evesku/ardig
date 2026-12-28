@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from itertools import pairwise
-from math import sqrt
 
 from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
@@ -62,18 +61,7 @@ class RedrawTool(LineTool):
 
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         """Nærmeste punkt på en grense, ellers nærmeste sted på et linjestykke."""
-        reach = REACH * self.canvas().mapUnitsPerPixel()
-        vertices, places = [], []
-        for curve in self._layers.curves_near(point, reach).values():
-            vertex, *_, distance = curve.closestVertex(point)
-            vertices.append((distance, vertex))
-            distance, place, *_ = curve.closestSegmentWithContext(point)
-            places.append((distance, place))
-        for found in (vertices, places):
-            distance, place = min(found, key=lambda item: item[0], default=(-1, point))
-            if distance >= 0 and sqrt(distance) < reach:
-                return QgsPointXY(place), True
-        return point, False
+        return self._layers.nearest_boundary(point, REACH * self.canvas().mapUnitsPerPixel())
 
     def canvasReleaseEvent(self, event) -> None:
         self._pointer = event.mapPoint()
@@ -113,7 +101,7 @@ class RedrawTool(LineTool):
     def show_result(self, result: ToolRun | None) -> None:
         """Vis linjestykkene som blir nye, og dem som forsvinner."""
         before = self._session.document
-        old, new = (set(), set()) if result is None else _changed_segments(before, result.document)
+        old, new = (set(), set()) if result is None else changed_segments(before, result.document)
         for band, segments in ((self._new, new - old), (self._old, old - new)):
             band.reset(Qgis.GeometryType.Line)
             for number, segment in enumerate(segments):
@@ -125,7 +113,7 @@ class RedrawTool(LineTool):
 Segments = set[tuple[NE, NE]]
 
 
-def _changed_segments(before: Document, after: Document) -> tuple[Segments, Segments]:
+def changed_segments(before: Document, after: Document) -> tuple[Segments, Segments]:
     """Linjestykkene i kurvene som er ulike i de to dokumentene."""
     changed = [
         (old, new)

@@ -110,7 +110,7 @@ class ExtensionTools(QObject):
     def open_document(self, session: Session, finder: VertexFinder, layers: DocumentLayers) -> None:
         self._session = session
         self._pick = PickTool(self._canvas, session, finder, layers)
-        self._pick.picked.connect(self.form.fill)
+        self._pick.picked.connect(self._picked)
         self._pick.confirmed.connect(self.form.submit)
         self._pick.message.connect(self.message)
         self._pick.left.connect(self.left)
@@ -142,6 +142,20 @@ class ExtensionTools(QObject):
         self.form.open(self._registry.tools[name])
         self.opened.emit(True)
         self._canvas.setFocus()
+
+    def _picked(self, values: list, done: bool) -> None:
+        self.form.fill(values, done)
+        if not self._pick.redrawing:
+            return
+        after, text = None, ""
+        if len(values) > 2:
+            try:
+                result = self._session.preview(self.form.tool.name, self.form.values())
+                after, text = result.document, ". ".join(map(str, result.messages))
+            except FAILURES as error:
+                text = _reason(error)
+        self._pick.show_change(self._session.document, after)
+        self.form.show_result(text)
 
     def _run(self, values: dict) -> None:
         before = self._session.document

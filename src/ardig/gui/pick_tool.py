@@ -8,8 +8,10 @@ from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
 from ..session import Session
+from ..sosi import Document
 from .layers import DocumentLayers
-from .move_tool import ALLOWED, REACH
+from .move_tool import ALLOWED, REACH, REJECTED
+from .redraw_tool import changed_segments
 from .vertices import VertexFinder
 
 
@@ -43,6 +45,11 @@ class PickTool(QgsMapTool):
         self.canvas().setMapTool(self)
         if kind:
             self.forget(name)
+
+    @property
+    def redrawing(self) -> bool:
+        """Om en ny grense tegnes nå, så endringen skal vises."""
+        return self._kind == "ny grense"
 
     def forget(self, name: str) -> None:
         if name in self._bands:
@@ -102,6 +109,9 @@ class PickTool(QgsMapTool):
             point = self._snap(point)
             self._mark(self._name, QgsGeometry.fromPointXY(point))
             self._done(_values([point]))
+        elif self._kind == "ny grense":
+            self._line.append(point)
+            self._sketch()
         else:
             self._line.append(self._snap(point))
             shape = QgsGeometry.fromPolylineXY(self._line) if len(self._line) > 1 else None
@@ -112,7 +122,31 @@ class PickTool(QgsMapTool):
         self._kind = None
         self.picked.emit(values, True)
 
+    def _sketch(self) -> None:
+        """Vis klikkene. Bare endene festes, ellers blir en liten retting trukket til den gamle grensen."""
+        reach = REACH * self.canvas().mapUnitsPerPixel()
+        line = list(self._line)
+        for end in {0, len(line) - 1} if line else ():
+            line[end] = self._layers.nearest_boundary(line[end], reach)[0]
+        self._mark(self._name, QgsGeometry.fromMultiPointXY(line))
+        self.picked.emit(_values(line), False)
+
+    def show_change(self, before: Document, after: Document | None) -> None:
+        """Vis linjestykkene som blir nye, og dem som forsvinner. None fjerner dem."""
+        old, new = (set(), set()) if after is None else changed_segments(before, after)
+        for name, segments, color in ((" gammel", old - new, REJECTED), (" ny", new - old, ALLOWED)):
+            self.forget(name)
+            if segments:
+                lines = [[self._place(ne) for ne in segment] for segment in segments]
+                self._mark(name, QgsGeometry.fromMultiPolylineXY(lines), color)
+
+    def _place(self, ne) -> QgsPointXY:
+        north, east = self._finder.world(ne)
+        return QgsPointXY(east, north)
+
     def _end_line(self) -> None:
+        if self._kind == "ny grense" and self._line:
+            self.confirmed.emit()  # linjen beholdes, så brukeren kan tegne videre når den ikke kan brukes
         if self._kind == "linje" and self._line:
             values, self._line = _values(self._line), []
             self._done(values)
@@ -121,10 +155,13 @@ class PickTool(QgsMapTool):
         if not self.isActive():
             return
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            if self._kind == "linje":
+            if self._kind in ("linje", "ny grense"):
                 self._end_line()
             else:
                 self.confirmed.emit()
+        elif event.key() == Qt.Key.Key_Backspace and self._kind == "ny grense" and self._line:
+            self._line.pop()
+            self._sketch()
         elif event.key() == Qt.Key.Key_Escape:
             self.left.emit()
 
@@ -140,10 +177,10 @@ class PickTool(QgsMapTool):
     def mark_surface(self, name: str, index: int) -> None:
         self._mark(name, self._layers.outline(index))
 
-    def _mark(self, name: str, geometry: QgsGeometry) -> None:
+    def _mark(self, name: str, geometry: QgsGeometry, color: QColor = ALLOWED) -> None:
         self.forget(name)
         band = self._bands[name] = QgsRubberBand(self.canvas(), geometry.type())
-        band.setStrokeColor(ALLOWED)
+        band.setStrokeColor(color)
         band.setFillColor(QColor(0, 90, 200, 50))
         band.setWidth(3)
         if geometry.type() == Qgis.GeometryType.Point:

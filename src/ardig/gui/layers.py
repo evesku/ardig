@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from decimal import Decimal
+from math import sqrt
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -180,6 +181,20 @@ class DocumentLayers:
             for serial, curve in curves.items()
             if 0 <= curve.closestSegmentWithContext(point)[0] <= reach**2
         }
+
+    def nearest_boundary(self, point: QgsPointXY, reach: float) -> tuple[QgsPointXY, bool]:
+        """Nærmeste punkt på en grense, ellers nærmeste sted på et linjestykke, og om noe ble funnet."""
+        vertices, places = [], []
+        for curve in self.curves_near(point, reach).values():
+            vertex, *_, distance = curve.closestVertex(point)
+            vertices.append((distance, vertex))
+            distance, place, *_ = curve.closestSegmentWithContext(point)
+            places.append((distance, place))
+        for found in (vertices, places):
+            distance, place = min(found, key=lambda item: item[0], default=(-1, point))
+            if distance >= 0 and sqrt(distance) < reach:
+                return QgsPointXY(place), True
+        return point, False
 
     def _area(self, document: Document, index: int) -> str:
         """Oppdater arealet til gruppen, og gi teksten som vises i kartet."""
