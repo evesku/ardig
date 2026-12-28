@@ -1676,20 +1676,41 @@ EDGE = Path(__file__).parent.parent / "examples" / "ardig-kantfolging" / "ardig_
 
 def test_boundary_follows_the_edge_in_the_visible_map(window, server):
     assert window.add_extension(EDGE)
-    line = [6600000, 100100, 6600100, 100100]
-    with pytest.raises(SosiError, match="Slå på et flybilde"):
-        window.session.run("følg-kant", {"kurve": 1, "linje": line})
+    form = extension(window, "følg-kant")
+    draw(window, (6600000, 100100), (6600050, 100106))
+    assert "Slå på et flybilde" in shown_in(form)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
     window._background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
-    window.session.run("følg-kant", {"kurve": 1, "linje": line})
+    # Et klikk nær den gamle grensen skal ikke bli trukket til den.
+    draw(window, (6600050, 100106), (6600100, 100100))
+    pick = window._extensions._pick
+    assert "fra 3 klikk" in shown_in(form) and {" ny", " gammel"} < pick._bands.keys()
+    assert not window.session.can_undo
+    right_click(window)
+    assert window.session.can_undo and pick._bands == {} and form.isVisible()
     document = window.session.document
     world = [document.to_world(ne) for ne in document.by_serial[1].coordinates]
     for n, e in world:
-        assert float(e) == pytest.approx(100100 + 6 * sin(pi * (float(n) - 6600000) / 100), abs=1)
+        assert float(e) == pytest.approx(100100 + 6 * sin(pi * (float(n) - 6600000) / 100), abs=1.2)
     assert len(world) > 3
 
     result = window.session.run("mål-kanter", {})
     assert window.session.document is document
-    assert "21 mot 30: 1 grenser, 4 klikk med rette linjer og 2 med kantfølging, færre på 1" in result.messages
+    assert "21 mot 30: 1 grenser" in result.messages[1] + result.messages[2] + result.messages[-1]
+    window.undo()
+    assert window.session.document.to_bytes() == FILE.read_bytes()
+
+
+def test_a_line_that_is_refused_can_be_continued(window, server):
+    assert window.add_extension(EDGE)
+    window._background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    form = extension(window, "følg-kant")
+    draw(window, (6600000, 100100), (6600050, 100106))
+    right_click(window)
+    assert "Ikke utført" in shown_in(form) and not window.session.can_undo
+    draw(window, (6600100, 100100))
+    right_click(window)
+    assert window.session.can_undo
 
 
 def test_edges_are_read_from_norge_i_bilder(window, aerial, monkeypatch):

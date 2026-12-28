@@ -1,4 +1,4 @@
-"""Prøve: en linje som følger den synlige kanten i flybildet.
+"""Beta: en linje som følger den synlige kanten i flybildet.
 
 Brukeren klikker noen få punkter, og linjen mellom dem legges der fargen skifter
 mest. Metoden er vanlig bildebehandling, uten KI-modell. Bildet leses fra
@@ -59,17 +59,12 @@ def register(registry: Registry) -> None:
     registry.add_tool(
         Tool(
             "følg-kant",
-            "tegn om en grense langs kanten i bildet",
+            "beta: tegn om grensen langs kanten i bildet",
             redraw_along_edge,
-            (
-                Parameter("kurve", int, "grensen som skal tegnes om", pick="kurve"),
-                Parameter(
-                    "linje", number, "punkter langs kanten, fra grensen og tilbake", None, ("NORD ØST",), "linje"
-                ),
-            ),
+            (Parameter("linje", number, "punkter langs kanten", None, ("NORD ØST",), "ny grense"),),
         )
     )
-    registry.add_tool(Tool("mål-kanter", "tell klikk for grensene i kartutsnittet", measure_visible))
+    registry.add_tool(Tool("mål-kanter", "beta: tell klikk for grensene i kartutsnittet", measure_visible))
 
 
 class Picture(NamedTuple):
@@ -194,22 +189,17 @@ def _distance(places: np.ndarray, line: np.ndarray) -> np.ndarray:
 # Verktøyene
 
 
-def redraw_along_edge(document: Document, kurve: int, linje: list[Decimal]) -> ToolResult:
-    curve = document.by_serial.get(kurve)
-    if curve is None or curve.name not in CURVES:
-        raise SosiError(f"Kurve {kurve} finnes ikke eller kan ikke redigeres")
+def redraw_along_edge(document: Document, linje: list[Decimal]) -> ToolResult:
     if len(linje) < 4 or len(linje) % 2:
         raise SosiError("Linjen må ha minst to punkt")
     clicks = [(float(e), float(n)) for n, e in zip(linje[::2], linje[1::2])]
-    boundary = _world(document, curve)
-    clicks[0], clicks[-1] = _nearest(clicks[0], boundary), _nearest(clicks[-1], boundary)
     xs, ys = zip(*clicks)
     picture = fetch(min(xs) - REACH, min(ys) - REACH, max(xs) + REACH, max(ys) + REACH)
     line = follow_edge(picture, clicks)
     places = [document.from_world(Decimal(repr(y)), Decimal(repr(x))) for x, y in line]
-    result = redraw_boundary(document, kurve, places)
-    text = f"Tegnet om kurve {kurve} med {len(line)} punkt fra {len(clicks)} klikk"
-    return ToolResult(result.document, (text,), (kurve,))
+    result = redraw_boundary(document, places)
+    text = f"Tegnet om kurve {', '.join(map(str, result.curves))} med {len(line)} punkt fra {len(clicks)} klikk"
+    return ToolResult(result.document, (text,), result.curves)
 
 
 def measure_visible(document: Document) -> ToolResult:
@@ -295,14 +285,6 @@ def _every_meter(line: np.ndarray) -> np.ndarray:
 def _world(document: Document, curve: Group) -> np.ndarray:
     """Punktene på kurven som øst og nord i meter."""
     return np.array([[float(value) for value in document.to_world(ne)][::-1] for ne in curve.coordinates])
-
-
-def _nearest(place: XY, line: np.ndarray) -> XY:
-    a, step = line[:-1], np.diff(line, axis=0)
-    square = np.maximum((step**2).sum(axis=1), 1e-12)
-    along = np.clip(((place - a) * step).sum(axis=1) / square, 0, 1)
-    on_line = a + along[:, None] * step
-    return tuple(on_line[np.linalg.norm(on_line - place, axis=1).argmin()].tolist())
 
 
 def _kinds(document: Document, curve: Group) -> str:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ardig-kantfolging"
 version = "0.0.1"
-description = "Prøve: grenser som følger kanten i flybildet"
+description = "Beta: grenser som følger kanten i flybildet"
 requires-python = ">=3.10"
 dependencies = ["ardig", "numpy"]
 

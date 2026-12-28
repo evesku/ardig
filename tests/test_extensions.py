@@ -226,7 +226,7 @@ def test_new_findings_are_shown_but_do_not_stop(registry, tmp_path, capsys):
 
 @pytest.mark.parametrize(
     ("pick", "count", "allowed"),
-    [("flate", 1, True), ("sted", 2, True), ("linje", None, True), ("sted", 1, False), ("hus", 1, False)],
+    [("flate", 1, True), ("sted", 2, True), ("linje", None, True), ("ny grense", None, True), ("sted", 1, False), ("hus", 1, False)],
 )
 def test_what_can_be_picked_in_the_map(registry, pick, count, allowed):
     new = tool(lambda document, sted: None, Parameter("sted", float, "et sted", count, pick=pick))

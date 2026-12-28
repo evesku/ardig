@@ -209,8 +209,9 @@ I kartvinduet ligger verktøyene under knappen «Utvidelser» øverst til høyre
 | `kurve` | en grense | 1 | serienummeret |
 | `sted` | et sted | 2 | nord og øst |
 | `linje` | punktene på en linje | `None` | nord og øst for hvert punkt |
+| `ny grense` | en ny linje over den gamle grensen | `None` | nord og øst for hvert punkt |
 
-Sted og linje festes til punkt på grensene like ved. Skjemaet er åpent etter kjøringen, så verktøyet kan brukes på neste objekt. Du kan angre som ellers, og gi verktøyet en egen hurtigtast. Når du starter vinduet med `--utvidelse FIL`, blir filen bare lastet den ene gangen.
+Sted og linje festes til punkt på grensene like ved. Med `ny grense` festes bare endene, og endringen vises for hvert klikk. Skjemaet er åpent etter kjøringen, så verktøyet kan brukes på neste objekt. Du kan angre som ellers, og gi verktøyet en egen hurtigtast. Når du starter vinduet med `--utvidelse FIL`, blir filen bare lastet den ene gangen.
 
 ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre`, `del`, `slå-sammen`, `tegn-om` og `ny-flate` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
 
@@ -221,11 +222,11 @@ ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py utvidelser
 ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py kontroll dinfil.sos
 ```
 
-### Prøve: følge kanten i flybildet
+### Beta: følge kanten i flybildet
 
-[ardig_kantfolging.py](examples/ardig-kantfolging/ardig_kantfolging.py) er en prøve på en linje som legger seg langs den synlige kanten i flybildet. Den leser bildet rett fra bakgrunnskartet som er på, enten det er WMS eller WMTS, og lagrer eller sender det ikke. Metoden bruker ingen KI-modell. Legg til filen under «Utvidelser», og slå på et flybilde:
+[ardig_kantfolging.py](examples/ardig-kantfolging/ardig_kantfolging.py) er en beta av en linje som legger seg langs den synlige kanten i flybildet. Den leser bildet rett fra bakgrunnskartet som er på, enten det er WMS eller WMTS, og lagrer eller sender det ikke. Metoden bruker ingen KI-modell. Legg til filen under «Utvidelser», og slå på et flybilde:
 
-- **Tegn om en grense langs kanten i bildet:** Klikk på grensen, og så på punkter langs kanten, fra grensen og tilbake. Linjen legges langs kanten som klikkene ligger på. Er det ingen tydelig fargeforskjell der, blir linjen rett.
+- **Tegn om grensen langs kanten i bildet:** Klikk på grensen der den nye delen skal begynne, så langs kanten, og til slutt på grensen igjen. Etter hvert klikk vises den nye linjen blå og den gamle rød. Høyreklikk eller Enter bruker den, og Backspace fjerner det siste punktet. Er det ingen tydelig fargeforskjell der, blir linjen rett.
 - **Tell klikk for grensene i kartutsnittet:** Endrer ingenting. Verktøyet regner ut hvor mange klikk grensene i utsnittet krever med rette linjer og med kantfølging, når linjen skal ligge innenfor 2 m. Resultatet er delt etter arealtypene på hver side.
 
 Kanten av en skygge er ofte tydeligere enn kanten av skogen, så der må linjen kontrolleres.
