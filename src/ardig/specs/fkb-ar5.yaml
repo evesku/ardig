@@ -33,3 +33,15 @@ regler:
       - [60, 39, 11, 45]
       # Snøisbre, ferskvann, hav og ikke kartlagt
       - [[70, 81, 82, 99], 98, 98, 98]
+
+  # Tabell 11 i AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019. Grensene er veiledende.
+  # Samferdsel, ferskvann og hav er ikke med, for mindre flater fra offisielle
+  # veg- og vanndata skal normalt beholdes. Grensene for nabofigurer som bare har
+  # ulik bonitet, treslag eller grunnforhold er heller ikke med.
+  - id: AR5-MINSTEAREAL
+    type: minsteareal
+    objekttype: ArealressursFlate
+    egenskap: ARTYPE
+    daa: {11: 2, 21: 0.5, 22: 0.5, 23: 0.5, 30: 2, 50: 2, 60: 2, 70: 25, 99: 2}
+    # Annet enn jordbruksareal som ligger helt inni jordbruksareal.
+    inni: {21: 0.2, 22: 0.5, 23: 1}

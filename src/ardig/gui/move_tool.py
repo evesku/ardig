@@ -1,0 +1,185 @@
+"""Dra i et punkt på en grense, med kontroll mens musen beveger seg."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from decimal import Decimal
+
+from qgis.core import Qgis, QgsPointXY
+from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
+from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor
+
+from ..evaluation import ToolRun
+from ..session import Session
+from ..sosi import SosiError
+from ..topology import CURVES, EditRejected
+from .vertices import VertexFinder
+
+REACH = 10  # piksler
+ALLOWED, REJECTED = QColor(0, 90, 200), QColor(200, 30, 30)
+
+
+class MoveTool(QgsMapTool):
+    """Venstre knapp flytter et punkt når pekeren er over et, og ellers kartet."""
+
+    moved = pyqtSignal(object)
+    message = pyqtSignal(str)
+
+    def __init__(
+        self,
+        canvas: QgsMapCanvas,
+        session: Session,
+        finder: VertexFinder,
+        describe: Callable[[ToolRun], str],
+    ):
+        super().__init__(canvas)
+        self._session, self._finder, self._describe = session, finder, describe
+        self._grabbed: tuple[int, int] | None = None
+        self._panning = False
+        self._start: QPoint | None = None
+        self._old = (0, 0)
+        self._marker = QgsVertexMarker(canvas)
+        self._marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
+        self._marker.setIconSize(14)
+        self._marker.setPenWidth(3)
+        self._marker.setColor(ALLOWED)
+        self._marker.hide()
+        self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
+        self._band.setWidth(3)
+        # Mens en museknapp er nede sender QGIS taster hit, og ikke til verktøyet.
+        canvas.keyPressed.connect(self._key_pressed)
+
+    def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._grabbed = self._hit(event)
+        self._start = event.pixelPoint()
+        self._panning = self._grabbed is None
+        if self._grabbed:
+            serial, index = self._grabbed
+            self._old = self._session.document.by_serial[serial].coordinates[index]
+
+    def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
+        if self._panning:
+            self.canvas().panAction(event)
+        elif self._grabbed:
+            self._try(event)
+        else:
+            self._hover(event)
+
+    def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._panning:
+            self._panning = False
+            if event.pixelPoint() != self._start:
+                self.canvas().panActionEnd(event.pixelPoint())
+            return
+        if not self._grabbed:
+            return
+        # Et klikk uten bevegelse skal ikke flytte punktet til pekeren.
+        if event.pixelPoint() == self._start:
+            self.cancel()
+            return
+        values = self._values(event)
+        self.cancel()
+        try:
+            result = self._session.run("flytt", values)
+        except (EditRejected, SosiError) as error:
+            self.message.emit(f"Ikke flyttet. {_reason(error)}")
+        else:
+            self.moved.emit(result)
+
+    def _key_pressed(self, event) -> None:
+        if event.key() == Qt.Key.Key_Escape and self._grabbed:
+            self.cancel()
+            self.message.emit("Flyttingen er avbrutt")
+
+    def deactivate(self) -> None:
+        self.cancel()
+        super().deactivate()
+
+    def cancel(self) -> None:
+        self._grabbed = None
+        self._panning = False
+        self._band.reset(Qgis.GeometryType.Line)
+        self._marker.hide()
+
+    def dispose(self) -> None:
+        """Fjern det verktøyet har tegnet i kartet."""
+        self.cancel()
+        self.canvas().keyPressed.disconnect(self._key_pressed)
+        for item in (self._marker, self._band):
+            self.canvas().scene().removeItem(item)
+
+    def _hit(self, event: QgsMapMouseEvent) -> tuple[int, int] | None:
+        point = event.mapPoint()
+        return self._finder.nearest(point.y(), point.x(), REACH * self.canvas().mapUnitsPerPixel())
+
+    def _hover(self, event: QgsMapMouseEvent) -> None:
+        found = self._hit(event)
+        if not found:
+            self._marker.hide()
+            self.canvas().setCursor(Qt.CursorShape.OpenHandCursor)
+            return
+        serial, index = found
+        self._show_marker(self._session.document.by_serial[serial].coordinates[index], ALLOWED)
+        self.canvas().setCursor(Qt.CursorShape.CrossCursor)
+
+    def _try(self, event: QgsMapMouseEvent) -> None:
+        try:
+            result = self._session.preview("flytt", self._values(event))
+        except (EditRejected, SosiError) as error:
+            color = REJECTED
+            self.message.emit(f"Ikke lov her. {_reason(error)}")
+        else:
+            color = ALLOWED
+            self.message.emit(self._describe(result))
+        self._draw(event.mapPoint(), color)
+
+    def _values(self, event: QgsMapMouseEvent) -> dict:
+        serial, index = self._grabbed
+        point = event.mapPoint()
+        return {
+            "kurve": serial,
+            "punkt": index + 1,
+            "til": [Decimal(repr(point.y())), Decimal(repr(point.x()))],
+        }
+
+    def _draw(self, to: QgsPointXY, color: QColor) -> None:
+        """Vis hvor linjene vil gå på alle kurvene som følger med."""
+        document = self._session.document
+        self._band.reset(Qgis.GeometryType.Line)
+        self._band.setStrokeColor(color)
+        self._band.setLineStyle(
+            Qt.PenStyle.SolidLine if color is ALLOWED else Qt.PenStyle.DashLine
+        )
+        part = 0
+        for number in document.groups_at(self._old):
+            curve = document.groups[number]
+            if curve.name not in CURVES:
+                continue
+            points = curve.coordinates
+            for a, b in zip(points, points[1:]):
+                if self._old in (a, b):
+                    for ne in (a, b):
+                        point = to if ne == self._old else self._map_point(ne)
+                        self._band.addPoint(point, True, part)
+                    part += 1
+        self._marker.setCenter(to)
+        self._marker.setColor(color)
+        self._marker.show()
+
+    def _show_marker(self, ne: tuple[int, int], color: QColor) -> None:
+        self._marker.setCenter(self._map_point(ne))
+        self._marker.setColor(color)
+        self._marker.show()
+
+    def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
+        north, east = self._finder.world(ne)
+        return QgsPointXY(east, north)
+
+
+def _reason(error: Exception) -> str:
+    return str(error.problems[0]) if isinstance(error, EditRejected) else str(error)

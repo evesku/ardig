@@ -1,0 +1,325 @@
+"""Hovedvinduet: kart, tegnforklaring og knapper."""
+
+from __future__ import annotations
+
+import gc
+from pathlib import Path
+
+from qgis.core import QgsPointXY, QgsProject, QgsSettings, QgsSymbolLayerUtils
+from qgis.gui import QgsCredentialDialog, QgsMapCanvas
+from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtGui import QColor, QKeySequence
+from qgis.PyQt.QtWidgets import (
+    QDockWidget,
+    QFileDialog,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+)
+
+from ..evaluation import ToolRun, affected_groups
+from ..extensions import Registry, load_registry
+from ..session import Session
+from ..rules import Specification, object_value
+from ..sosi import Document, SosiError
+from ..topology import surface_area
+from .background import BackgroundPanel
+from .layers import DocumentLayers, reference_system
+from .move_tool import MoveTool
+from .style import AREA_TYPES, area_text, surface_symbol
+from .vertices import VertexFinder
+
+FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
+LABELS, REMARKS = "ardig/arealtall", "ardig/merknader"
+
+
+class Window(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.session: Session | None = None
+        self._layers: DocumentLayers | None = None
+        self._finder: VertexFinder | None = None
+        self._tool: MoveTool | None = None
+        self._pointer: QgsPointXY | None = None
+        self._registry, errors = load_registry()
+
+        self.canvas = QgsMapCanvas(self)
+        self.canvas.setCanvasColor(QColor(255, 255, 255))
+        self.canvas.enableAntiAliasing(True)
+        # Bakgrunnskartet skal ikke hentes på nytt når en grense flyttes.
+        self.canvas.setCachingEnabled(True)
+        self.canvas.setParallelRenderingEnabled(True)
+        self.setCentralWidget(self.canvas)
+        self.resize(1200, 800)
+
+        bar = self.addToolBar("Fil og redigering")
+        bar.setMovable(False)
+        self._open = bar.addAction("Åpne", self._choose_file)
+        self._open.setShortcut(QKeySequence.StandardKey.Open)
+        self._save = bar.addAction("Lagre som", self.save)
+        self._save.setShortcut(QKeySequence.StandardKey.Save)
+        bar.addSeparator()
+        self._undo = bar.addAction("Angre", self.undo)
+        self._undo.setShortcut(QKeySequence.StandardKey.Undo)
+        self._redo = bar.addAction("Gjør om", self.redo)
+        self._redo.setShortcut(QKeySequence.StandardKey.Redo)
+        bar.addSeparator()
+        self._zoom = bar.addAction("Vis alt", self._zoom_to_all)
+        self._labels = bar.addAction("Arealtall", self._labels_changed)
+        self._labels.setCheckable(True)
+        self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
+        self._remarks = bar.addAction("Merknader", self._remarks_changed)
+        self._remarks.setCheckable(True)
+        self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
+
+        self._legend = QListWidget()
+        self._legend.setIconSize(QSize(28, 18))
+        self._dock = QDockWidget("Tegnforklaring", self)
+        self._dock.setWidget(self._legend)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock)
+
+        # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
+        self._credentials = QgsCredentialDialog(self)
+        self._background = BackgroundPanel(self.canvas)
+        self._background.changed.connect(self._show_background)
+        self._background.message.connect(self.statusBar().showMessage)
+        background = QDockWidget("Bakgrunnskart", self)
+        background.setWidget(self._background)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, background)
+
+        self._here = QLabel()
+        self.statusBar().addPermanentWidget(self._here)
+        self.canvas.xyCoordinates.connect(self._show_surface)
+        self._scale = QLabel()
+        self.statusBar().addPermanentWidget(self._scale)
+        self.canvas.scaleChanged.connect(self._show_scale)
+        self._refresh_actions()
+        if errors:
+            self._error("Utvidelser som ikke ble lastet", "\n".join(map(str, errors)))
+        self.statusBar().showMessage("Åpne en SOSI-fil for å begynne")
+
+    # Fil
+
+    def open(self, path: Path) -> bool:
+        try:
+            session = Session(path, self._registry)
+            session.specification = specification_for(session.document, self._registry)
+            layers = DocumentLayers(session.document, session.specification)
+            finder = VertexFinder(session.document)
+        except (SosiError, OSError) as error:
+            self._error("Filen kunne ikke åpnes", str(error))
+            return False
+
+        self._close_document()
+        self.session, self._layers, self._finder = session, layers, finder
+        QgsProject.instance().addMapLayers(layers.all, False)
+        self.canvas.setDestinationCrs(reference_system(session.document))
+        self._labels_changed()
+        self._remarks_changed()
+        self._tool = MoveTool(self.canvas, session, finder, self._describe)
+        self._tool.moved.connect(self._after_move)
+        self._tool.message.connect(self.statusBar().showMessage)
+        self.canvas.setMapTool(self._tool)
+        self._fill_legend(layers.area_types)
+        self._zoom_to_all()
+        self._refresh_actions()
+
+        text = f"{layers.surfaces.featureCount()} flater, {len(session.problems)} feil"
+        if layers.hidden:
+            text += f". {layers.hidden} flater kan ikke vises"
+        if session.specification:
+            text += f". Merknader fra {session.specification.name}: {len(layers.remarks)}"
+        text += ". Dra i et punkt på en grense for å flytte det"
+        self._background.open(reference_system(session.document))
+        if not self.canvas.mapSettings().destinationCrs().isValid():
+            text += ". Bakgrunnskart krever at filen oppgir EUREF89 UTM"
+        self.statusBar().showMessage(text)
+        # Uten dette kan Pythons minneopprydding gi rykk når et punkt dras.
+        gc.collect()
+        gc.freeze()
+        return True
+
+    def save(self) -> bool:
+        if not self.session:
+            return False
+        old = self.session.path
+        suggestion = old.with_name(f"{old.stem}_redigert{old.suffix}")
+        name, _ = QFileDialog.getSaveFileName(self, "Lagre som ny fil", str(suggestion), FILTER)
+        return bool(name) and self.save_to(Path(name))
+
+    def save_to(self, path: Path) -> bool:
+        try:
+            self.session.save_as(path)
+        except (SosiError, OSError) as error:
+            self._error("Filen ble ikke lagret", str(error))
+            return False
+        self._refresh_actions()
+        self.statusBar().showMessage(f"Lagret {path}")
+        return True
+
+    def _choose_file(self) -> None:
+        if not self._may_discard():
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Åpne SOSI-fil", "", FILTER)
+        if name:
+            self.open(Path(name))
+
+    def _may_discard(self) -> bool:
+        """Spør om endringer skal lagres. False betyr at brukeren avbrøt."""
+        if not self.session or not self.session.modified:
+            return True
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            "Endringer er ikke lagret",
+            "Vil du lagre endringene som en ny fil?",
+            buttons.Save | buttons.Discard | buttons.Cancel,
+            buttons.Save,
+        )
+        if answer == buttons.Save:
+            return self.save()
+        return answer == buttons.Discard
+
+    def closeEvent(self, event) -> None:
+        if self._may_discard():
+            event.accept()
+        else:
+            event.ignore()
+
+    # Redigering
+
+    def undo(self) -> None:
+        if self.session and self.session.can_undo:
+            self._change(self.session.undo, "Angret")
+
+    def redo(self) -> None:
+        if self.session and self.session.can_redo:
+            self._change(self.session.redo, "Gjort om")
+
+    def _change(self, action, message: str) -> None:
+        self._tool.cancel()
+        before = self.session.document
+        action()
+        self._show(before)
+        self.statusBar().showMessage(message)
+
+    def _after_move(self, result) -> None:
+        text = self._describe(result)
+        self._show(self.session.previous)
+        self.statusBar().showMessage(text)
+
+    def _describe(self, result: ToolRun) -> str:
+        """Arealet før og etter for flatene som endres, merknadene og meldingene fra verktøyet."""
+        parts = []
+        for index in sorted(result.affected or ()):
+            before = self._layers.areas.get(index)
+            if before is not None and (after := surface_area(result.document, result.document.groups[index])) != before:
+                serial = result.document.groups[index].serial
+                parts.append(f"Flate {serial}: fra {area_text(before)} til {area_text(after)}")
+        parts += map(str, [*result.changed.rules, *result.changed.findings])
+        return ". ".join([*parts, *result.messages])
+
+    def _show(self, before: Document) -> None:
+        document = self.session.document
+        changed = affected_groups(before, document)
+        if changed is None:
+            raise RuntimeError("Kartet kan ikke vise nye eller fjernede objekter ennå")
+        self._layers.update(document, changed)
+        self._finder.update(document, changed)
+        self._show_surface(self._pointer)
+        self._refresh_actions()
+
+    # Visning
+
+    def _refresh_actions(self) -> None:
+        session = self.session
+        self._save.setEnabled(session is not None)
+        self._zoom.setEnabled(session is not None)
+        self._undo.setEnabled(session is not None and session.can_undo)
+        self._redo.setEnabled(session is not None and session.can_redo)
+        name = f"{session.path.name}[*] – " if session else ""
+        self.setWindowTitle(f"{name}ARDig")
+        self.setWindowModified(session is not None and session.modified)
+
+    def _fill_legend(self, area_types: set[str]) -> None:
+        self._legend.clear()
+        for code, (label, _) in AREA_TYPES.items():
+            if code in area_types:
+                icon = QgsSymbolLayerUtils.symbolPreviewIcon(surface_symbol(code), QSize(28, 18))
+                self._legend.addItem(QListWidgetItem(icon, label))
+
+    def _zoom_to_all(self) -> None:
+        extent = self._layers.curves.extent()
+        extent.scale(1.05)
+        self.canvas.setExtent(extent)
+        self.canvas.refresh()
+
+    def _labels_changed(self) -> None:
+        on = self._labels.isChecked()
+        QgsSettings().setValue(LABELS, on)
+        if self._layers:
+            self._layers.surfaces.setLabelsEnabled(on)
+            self._layers.surfaces.triggerRepaint()
+
+    def _remarks_changed(self) -> None:
+        QgsSettings().setValue(REMARKS, self._remarks.isChecked())
+        self._show_background()
+
+    def _show_background(self) -> None:
+        if not self._layers:
+            return
+        opacity = self._background.surface_opacity
+        if self._layers.surfaces.opacity() != opacity:
+            self._layers.surfaces.setOpacity(opacity)
+            self._layers.surfaces.triggerRepaint()
+        layers = self._layers.all if self._remarks.isChecked() else self._layers.all[1:]
+        self.canvas.setLayers([*layers, *self._background.layers])
+
+    def _show_surface(self, point: QgsPointXY | None) -> None:
+        """Vis arealtype og areal for flaten under pekeren."""
+        self._pointer = point
+        index = self._layers.surface_at(point) if self._layers and point else None
+        if index is None:
+            self._here.clear()
+            return
+        group = self.session.document.groups[index]
+        code = object_value(group, "ARTYPE") or ""
+        parts = [f"Flate {group.serial}", AREA_TYPES.get(code, (code, ""))[0]]
+        if index in self._layers.areas:
+            parts.append(area_text(self._layers.areas[index]))
+        parts += [problem.message for problem in self._layers.remarks.get(index, ())]
+        self._here.setText(", ".join(filter(None, parts)))
+
+    def _show_scale(self, scale: float) -> None:
+        self._scale.setText(f"1:{scale:,.0f}".replace(",", " "))
+
+    def _error(self, title: str, text: str) -> None:
+        QMessageBox.warning(self, title, text)
+
+    def _close_document(self) -> None:
+        if not self._layers:
+            return
+        self.canvas.unsetMapTool(self._tool)
+        self._tool.dispose()
+        self.canvas.setLayers([])
+        self._background.close_layers()
+        self._show_surface(None)
+        QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
+        self.session = self._layers = self._finder = self._tool = None
+        gc.unfreeze()
+
+    def dispose(self) -> None:
+        """Slipp kartet før QGIS avsluttes."""
+        self.canvas.stopRendering()
+        self._close_document()
+
+
+def specification_for(document: Document, registry: Registry) -> Specification | None:
+    """Den første kjente spesifikasjonen som har regler for flatene i filen."""
+    for name in registry.specifications:
+        specification = registry.load_specification(name)
+        if any(group.name == "FLATE" and specification.covers(group) for group in document.groups):
+            return specification
+    return None

@@ -3,6 +3,8 @@ from pathlib import Path
 import pytest
 
 from ardig.cli import main
+from ardig.evaluation import run_tool
+from ardig.extensions import load_registry
 from ardig.rules import SpecError, load_specification, parse_specification
 from ardig.sosi import Document
 
@@ -25,7 +27,7 @@ def spec(rule: str) -> str:
 
 
 def test_ar5_has_every_allowed_class():
-    (rule,) = AR5.rules
+    rule = AR5.rules[0]
     per_type = {}
     for combination in rule.allowed:
         per_type[combination[0]] = per_type.get(combination[0], 0) + 1
@@ -102,3 +104,64 @@ def test_cli(tmp_path, capsys):
 
     assert main(["kontroll", str(FILE), "--spesifikasjon", "finnes-ikke"]) == 2
     assert "Kjente: fkb-ar5" in capsys.readouterr().err
+
+
+# Minsteareal. Flate 7 er 0,4 daa myr inni flate 6, som er skog.
+
+
+def small(document: Document, specification=AR5) -> list[str]:
+    return [str(p) for p in specification.check(document) if p.advisory]
+
+
+def with_types(**types: str) -> Document:
+    text = FILE.read_text(encoding="utf-8")
+    for old, new in types.items():
+        text = text.replace(f"..ARTYPE {old[1:]}\n", f"..ARTYPE {new}\n")
+    return Document(text)
+
+
+@pytest.mark.parametrize(
+    "around, limit", [("30", "2"), ("23", "1"), ("22", "0,5"), ("21", None), ("12", "2")]
+)
+def test_minimum_area_depends_on_what_is_around(around, limit):
+    expected = [f".FLATE 7: 0,40 daa er under minstearealet på {limit} daa"] if limit else []
+    assert small(with_types(_30=around)) == expected
+
+
+def test_agricultural_land_keeps_its_own_limit_inside_other_agricultural_land():
+    assert small(with_types(_30="21", _60="23")) == [".FLATE 7: 0,40 daa er under minstearealet på 0,5 daa"]
+
+
+def test_official_road_and_water_data_have_no_minimum_area():
+    assert small(with_types(_60="81")) == small(with_types(_60="12")) == []
+
+
+def test_minimum_area_follows_moves_and_changes_to_neighbours():
+    registry, _ = load_registry()
+    ten = parse_specification(spec("type: minsteareal, egenskap: ARTYPE, daa: {21: 10}"))
+    document = Document.read(FILE)
+    values = {"kurve": 1, "punkt": 3, "til": [6600060, 100090]}
+    values["til"] = [document.origin[0] + 60, document.origin[1] + 90]
+    moved = run_tool(registry, "flytt", document, values, ten)
+    assert [str(p) for p in moved.new.findings] == [".FLATE 5: 9,71 daa er under minstearealet på 10 daa"]
+    assert moved.new.rules == ()
+
+    # Flate 7 blir vurdert på nytt når flaten rundt får en ny arealtype.
+    meadow = with_types(_30="21")
+    assert small(meadow) == []
+    changed = run_tool(registry, "endre", meadow, {"objekt": 6, "sett": ["ARTYPE=30"]}, AR5)
+    assert [p.group for p in changed.new.findings] == [".FLATE 7"]
+
+
+def test_minimum_area_is_advisory_on_the_command_line(tmp_path, capsys):
+    path = tmp_path / "regler.yaml"
+    path.write_text(spec("type: minsteareal, egenskap: ARTYPE, daa: {60: 2}"), encoding="utf-8")
+    assert main(["kontroll", str(FILE), "--spesifikasjon", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "Regelbrudd: 0" in out and "Funn fra R: 1\n  .FLATE 7: 0,40 daa" in out
+
+
+@pytest.mark.parametrize("limits", ["{}, inni: 3", "2", "{21: 0}", "{21: ja}", "{21: .inf}", "{21: 1}, ukjent: 1"])
+def test_bad_minimum_areas_are_refused(limits):
+    with pytest.raises(SpecError):
+        parse_specification(spec(f"type: minsteareal, egenskap: ARTYPE, daa: {limits}"))

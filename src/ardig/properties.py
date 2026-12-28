@@ -60,8 +60,10 @@ def set_properties(
     # Egenskaper påvirker ikke geometrien, så kontrollen av flatene gjelder fortsatt.
     result.known_problems = dict(document.known_problems)
 
-    before = specification.check_group(old) if specification else []
-    after = specification.check_group(result.groups[index]) if specification else []
+    before = after = []
+    if specification:
+        before = [p for p in specification.check_group(document, old) if not p.advisory]
+        after = [p for p in specification.check_group(result, result.groups[index]) if not p.advisory]
     return PropertyResult(
         document=result,
         problems=tuple(after),

@@ -9,7 +9,7 @@ from decimal import Decimal
 from ardig.builtin import number
 from ardig.extensions import Check, Parameter, Registry, Tool, ToolResult
 from ardig.sosi import Document, Group, SosiError
-from ardig.topology import ring_coordinates
+from ardig.topology import surface_area
 
 # Bare et eksempel. Dette er ikke minstearealene i AR5-instruksen.
 SMALLEST = Decimal(500)
@@ -31,15 +31,9 @@ def register(registry: Registry) -> None:
 
 
 def small_surface(document: Document, surface: Group):
-    outer, *holes = (ring_area(ring_coordinates(document, ring)) for ring in surface.rings)
-    area = Decimal(outer - sum(holes)) / 2 * document.unit**2
+    area = surface_area(document, surface)
     if area < SMALLEST:
         yield f"arealet er {area:.0f} m²"
-
-
-def ring_area(ring) -> int:
-    """Det dobbelte arealet, i filens egne enheter."""
-    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:])))
 
 
 def move_surface_point(document: Document, flate: int, til: list[Decimal]) -> ToolResult:

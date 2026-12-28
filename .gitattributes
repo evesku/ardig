@@ -1,2 +1,5 @@
 # Testdata sammenlignes byte for byte, så git skal ikke endre linjeskift.
 *.sos -text
+
+# Windows krever CRLF i kommandofiler, også i en nedlastet ZIP.
+*.bat -text
