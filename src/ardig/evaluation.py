@@ -16,7 +16,7 @@ from typing import Any
 from .extensions import ExtensionError, Registry, ToolResult
 from .properties import set_photo_date
 from .rules import Specification
-from .sosi import Document, SosiError
+from .sosi import REMOVED, Document, SosiError
 from .topology import EditRejected, Problem, check_surface
 
 
@@ -146,12 +146,12 @@ def affected_groups(before: Document, after: Document) -> set[int] | None:
     Det er flatene rundt endrede kurver, og naboene til endrede flater. Nye
     grupper står rett før .SLUTT, så et nummer kan mangle i det ene dokumentet.
 
-    None betyr at grupper er byttet om, eller fjernet midt i filen, så alt må kontrolleres.
+    None betyr at grupper er byttet om, så alt må kontrolleres.
     """
     changed: set[int] = set()
     for index, (old, new) in enumerate(zip(before.groups[:-1], after.groups[:-1])):
         if old is not new:
-            if (old.name, old.serial) != (new.name, new.serial):
+            if REMOVED not in (old, new) and (old.name, old.serial) != (new.name, new.serial):
                 return None
             if old != new:
                 changed.add(index)

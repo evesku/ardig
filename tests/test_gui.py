@@ -452,7 +452,76 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
     assert window._layers.surface_at(QgsPointXY(100050, 6600010)) is not None
 
 
-@pytest.mark.parametrize("width", [1000, 1239, 1280])
+def test_neighbour_is_merged_into_the_selected_surface(window, only_areas):
+    assert window.open(only_areas)
+    assert not window._merge.isEnabled()
+    before = areas(window)
+    click(window, 6600050, 100030)
+    window._merge.trigger()
+    # Flate 7 er ikke nabo til flate 5.
+    move_mouse(window, (6600050, 100150))
+    assert not window._merge_tool.valid and "Flate 5" in shown(window)
+    click(window, 6600050, 100150)
+    assert "felles grense" in message(window) and not window.session.can_undo
+    move_mouse(window, (6600020, 100180))
+    assert {"Areal etter sammenslåing", "Beholder", "Fulldyrka jord"} <= set(shown(window))
+    assert message(window).startswith("Flaten blir 19,60 daa")
+    click(window, 6600020, 100180)
+
+    assert message(window).startswith("Flate 6 er slått sammen med 5, som nå er 19,60 daa")
+    after = areas(window)
+    assert after == pytest.approx({5: before[5] + before[6], 7: before[7]})
+    assert window._layers.curves.featureCount() == 3
+    assert not window._merge.isChecked() and window.canvas.mapTool() is window._tool
+    assert "Flate 5" in shown(window)
+    # Punktene på den fjernede grensen kan ikke tas tak i lenger.
+    assert window._finder.nearest(6600060, 100099, 1) is None
+    # Øya har fått en ny flate rundt seg, og kan slås sammen den også.
+    window._merge.trigger()
+    click(window, 6600050, 100150)
+    assert areas(window) == pytest.approx({5: 20000})
+    assert window._layers.marked.featureCount() == 0
+
+    window.undo()
+    window.undo()
+    assert areas(window) == before
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    window.redo()
+    assert set(areas(window)) == {5, 7}
+    window.undo()
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert "Berørte flater: 5, 6" in message(window)
+
+
+def test_selected_surface_can_vanish_on_redo(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._merge.trigger()
+    click(window, 6600020, 100180)
+    window.undo()
+    click(window, 6600020, 100180)
+    assert "Flate 6" in shown(window)
+    window.redo()
+    assert window._selected is None and not window._merge.isEnabled()
+
+
+def test_split_and_merge_replace_each_other(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    draw(window, (6600030, 99990))
+    window._merge.trigger()
+    assert not window._split.isChecked() and window._merge.isChecked()
+    assert window.canvas.mapTool() is window._merge_tool and not window._split_tool.drawing
+    window._split.trigger()
+    assert window._split.isChecked() and not window._merge.isChecked()
+    assert window.canvas.mapTool() is window._split_tool
+    window._merge.trigger()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert window.canvas.mapTool() is window._tool and window._selected is not None
+
+
+@pytest.mark.parametrize("width", [900, 1129, 1130, 1280, 1369, 1370])
 def test_every_button_fits_in_the_toolbar(window, width):
     window.resize(width, 700)
     QgsApplication.processEvents()

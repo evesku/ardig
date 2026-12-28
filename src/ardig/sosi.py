@@ -193,6 +193,10 @@ class Group:
         return f".{self.name}" + ("" if self.serial is None else f" {self.serial}")
 
 
+REMOVED = Group("", None, (), "")
+"""Står på plassen til en gruppe som er fjernet, så de andre beholder numrene sine."""
+
+
 class Document:
     """En SOSI-fil. Uforanderlig: hver endring gir et nytt dokument."""
 
@@ -317,24 +321,34 @@ class Document:
             result.surfaces_by_curve = self.surfaces_by_curve
         return result
 
-    def rewrite(self, texts: Mapping[int, str], added: Iterable[str] = ()) -> Document:
-        """Bytt ut hele teksten til grupper, og legg til nye grupper rett før .SLUTT.
+    def rewrite(
+        self, texts: Mapping[int, str], added: Iterable[str] = (), removed: Iterable[int] = ()
+    ) -> Document:
+        """Bytt ut hele teksten til grupper, legg til nye rett før .SLUTT, og fjern andre.
 
         Navn og serienummer på gruppene som finnes kan ikke endres. De beholder
-        også gruppenummeret sitt.
+        også gruppenummeret sitt, og derfor blir REMOVED stående der en gruppe
+        er fjernet, til filen leses på nytt.
         """
         groups = list(self.groups)
         for index, text in texts.items():
             groups[index] = _same_group(groups[index], text)
+        removed = set(removed)
+        for index in removed:
+            if groups[index].serial is None:
+                raise SosiError(f"{groups[index]} kan ikke fjernes")
+            groups[index] = REMOVED
         first = len(groups) - 1
         new = [parse_group(text) for text in added]
         groups[first:first] = new
-        if any(not group.text.endswith("\n") for group in groups[first - 1 : -1]):
+        if any(not group.text.endswith("\n") for group in groups[first:-1]) or (
+            new and not "".join(group.text for group in groups[:first]).endswith("\n")
+        ):
             raise SosiError("En gruppe må slutte med linjeskift")
         serials = {group.serial for group in new}
         if None in serials or len(serials) < len(new) or serials & self.by_serial.keys():
             raise SosiError("Nye grupper må ha egne serienumre")
-        return self._changed(groups, {*texts, *range(first, first + len(new))})
+        return self._changed(groups, {*texts, *removed, *range(first, first + len(new))})
 
     def _changed(self, groups: list[Group], changed: Iterable[int]) -> Document:
         """Et dokument der bare gruppene med disse numrene er nye."""
@@ -345,6 +359,9 @@ class Document:
         result.by_serial = self.by_serial | {
             groups[i].serial: groups[i] for i in changed if groups[i].serial is not None
         }
+        for i in changed:
+            if groups[i] is REMOVED:
+                result.by_serial.pop(self.groups[i].serial, None)
         result._places = self._places.after_change(result.groups, changed)
         result.known_problems = {}
         return result

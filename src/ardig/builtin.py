@@ -8,6 +8,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
+from .merge import merge_surfaces
 from .properties import set_properties
 from .rules import BUILT_IN_RULE_TYPES, Specification, built_in_specifications
 from .sosi import Document, SosiError
@@ -62,6 +63,17 @@ def register(registry: Registry) -> None:
             uses_specification=True,
         )
     )
+    registry.add_tool(
+        Tool(
+            "slå-sammen",
+            "slå sammen to naboflater",
+            merge,
+            (
+                Parameter("flate", int, "serienummeret til flaten som beholder egenskapene"),
+                Parameter("med", int, "serienummeret til flaten som fjernes"),
+            ),
+        )
+    )
     for name, factory in BUILT_IN_RULE_TYPES.items():
         registry.add_rule_type(name, factory)
     for name, source in built_in_specifications().items():
@@ -107,6 +119,15 @@ def split(
         result.document,
         (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
         (*result.surfaces, *result.boundaries),
+    )
+
+
+def merge(document: Document, flate: int, med: int) -> ToolResult:
+    result = merge_surfaces(document, flate, med)
+    return ToolResult(
+        result.document,
+        (f"Flate {med} er slått sammen med {flate}", f"Fjernede grenser: {_list(result.removed[1:])}"),
+        (flate,),
     )
 
 

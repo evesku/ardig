@@ -32,6 +32,7 @@ from ..topology import EditRejected, surface_area
 from .background import BackgroundPanel
 from .date_panel import DatePanel
 from .layers import DocumentLayers, reference_system
+from .merge_tool import MergeTool
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
 from .shortcuts import ShortcutDialog, Shortcuts
@@ -43,7 +44,7 @@ from .vertices import VertexFinder
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
-NARROW = 1240
+NARROW, NARROWEST = 1370, 1130
 
 
 class Window(QMainWindow):
@@ -54,6 +55,7 @@ class Window(QMainWindow):
         self._finder: VertexFinder | None = None
         self._tool: MoveTool | None = None
         self._split_tool: SplitTool | None = None
+        self._merge_tool: MergeTool | None = None
         self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
@@ -79,6 +81,9 @@ class Window(QMainWindow):
         self._split = bar.addAction("Del flate", self._split_changed)
         self._split.setCheckable(True)
         self._split.setToolTip("Klikk på en flate, og tegn en linje over den for å dele den")
+        self._merge = bar.addAction("Slå sammen", self._merge_changed)
+        self._merge.setCheckable(True)
+        self._merge.setToolTip("Klikk på en flate, og så på naboen som skal bli en del av den")
         self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
@@ -113,6 +118,7 @@ class Window(QMainWindow):
             ("angre", self._undo, "Ctrl+Z"),
             ("gjor_om", self._redo, redo),
             ("del", self._split, "D"),
+            ("sla_sammen", self._merge, "S"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -195,7 +201,12 @@ class Window(QMainWindow):
         self._split_tool.split.connect(self._after_split)
         self._split_tool.previewed.connect(self._show_split)
         self._split_tool.message.connect(self.statusBar().showMessage)
-        self._split_tool.left.connect(self._stop_split)
+        self._split_tool.left.connect(self._stop_tool)
+        self._merge_tool = MergeTool(self.canvas, session, layers)
+        self._merge_tool.merged.connect(self._after_merge)
+        self._merge_tool.previewed.connect(self._show_merge)
+        self._merge_tool.message.connect(self.statusBar().showMessage)
+        self._merge_tool.left.connect(self._stop_tool)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -259,11 +270,15 @@ class Window(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        # I et smalt vindu får knappene for visning bare ikon, så alle får plass.
+        # I et smalt vindu får knappene for visning bare ikon, og til slutt de andre også.
         styles = Qt.ToolButtonStyle
-        style = styles.ToolButtonTextBesideIcon if self.width() >= NARROW else styles.ToolButtonIconOnly
-        for action in (self._labels, self._vertices, self._remarks):
-            self._bar.widgetForAction(action).setToolButtonStyle(style)
+        for limit, actions in (
+            (NARROW, (self._labels, self._vertices, self._remarks)),
+            (NARROWEST, (self._open, self._save, self._undo, self._redo, self._split, self._merge)),
+        ):
+            style = styles.ToolButtonTextBesideIcon if self.width() >= limit else styles.ToolButtonIconOnly
+            for action in actions:
+                self._bar.widgetForAction(action).setToolButtonStyle(style)
 
     def closeEvent(self, event) -> None:
         if self._may_discard():
@@ -287,6 +302,7 @@ class Window(QMainWindow):
     def _change(self, action, message: str) -> None:
         self._tool.cancel()
         self._split_tool.cancel()
+        self._merge_tool.cancel()
         before = self.session.document
         action()
         self._show(before)
@@ -322,13 +338,48 @@ class Window(QMainWindow):
 
     def _split_changed(self) -> None:
         if not self._split.isChecked():
-            self._stop_split()
+            self._stop_tool()
             return
+        self._merge.setChecked(False)
         group = self.session.document.groups[self._selected]
         self._split_tool.begin(group.serial, self._layers.outline(self._selected))
 
-    def _stop_split(self) -> None:
+    def _merge_changed(self) -> None:
+        if not self._merge.isChecked():
+            self._stop_tool()
+            return
         self._split.setChecked(False)
+        self._merge_tool.begin(self._selected)
+
+    def _show_merge(self, document: Document | None) -> None:
+        """Flaten slik den blir når naboen under pekeren er med."""
+        if document is None:
+            self._show_surface(self._pointer)
+            return
+        surface = document.groups[self._selected]
+        kind = object_value(surface, "ARTYPE") or ""
+        area = surface_area(document, surface)
+        self._surface.show_merge(area, AREA_TYPES.get(kind, (kind,))[0], self._remarks_for(document, [surface]))
+        self.statusBar().showMessage(f"Flaten blir {area_text(area)}. Klikk for å slå sammen")
+
+    def _remarks_for(self, document: Document, surfaces: list[Group]) -> list[str]:
+        specification = self.session.specification
+        if not specification:
+            return []
+        found = [p.message for surface in surfaces for p in specification.check_group(document, surface)]
+        return list(dict.fromkeys(found))
+
+    def _after_merge(self, result: ToolRun) -> None:
+        self._show(self.session.previous)
+        self._stop_tool()
+        text = f"{result.messages[0]}, som nå er {area_text(self._layers.areas[self._selected])}"
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.statusBar().showMessage(". ".join([text, *findings]))
+
+    def _stop_tool(self) -> None:
+        """Gå tilbake til å flytte punkt."""
+        self._split.setChecked(False)
+        self._merge.setChecked(False)
         self.canvas.setMapTool(self._tool)
         self._show_surface(self._pointer)
         self.statusBar().clearMessage()
@@ -341,9 +392,7 @@ class Window(QMainWindow):
         document = result.document
         parts = self._parts(document)
         areas = [surface_area(document, part) for part in parts]
-        specification = self.session.specification
-        remarks = [p.message for part in parts for p in (specification.check_group(document, part) if specification else ())]
-        self._surface.show_split(areas, list(dict.fromkeys(remarks)))
+        self._surface.show_split(areas, self._remarks_for(document, parts))
         self.statusBar().showMessage(f"Delene blir {_and(map(area_text, areas))}. Høyreklikk eller Enter deler flaten")
 
     def _parts(self, document: Document) -> list[Group]:
@@ -361,7 +410,7 @@ class Window(QMainWindow):
         text += _and(area_text(self._layers.areas[i]) for i in parts)
         # Den minste delen er oftest den som skal få nye egenskaper.
         self._select(new[-1])
-        self._stop_split()
+        self._stop_tool()
         findings = map(str, (*result.new.rules, *result.new.findings))
         self.statusBar().showMessage(". ".join([text, "Den minste er valgt, så du kan endre den", *findings]))
 
@@ -381,9 +430,10 @@ class Window(QMainWindow):
                 self._surface.editor.edit(rule, self.session.specification.codes, values)
             else:
                 self.statusBar().showMessage("Egenskapene til flaten kan ikke endres her")
-        self._split.setEnabled(index is not None)
-        if index is None and self._split.isChecked():
-            self._stop_split()
+        for action in (self._split, self._merge):
+            action.setEnabled(index is not None)
+        if index is None and (self._split.isChecked() or self._merge.isChecked()):
+            self._stop_tool()
         self._editing = rule is not None
         self._surface.set_editing(self._editing)
 
@@ -432,7 +482,8 @@ class Window(QMainWindow):
         self._zoom.setEnabled(session is not None)
         self._undo.setEnabled(session is not None and session.can_undo)
         self._redo.setEnabled(session is not None and session.can_redo)
-        self._split.setEnabled(self._selected is not None)
+        for action in (self._split, self._merge):
+            action.setEnabled(self._selected is not None)
         for action in (self._zoom_in, self._zoom_out):
             action.setEnabled(session is not None)
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
@@ -480,8 +531,8 @@ class Window(QMainWindow):
         self._pointer = point
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
-        if self._split_tool and self._split_tool.valid:
-            return  # Panelet viser arealet av delene.
+        if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool)):
+            return  # Panelet viser arealet slik det blir.
         index = self._selected
         if index is None and self._layers and point:
             index = self._layers.surface_at(point)
@@ -512,6 +563,7 @@ class Window(QMainWindow):
             (self._undo, "undo"),
             (self._redo, "redo"),
             (self._split, "split"),
+            (self._merge, "merge"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
@@ -536,14 +588,15 @@ class Window(QMainWindow):
         if not self._layers:
             return
         self._select(None)
-        for tool in (self._tool, self._split_tool):
+        for tool in (self._tool, self._split_tool, self._merge_tool):
             self.canvas.unsetMapTool(tool)
             tool.dispose()
         self.canvas.setLayers([])
         self._background.close_layers()
         self._show_surface(None)
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
-        self.session = self._layers = self._finder = self._tool = self._split_tool = None
+        self.session = self._layers = self._finder = self._tool = None
+        self._split_tool = self._merge_tool = None
         gc.unfreeze()
 
     def dispose(self) -> None:
