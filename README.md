@@ -2,7 +2,7 @@
 
 ARDig skal bli et selvstendig, modulært digitaliseringsprogram basert på QGIS, med SOSI som primært dataformat.
 
-Foreløpig finnes SOSI-kjernen og de første kontrollreglene. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake. Brukergrensesnitt er ikke laget ennå.
+Foreløpig finnes SOSI-kjernen, de første kontrollreglene og et API for utvidelser. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake. Brukergrensesnitt er ikke laget ennå.
 
 ## Prøv den
 
@@ -51,11 +51,29 @@ regler:
 ardig-sosi endre dinfil.sos ny.sos --objekt 5 --sett ARTYPE=23 ARTRESLAG=39 --spesifikasjon fkb-ar5
 ```
 
-Nye regeltyper lages i Python med `@rule_type`, se [rules.py](src/ardig/rules.py).
+## Utvidelser
+
+En utvidelse er en Python-modul med funksjonen `register(registry)`. Den kan legge til:
+
+- **Verktøy** som endrer dokumentet. Hvert verktøy blir en egen kommando.
+- **Kontroller** som ser på ett objekt om gangen, for eksempel arealet til en flate.
+- **Regeltyper** og **spesifikasjoner** i YAML.
+
+ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt` og `endre` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
+
+[Eksempelet](examples/ardig-smaflater/ardig_smaflater.py) har én kontroll og ett verktøy. Prøv det uten å installere det:
+
+```
+ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py utvidelser
+ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py kontroll dinfil.sos
+```
+
+Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensions`, slik eksempelet gjør i [pyproject.toml](examples/ardig-smaflater/pyproject.toml). Utvidelser er vanlig Python-kode med samme tilgang til maskinen som ARDig, så bruk bare dem du stoler på.
 
 ## Begrensninger
 
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
+- Verktøy kan endre objekter som finnes, men kjernen har ennå ingen funksjon for å legge til eller fjerne objekter.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.
 - Samme koordinat regnes som samme sted, også når kurvene hører til ulike temaer.

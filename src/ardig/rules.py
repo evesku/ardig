@@ -1,14 +1,14 @@
 """Kontroll av objekter mot regler i en YAML-spesifikasjon.
 
 En spesifikasjon er en liste med regler. Hver regel har en type, og typen
-bestemmer hvilke andre felt regelen har. En ny regeltype er en klasse som
-registreres med ``@rule_type``. Reglene ser på ett objekt om gangen, så etter en
+bestemmer hvilke andre felt regelen har. Utvidelser kan legge til nye typer, se
+``ardig.extensions``. Reglene ser på ett objekt om gangen, så etter en
 endring er det nok å kontrollere objektet som ble endret.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from importlib import resources
 from itertools import product
@@ -32,23 +32,14 @@ class Rule(Protocol):
     def check(self, group: Group) -> Iterator[Problem]: ...
 
 
-RULE_TYPES: dict[str, Callable[[str, str, dict[str, Any]], Rule]] = {}
+RuleFactory = Callable[[str, str, dict[str, Any]], Rule]
+"""Lager en regel av id, objekttype og resten av feltene fra YAML."""
 
 
-def rule_type(name: str):
-    """Registrer en klasse som regeltype.
+class SpecSource(Protocol):
+    """En fil med en spesifikasjon: en ``Path`` eller en ressurs i en pakke."""
 
-    Klassen må ha ``from_yaml(id, objekttype, felt)``, der ``felt`` er resten av
-    regelen fra YAML.
-    """
-
-    def register(cls):
-        if name in RULE_TYPES:
-            raise ValueError(f"Regeltypen {name} finnes fra før")
-        RULE_TYPES[name] = cls.from_yaml
-        return cls
-
-    return register
+    def read_text(self, encoding: str | None = None) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -74,26 +65,37 @@ class Specification:
         return _single(group, "OBJTYPE") in {rule.object_type for rule in self.rules}
 
 
-def load_specification(source: str | Path) -> Specification:
-    """Les en spesifikasjon fra en fil, eller en av de innebygde med navn."""
-    path = Path(source)
-    if path.suffix in (".yaml", ".yml"):
-        text = path.read_text(encoding="utf-8")
+def load_specification(
+    source: str | Path,
+    rule_types: Mapping[str, RuleFactory] | None = None,
+    named: Mapping[str, SpecSource] | None = None,
+) -> Specification:
+    """Les en spesifikasjon fra en YAML-fil, eller en av dem med navn.
+
+    Uten de to siste argumentene brukes bare det som følger med ARDig.
+    """
+    named = built_in_specifications() if named is None else named
+    if Path(source).suffix in (".yaml", ".yml"):
+        file: SpecSource = Path(source)
+    elif str(source) in named:
+        file = named[str(source)]
     else:
-        built_in = {
-            item.name.removesuffix(".yaml"): item
-            for item in resources.files("ardig").joinpath("specs").iterdir()
-            if item.name.endswith(".yaml")
-        }
-        if str(source) not in built_in:
-            raise SpecError(
-                f"Spesifikasjonen {source} finnes ikke. Innebygde: {', '.join(sorted(built_in))}"
-            )
-        text = built_in[str(source)].read_text(encoding="utf-8")
-    return parse_specification(text)
+        raise SpecError(f"Spesifikasjonen {source} finnes ikke. Kjente: {', '.join(sorted(named))}")
+    return parse_specification(file.read_text(encoding="utf-8"), rule_types)
 
 
-def parse_specification(text: str) -> Specification:
+def built_in_specifications() -> dict[str, SpecSource]:
+    return {
+        item.name.removesuffix(".yaml"): item
+        for item in resources.files("ardig").joinpath("specs").iterdir()
+        if item.name.endswith(".yaml")
+    }
+
+
+def parse_specification(
+    text: str, rule_types: Mapping[str, RuleFactory] | None = None
+) -> Specification:
+    rule_types = BUILT_IN_RULE_TYPES if rule_types is None else rule_types
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
@@ -108,15 +110,14 @@ def parse_specification(text: str) -> Specification:
             raise SpecError(f"Regel {number} må ha id, type og objekttype")
         rest = dict(rule)
         rule_id, kind, object_type = (str(rest.pop(key)) for key in ("id", "type", "objekttype"))
-        if kind not in RULE_TYPES:
-            raise SpecError(f"Regel {rule_id}: ukjent type {kind}. Kjente: {', '.join(RULE_TYPES)}")
+        if kind not in rule_types:
+            raise SpecError(f"Regel {rule_id}: ukjent type {kind}. Kjente: {', '.join(rule_types)}")
         if any(rule_id == other.id for other in rules):
             raise SpecError(f"Regel {rule_id} er definert flere ganger")
-        rules.append(RULE_TYPES[kind](rule_id, object_type, rest))
+        rules.append(rule_types[kind](rule_id, object_type, rest))
     return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules))
 
 
-@rule_type("lovlige_kombinasjoner")
 @dataclass(frozen=True)
 class AllowedCombinations:
     """Verdiene i et sett egenskaper må sammen utgjøre en lovlig kombinasjon."""
@@ -175,6 +176,11 @@ class AllowedCombinations:
                     f"Lovlige verdier: {', '.join(sorted(possible))}",
                 )
                 return
+
+
+BUILT_IN_RULE_TYPES: dict[str, RuleFactory] = {
+    "lovlige_kombinasjoner": AllowedCombinations.from_yaml,
+}
 
 
 def _single(group: Group, name: str) -> str | None:

@@ -3,9 +3,8 @@ from pathlib import Path
 import pytest
 
 from ardig.cli import main
-from ardig.rules import RULE_TYPES, SpecError, load_specification, parse_specification, rule_type
+from ardig.rules import SpecError, load_specification, parse_specification
 from ardig.sosi import Document
-from ardig.topology import Problem
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 AR5 = load_specification("fkb-ar5")
@@ -93,26 +92,6 @@ def test_bad_specifications_are_explained(text, message):
         parse_specification(text)
 
 
-def test_new_rule_type_needs_no_change_in_the_engine(monkeypatch):
-    monkeypatch.setattr("ardig.rules.RULE_TYPES", dict(RULE_TYPES))
-
-    @rule_type("forbudt")
-    class Forbidden:
-        def __init__(self, rule_id, object_type, name):
-            self.id, self.object_type, self.name = rule_id, object_type, name
-
-        @classmethod
-        def from_yaml(cls, rule_id, object_type, fields):
-            return cls(rule_id, object_type, fields["egenskap"])
-
-        def check(self, group):
-            if group.values(self.name):
-                yield Problem(self.id, str(group), f"{self.name} er ikke tillatt")
-
-    specification = parse_specification(spec("type: forbudt, egenskap: ARTYPE"))
-    assert [str(p) for p in specification.check(surface(ARTYPE="21"))] == [".FLATE 1: ARTYPE er ikke tillatt"]
-
-
 def test_cli(tmp_path, capsys):
     own = tmp_path / "egen.yaml"
     own.write_text(spec("type: lovlige_kombinasjoner, egenskaper: [ARTYPE], lovlige: [[[21, 30]]]"), encoding="utf-8")
@@ -122,4 +101,4 @@ def test_cli(tmp_path, capsys):
     assert "Regelbrudd: 1\n  .FLATE 7: ARTYPE 60 er ikke lovlig. Lovlige verdier: 21, 30" in out
 
     assert main(["kontroll", str(FILE), "--spesifikasjon", "finnes-ikke"]) == 2
-    assert "Innebygde: fkb-ar5" in capsys.readouterr().err
+    assert "Kjente: fkb-ar5" in capsys.readouterr().err
