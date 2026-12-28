@@ -70,10 +70,12 @@ def remark_symbol() -> QgsFillSymbol:
     return QgsFillSymbol.createSimple({"style": "no", "outline_color": "230,85,0", "outline_width": "0.6"})
 
 
-def curve_renderer() -> QgsRuleBasedRenderer:
+def curve_renderer(show_vertices: bool = True) -> QgsRuleBasedRenderer:
     root = QgsRuleBasedRenderer.Rule(None)
     line = QgsLineSymbol.createSimple({"color": "70,70,70", "width": "0.25"})
     root.appendChild(QgsRuleBasedRenderer.Rule(line))
+    if not show_vertices:
+        return QgsRuleBasedRenderer(root)
 
     markers = QgsMarkerLineSymbolLayer(False)
     markers.setPlacements(Qgis.MarkerLinePlacements(Qgis.MarkerLinePlacement.Vertex))

@@ -75,7 +75,10 @@ ICONS = {
     "plus": "M12 5v14 M5 12h14",
     "minus": "M5 12h14",
     "area": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9 12.5h6",
+    "vertices": "M3.5 15.5h5v5h-5Z M15.5 3.5h5v5h-5Z M8.5 15.5l7-7",
     "remark": "M12 4 21 19.5H3Z M12 10v4.5 M12 17v.1",
+    "keyboard": "M4 6h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6Z M6.5 10v.1 M10.2 10v.1 M13.8 10v.1 M17.5 10v.1 M8 14h8",
+    "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
 }
@@ -167,10 +170,10 @@ def stylesheet(t: Theme) -> str:
     #legend::item:hover {{ background: transparent; }}
     #side QListWidget::indicator {{ width: 16px; height: 16px; border: 1px solid {t.muted}; border-radius: 4px; background: {t.raised}; }}
     #side QListWidget::indicator:checked {{ background: #0d6b62; border-color: #0d6b62; image: url("{CHECK}"); }}
-    #side QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 12px; }}
-    #side QPushButton:hover {{ background: {t.hover}; }}
-    #side QPushButton:focus {{ border-color: {t.accent}; }}
-    #side QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
+    #side QPushButton, #shortcuts QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 12px; }}
+    #side QPushButton:hover, #shortcuts QPushButton:hover {{ background: {t.hover}; }}
+    #side QPushButton:focus, #shortcuts QPushButton:focus {{ border-color: {t.accent}; }}
+    #side QPushButton:disabled, #shortcuts QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
     #side QSlider {{ min-height: 20px; }}
     #side QSlider::groove:horizontal {{ height: 4px; border-radius: 2px; background: {t.line}; }}
     #side QSlider::sub-page:horizontal {{ border-radius: 2px; background: {t.accent}; }}
