@@ -2,6 +2,46 @@ navn: FKB-AR5
 versjon: 5.0.1 og 5.1
 kilde: https://dokument.geonorge.no/produktspesifikasjoner/fkb-ar5/Versjon 5.0.1/fkb-ar5-501.pdf
 
+# Navnene er fra AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
+koder:
+  ARTYPE:
+    11: Bebygd
+    12: Samferdsel
+    21: Fulldyrka jord
+    22: Overflatedyrka jord
+    23: Innmarksbeite
+    30: Skog
+    50: Åpen fastmark
+    60: Myr
+    70: Snøisbre
+    81: Ferskvann
+    82: Hav
+    99: Ikke kartlagt
+  ARTRESLAG:
+    31: Barskog
+    32: Lauvskog
+    33: Blandingsskog
+    39: Ikke tresatt
+    98: Ikke relevant
+    99: Ikke registrert
+  ARSKOGBON:
+    11: Impediment
+    12: Lav
+    13: Middels
+    14: Høy
+    15: Særs høy
+    98: Ikke relevant
+    99: Ikke registrert
+  ARGRUNNF:
+    41: Blokkmark
+    42: Fjell i dagen
+    43: Grunnlendt
+    44: Jorddekt
+    45: Organiske jordlag
+    46: Konstruert
+    98: Ikke relevant
+    99: Ikke registrert
+
 regler:
   # Vedlegg C i produktspesifikasjonen: 106 lovlige kombinasjoner.
   # Listen er hentet fra versjon 5.0.1, og er ikke endret i 5.1.
