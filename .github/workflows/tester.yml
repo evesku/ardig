@@ -49,13 +49,13 @@ jobs:
         system: [ubuntu-24.04, windows-2025]
         # 3.44 bruker Qt 5, og 4.4 bruker Qt 6.
         qgis: ["3.44", "4.4"]
-        # Bash på Windows har egne DLL-er foran i PATH, og da kan ikke QGIS lastes.
         include:
-          - {system: ubuntu-24.04, init: bash, shell: "bash -el {0}"}
-          - {system: windows-2025, init: cmd.exe, shell: "cmd /C CALL {0}"}
+          # Denne QGIS-pakken er bygget mot en eldre libabseil enn den som ellers blir installert,
+          # og da finner ikke Windows alle funksjonene i libprotobuf.
+          - {system: windows-2025, qgis: "3.44", pin: "libabseil=20260526"}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
+        shell: bash -el {0}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,7 +70,7 @@ jobs:
             pytest
             pytest-xdist
             pyyaml
-          init-shell: ${{ matrix.init }}
+          init-shell: bash
       - run: python .github/finn_qgis.py
       # Uten QGIS hoppes testene av kartvinduet over, så da må jobben stoppe her.
       - name: Sjekk at QGIS virker
