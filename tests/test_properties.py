@@ -119,3 +119,13 @@ def test_cli(doc, tmp_path, capsys):
     assert Document.read(out).by_serial[2].values("INFORMASJON") == ["a=b"]
     assert main([*base, "ARGRUNNF=44"]) == 2
     assert Document.read(out).by_serial[2].values("ARGRUNNF") == ["45"]
+
+
+def test_several_objects_get_the_same_values():
+    second = TEXT[TEXT.index(".FLATE 2:") : TEXT.index(".SLUTT")].replace(".FLATE 2:", ".FLATE 3:")
+    third = second.replace(".FLATE 3:", ".FLATE 4:")
+    document = Document(TEXT.replace(".SLUTT", f"{second}{third}.SLUTT"))
+    changed = set_properties(document, [2, 4], {"ARTYPE": "23"}).document
+    assert [changed.by_serial[serial].values("ARTYPE") for serial in (2, 3, 4)] == [["23"], ["21"], ["23"]]
+    with pytest.raises(SosiError, match="Objekt 99 finnes ikke"):
+        set_properties(document, [2, 99], {"ARTYPE": "23"})

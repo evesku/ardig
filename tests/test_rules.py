@@ -83,6 +83,7 @@ def test_other_object_types_are_ignored():
         ("navn: Test\nversjon: 1\n", "mangler regler"),
         (spec("type: finnes_ikke"), "ukjent type"),
         (spec("type: lovlige_kombinasjoner, egenskaper: [A], lovlig: [[1]]"), "mangler lovlige"),
+        (spec("type: lovlige_kombinasjoner, egenskaper: [A], lovlige: [[1]], hurtigklasser: [[2]]"), "hurtigklassen 2"),
         (spec("type: lovlige_kombinasjoner, egenskaper: [A], lovlige: [[1]], ekstra: 1"), "ukjente felt ekstra"),
         (spec("type: lovlige_kombinasjoner, egenskaper: [A, B], lovlige: [[1]]"), "én verdi for hver"),
         (spec("type: lovlige_kombinasjoner, egenskaper: [A], lovlige: [[1], [[1, 2]]]"), "flere ganger"),

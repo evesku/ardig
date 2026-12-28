@@ -16,6 +16,8 @@ from ..topology import CURVES, EditRejected
 from .vertices import VertexFinder
 
 REACH = 10  # piksler
+ADDING = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
+"""Taster som legger flaten til dem som er valgt."""
 ALLOWED, REJECTED = QColor(0, 90, 200), QColor(200, 30, 30)
 
 
@@ -24,8 +26,8 @@ class MoveTool(QgsMapTool):
 
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
-    clicked = pyqtSignal(object)
-    """Stedet i kartet når det klikkes uten å dra. None når Esc trykkes."""
+    clicked = pyqtSignal(object, bool)
+    """Stedet i kartet når det klikkes uten å dra, og om Shift eller Ctrl er nede. None når Esc trykkes."""
     rejected = pyqtSignal(str)
     """Årsaken til at punktet ikke kan slippes der pekeren er nå."""
 
@@ -83,14 +85,14 @@ class MoveTool(QgsMapTool):
             if event.pixelPoint() != self._start:
                 self.canvas().panActionEnd(event.pixelPoint())
             else:
-                self.clicked.emit(event.mapPoint())
+                self.clicked.emit(event.mapPoint(), bool(event.modifiers() & ADDING))
             return
         if not self._grabbed:
             return
         # Et klikk uten bevegelse skal ikke flytte punktet til pekeren.
         if event.pixelPoint() == self._start:
             self.cancel()
-            self.clicked.emit(event.mapPoint())
+            self.clicked.emit(event.mapPoint(), bool(event.modifiers() & ADDING))
             return
         values = self._values(event)
         self.cancel()
@@ -108,7 +110,7 @@ class MoveTool(QgsMapTool):
             self.cancel()
             self.message.emit("Flyttingen er avbrutt")
         else:
-            self.clicked.emit(None)
+            self.clicked.emit(None, False)
 
     def deactivate(self) -> None:
         self.cancel()

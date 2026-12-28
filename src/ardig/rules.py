@@ -199,11 +199,13 @@ class AllowedCombinations:
     object_type: str
     properties: tuple[str, ...]
     allowed: frozenset[tuple[str, ...]]
+    quick: tuple[tuple[str, ...], ...] = ()
+    """Kombinasjoner det er lett å velge i kartvinduet, i den rekkefølgen de skal stå."""
 
     @classmethod
     def from_yaml(cls, rule_id: str, object_type: str, fields: dict[str, Any]) -> AllowedCombinations:
         where = f"Regel {rule_id}"
-        fields = _fields(fields, where, {"egenskaper", "lovlige"})
+        fields = _fields(fields, where, {"egenskaper", "lovlige"}, {"hurtigklasser"})
         names, rows = fields["egenskaper"], fields["lovlige"]
         if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
             raise SpecError(f"{where}: egenskaper må være en liste med navn")
@@ -221,7 +223,16 @@ class AllowedCombinations:
                 if combination in allowed:
                     raise SpecError(f"{where}: {' '.join(combination)} er ført opp flere ganger")
                 allowed.add(combination)
-        return cls(rule_id, object_type, tuple(name.upper() for name in names), frozenset(allowed))
+        quick = fields.get("hurtigklasser", [])
+        if not isinstance(quick, list) or not all(isinstance(row, list) for row in quick):
+            raise SpecError(f"{where}: hurtigklasser må være en liste med kombinasjoner")
+        quick = [tuple(_code(value, where) for value in row) for row in quick]
+        for row in quick:
+            if row not in allowed:
+                raise SpecError(f"{where}: hurtigklassen {' '.join(row)} er ikke en lovlig kombinasjon")
+        return cls(
+            rule_id, object_type, tuple(name.upper() for name in names), frozenset(allowed), tuple(quick)
+        )
 
     def check(self, document: Document, group: Group) -> Iterator[Problem]:
         values: list[str] = []

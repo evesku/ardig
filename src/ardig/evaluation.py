@@ -8,7 +8,7 @@ hva som må kontrolleres på nytt.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -106,6 +106,7 @@ def run_tool(
     specification: Specification | None = None,
     photo_date: date | None = None,
     registration: Mapping[str, str] | None = None,
+    more: Sequence[Mapping[str, Any]] = (),
 ) -> ToolRun:
     """Kjør et verktøy og kontroller det som ble påvirket.
 
@@ -115,12 +116,19 @@ def run_tool(
     Med ``photo_date`` får objektene som er registrert på nytt denne datoen, i
     egenskapene spesifikasjonen nevner. ``registration`` er verdier for
     egenskapene under ``registrering``, og settes på de samme objektene.
+
+    Med ``more`` kjøres verktøyet en gang til for hvert sett med verdier, og alt
+    kontrolleres og angres samlet.
     """
     values_to_set = registration_values(specification, photo_date, registration or {})
-    result = sketch_tool(registry, name, document, values, specification)
-    after = result.document
+    after, messages, registered = document, [], []
+    for step in (values, *more):
+        result = sketch_tool(registry, name, after, step, specification)
+        after = result.document
+        messages += result.messages
+        registered += result.registered
     if values_to_set:
-        after = set_registration(document, after, result.registered, values_to_set)
+        after = set_registration(document, after, registered, values_to_set)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)
@@ -141,7 +149,7 @@ def run_tool(
     if difference.geometry:
         raise EditRejected(list(difference.geometry))
     return ToolRun(
-        after, tuple(result.messages), difference, new, None if affected is None else frozenset(affected)
+        after, tuple(messages), difference, new, None if affected is None else frozenset(affected)
     )
 
 

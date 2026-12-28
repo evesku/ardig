@@ -45,10 +45,10 @@ def register(registry: Registry) -> None:
     registry.add_tool(
         Tool(
             "endre",
-            "endre egenskaper på et objekt",
+            "endre egenskaper på ett eller flere objekter",
             edit,
             (
-                Parameter("objekt", int, "serienummeret til objektet"),
+                Parameter("objekt", int, "serienumrene til objektene", count=None),
                 Parameter("sett", str, "nye verdier", count=None, labels=("NAVN=VERDI",)),
             ),
         )
@@ -120,7 +120,7 @@ def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> Tool
     return ToolResult(result.document, tuple(messages), result.curves)
 
 
-def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
+def edit(document: Document, objekt: int | list[int], sett: list[str]) -> ToolResult:
     values: dict[str, str] = {}
     for pair in sett:
         name, equals, value = pair.partition("=")
@@ -129,7 +129,8 @@ def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
         if name in values:
             raise SosiError(f"{name} er oppgitt flere ganger")
         values[name] = value
-    return ToolResult(set_properties(document, objekt, values).document, registered=(objekt,))
+    serials = (objekt,) if isinstance(objekt, int) else tuple(objekt)
+    return ToolResult(set_properties(document, serials, values).document, registered=serials)
 
 
 def split(

@@ -84,7 +84,7 @@ class SurfacePanel(QWidget):
         self._kind = _label("kind")
         self._serial = _label("muted")
         self._area = _label("area")
-        self._hint = _label("hint", "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre.")
+        self._hint = _label("hint", "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, og hold Shift for å velge flere.")
         self._hint.setWordWrap(True)
         self._remark = _label("remark")
         self._remark.setWordWrap(True)
@@ -148,6 +148,17 @@ class SurfacePanel(QWidget):
         self._fill([] if editing else rows)
         self.editor.setVisible(editing)
         self._show_remarks(remarks)
+
+    def show_selection(self, count: int, area: Decimal, with_remarks: int, editing: bool) -> None:
+        """Flere flater som er valgt samtidig, med samlet areal."""
+        for widget in (self._hint, self._swatch):
+            widget.hide()
+        self._title(f"{count} flater er valgt", "")
+        self._area.setText(area_text(area))
+        self._area.show()
+        self._fill([])
+        self.editor.setVisible(editing)
+        self._show_remarks([f"{with_remarks} av dem har merknader"] if with_remarks else [])
 
     def show_change(self, changes: list[tuple[int, str, Decimal, Decimal]], remarks: list[str]) -> None:
         """Flatene som endres: nummer, arealtype, areal før og areal etter."""

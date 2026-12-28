@@ -256,7 +256,10 @@ def test_panel_shows_the_surface_under_the_pointer(window):
     assert shown(window)[:3] == ["Myr", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
     assert shown(window)[-1].endswith(SMALL)
     move_mouse(window, (6600050, 100300))
-    assert shown(window) == ["Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre."]
+    assert shown(window) == [
+        "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, "
+        "og hold Shift for å velge flere."
+    ]
 
 
 def test_panel_compares_areas_while_dragging(window):
@@ -320,9 +323,9 @@ def test_small_surfaces_are_marked_while_editing(window, only_areas):
     assert window._layers.marked not in window.canvas.layers()
 
 
-def click(window, n, e):
+def click(window, n, e, key=Qt.KeyboardModifier.NoModifier):
     move_mouse(window, (n, e))
-    QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, n, e))
+    QTest.mouseClick(window.canvas.viewport(), LEFT, key, pixel(window, n, e))
 
 
 def choices(window) -> list[str]:
@@ -365,6 +368,139 @@ def test_clicked_surface_can_be_edited(window, only_areas):
     window.undo()
     assert choices(window)[0] == "Fulldyrka jord"
     assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+
+def test_several_surfaces_are_changed_in_one_step(window, only_areas):
+    names = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
+    shift = Qt.KeyboardModifier.ShiftModifier
+
+    def values(serial):
+        return [window.session.document.by_serial[serial].values(name)[0] for name in names]
+
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    click(window, 6600020, 100180, shift)
+    assert window._selected is None and not window._split.isEnabled() and not window._merge.isEnabled()
+    assert "2 flater er valgt" in shown(window) and "19,60 daa" in shown(window)
+    assert choices(window) == ["Flere verdier", "Flere verdier", "Flere verdier", "Jorddekt"]
+    # Treslagene som kan velges må være lovlige på begge flatene, og fulldyrka jord har ingen.
+    assert not window._surface.editor.choices["ARTRESLAG"].isEnabled()
+
+    # Skogen beholder treslaget sitt, men et valg gjelder begge.
+    choose(window, "ARTYPE", "Skog")
+    assert choices(window) == ["Skog", "Velg …", "Velg …", "Velg …"]
+    choose(window, "ARTRESLAG", "Lauvskog")
+    choose(window, "ARSKOGBON", "Høy")
+    assert values(5) == values(6) == ["30", "32", "14", "44"]
+    assert message(window).startswith("2 flater er endret: Lauvskog, Høy")
+    assert choices(window) == ["Skog", "Lauvskog", "Høy", "Jorddekt"]
+
+    window.undo()
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    assert not window.session.can_undo and "2 flater er valgt" in shown(window)
+
+    # Shift på en valgt flate tar den bort, og utenfor flatene skjer ingenting.
+    click(window, 6600050, 100030, shift)
+    assert window._selected is not None and "Flate 6" in shown(window)
+    click(window, 6600050, 100300, shift)
+    assert "Flate 6" in shown(window)
+
+
+NAMES = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
+
+
+def values(window, serial) -> str:
+    return " ".join(window.session.document.by_serial[serial].values(name)[0] for name in NAMES)
+
+
+def test_one_key_sets_the_whole_class(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    QTest.keyClick(canvas, key.Key_4)
+    assert values(window, 5) == "30 31 13 44"
+    assert message(window).startswith("Flate 5 er endret: Skog, Barskog, Middels")
+    window.undo()
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+    # Uten en valgt flate gjelder tasten den under pekeren, men ikke etter at pekeren har forlatt kartet.
+    QTest.keyClick(canvas, key.Key_Escape)
+    move_mouse(window, (6600050, 100030))
+    QTest.keyClick(canvas, key.Key_9)
+    assert values(window, 5) == "11 98 98 98" and window._selected is None
+    QgsApplication.sendEvent(canvas, QEvent(QEvent.Type.Leave))
+    QTest.keyClick(canvas, key.Key_1)
+    assert values(window, 5) == "11 98 98 98" and message(window).startswith("Velg en flate først")
+
+    # V gjentar den forrige på begge de valgte flatene.
+    click(window, 6600020, 100180)
+    click(window, 6600050, 100150, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(canvas, key.Key_V)
+    assert values(window, 6) == values(window, 7) == "11 98 98 98"
+
+
+def test_class_is_fetched_from_the_surface_under_the_pointer(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    QTest.keyClick(canvas, key.Key_V)
+    assert message(window).startswith("Ingen klasse å gjenta")
+    click(window, 6600050, 100030)
+    move_mouse(window, (6600020, 100180))
+    QTest.keyClick(canvas, key.Key_C)
+    assert values(window, 5) == values(window, 6) == "30 31 13 44"
+
+    # Uten andre valgte flater blir klassen bare husket.
+    QTest.keyClick(canvas, key.Key_Escape)
+    move_mouse(window, (6600050, 100150))
+    before = window.session.document
+    QTest.keyClick(canvas, key.Key_C)
+    assert window.session.document is before and message(window) == "Hentet Myr, ikke tresatt, impediment, organiske jordlag"
+    move_mouse(window, (6600050, 100030))
+    QTest.keyClick(canvas, key.Key_V)
+    assert values(window, 5) == "60 39 11 45"
+
+
+def test_class_is_not_set_while_a_tool_is_in_use(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    QTest.keyClick(window.canvas, Qt.Key.Key_4)
+    assert not window.session.can_undo and message(window).startswith("Avslutt verktøyet")
+
+
+def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
+    assert window.open(only_areas)
+    panel = window._quick
+    assert panel.list.item(3).text() == "4  Skog, barskog, middels, jorddekt"
+    click(window, 6600050, 100150)
+    dialog = panel.edit(window._class_of(window._selected), window)
+    dialog.show()
+    dialog.use_button.click()
+    dialog.list.setCurrentRow(1)
+    dialog.clear_button.click()
+    assert not dialog.clear_button.isEnabled()
+    dialog.list.setCurrentRow(3)
+    choice = dialog.editor.choices["ARSKOGBON"]
+    choice.setCurrentIndex(choice.findText("Høy"))
+    choice.activated.emit(choice.currentIndex())
+    dialog.accept()
+    expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
+    assert expected.items() <= panel.classes.items() and 2 not in panel.classes
+    assert panel.list.count() == 8
+
+    again = Window()
+    assert again.open(only_areas) and again._quick.classes == panel.classes
+    again.dispose()
+
+    # Et klikk i listen gir de valgte flatene klassen.
+    click(window, 6600050, 100030)
+    panel.list.itemClicked.emit(panel.list.item(2))
+    assert values(window, 5) == "30 31 14 44"
+
+    dialog = panel.edit(None, window)
+    dialog.reset_button.click()
+    dialog.accept()
+    assert panel.classes == panel.standard and len(panel.classes) == 9
 
 
 def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas):
@@ -1002,7 +1138,7 @@ app.initQgis()
 window = Window()
 window.open(test_gui.FILE)
 window._select(window._layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
-window._change_properties({{"ARTYPE": "22"}})
+window._change_properties([{{"ARTYPE": "22"}}])
 window._backup.write()
 os._exit(1)
 """
@@ -1063,9 +1199,9 @@ def test_the_list_follows_changes(window, only_areas):
     assert window.open(only_areas)
     before = remarks(window)
     window._select(window._layers.surface_at(QgsPointXY(100150, 6600050)))
-    window._change_properties({"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"})
+    window._change_properties([{"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"}])
     changed = remarks(window)
-    window._change_properties({"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"})
+    window._change_properties([{"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"}])
     # Et brudd på en regel står foran de veiledende merknadene.
     assert remarks(window)[0] == "7" and "ikke lovlig" in window._remarks_list.list.item(0).text()
     window.undo()
