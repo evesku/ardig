@@ -25,7 +25,7 @@ class Evaluation:
     rules: tuple[Problem, ...]
     """Brudd på reglene i spesifikasjonen."""
     findings: tuple[Problem, ...]
-    """Funn fra kontroller i utvidelser. De er til opplysning og stopper ingenting."""
+    """Veiledende regler og kontroller fra utvidelser. De er til opplysning og stopper ingenting."""
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,8 @@ def evaluate(
         if group.name == "FLATE":
             geometry += check_surface(document, index)
         if specification:
-            rules += specification.check_group(group)
+            for problem in specification.check_group(document, group):
+                (findings if problem.advisory else rules).append(problem)
         for check in registry.checks.values():
             if group.name in check.groups:
                 try:
@@ -115,7 +116,9 @@ def run_tool(
 
 
 def affected_groups(before: Document, after: Document) -> set[int] | None:
-    """Numrene på gruppene som er endret, og på flatene rundt endrede kurver.
+    """Numrene på gruppene som er endret, og på flatene som kan være påvirket.
+
+    Det er flatene rundt endrede kurver, og naboene til endrede flater.
 
     None betyr at grupper er lagt til, fjernet eller byttet om, så alt må kontrolleres.
     """
@@ -131,7 +134,10 @@ def affected_groups(before: Document, after: Document) -> set[int] | None:
     surfaces: set[int] = set()
     for document in (before, after):
         for index in changed:
-            surfaces.update(document.surfaces_by_curve.get(document.groups[index].serial, ()))
+            group = document.groups[index]
+            curves = {abs(ref) for ring in group.rings for ref in ring} or {group.serial}
+            for curve in curves:
+                surfaces.update(document.surfaces_by_curve.get(curve, ()))
     return changed | surfaces
 
 

@@ -33,6 +33,8 @@ class Problem:
     code: str
     group: str
     message: str
+    advisory: bool = False
+    """Til opplysning. En veiledende grense er ikke et brudd på en regel."""
 
     def __str__(self) -> str:
         return f"{self.group}: {self.message}"
@@ -88,13 +90,13 @@ def ring_coordinates(document: Document, refs: tuple[int, ...]) -> list[NE]:
     return ring
 
 
-def surface_area(document: Document, surface: int) -> Decimal:
-    """Arealet i kvadratmeter til flaten med dette gruppenummeret, uten øyene.
+def surface_area(document: Document, surface: Group) -> Decimal:
+    """Arealet av flaten i kvadratmeter, uten øyene.
 
     Arealet regnes i kartplanet, så målestokksfaktoren i UTM er ikke trukket fra.
     Gir SosiError når avgrensningen ikke er hel.
     """
-    rings = document.groups[surface].rings
+    rings = surface.rings
     if not rings:
         raise SosiError("mangler avgrensning")
     outer, *holes = (_double_area(ring_coordinates(document, ring)) for ring in rings)

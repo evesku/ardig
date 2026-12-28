@@ -2,14 +2,15 @@
 
 En spesifikasjon er en liste med regler. Hver regel har en type, og typen
 bestemmer hvilke andre felt regelen har. Utvidelser kan legge til nye typer, se
-``ardig.extensions``. Reglene ser på ett objekt om gangen, så etter en
-endring er det nok å kontrollere objektet som ble endret.
+``ardig.extensions``. Reglene vurderer ett objekt om gangen, men kan slå opp i
+dokumentet. En regel for en flate kan bruke kurvene rundt den og naboflatene.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from importlib import resources
 from itertools import product
 from pathlib import Path
@@ -17,8 +18,8 @@ from typing import Any, Protocol
 
 import yaml
 
-from .sosi import Document, Group, unquote
-from .topology import Problem
+from .sosi import Document, Group, SosiError, unquote
+from .topology import Problem, surface_area
 
 
 class SpecError(ValueError):
@@ -29,7 +30,7 @@ class Rule(Protocol):
     id: str
     object_type: str
 
-    def check(self, group: Group) -> Iterator[Problem]: ...
+    def check(self, document: Document, group: Group) -> Iterator[Problem]: ...
 
 
 RuleFactory = Callable[[str, str, dict[str, Any]], Rule]
@@ -48,17 +49,17 @@ class Specification:
     version: str
     rules: tuple[Rule, ...]
 
-    def check_group(self, group: Group) -> list[Problem]:
+    def check_group(self, document: Document, group: Group) -> list[Problem]:
         object_type = object_value(group, "OBJTYPE")
         return [
             problem
             for rule in self.rules
             if rule.object_type == object_type
-            for problem in rule.check(group)
+            for problem in rule.check(document, group)
         ]
 
     def check(self, document: Document) -> list[Problem]:
-        return [problem for group in document.groups for problem in self.check_group(group)]
+        return [problem for group in document.groups for problem in self.check_group(document, group)]
 
     def covers(self, group: Group) -> bool:
         """Om minst én regel gjelder for objektet."""
@@ -150,7 +151,7 @@ class AllowedCombinations:
                 allowed.add(combination)
         return cls(rule_id, object_type, tuple(name.upper() for name in names), frozenset(allowed))
 
-    def check(self, group: Group) -> Iterator[Problem]:
+    def check(self, document: Document, group: Group) -> Iterator[Problem]:
         values: list[str] = []
         for name in self.properties:
             value = object_value(group, name)
@@ -178,8 +179,85 @@ class AllowedCombinations:
                 return
 
 
+@dataclass(frozen=True)
+class MinimumArea:
+    """Veiledende minsteareal i dekar, etter verdien av en egenskap.
+
+    ``inside`` har egne grenser for flater som ligger inni andre. Den gjelder når
+    alle flatene rundt har en av verdiene der, og flaten selv ikke har det.
+    """
+
+    id: str
+    object_type: str
+    property: str
+    limits: Mapping[str, Decimal]
+    inside: Mapping[str, Decimal]
+
+    @classmethod
+    def from_yaml(cls, rule_id: str, object_type: str, fields: dict[str, Any]) -> MinimumArea:
+        where = f"Regel {rule_id}"
+        fields = _fields(fields, where, {"egenskap", "daa"}, {"inni"})
+        if not isinstance(fields["egenskap"], str):
+            raise SpecError(f"{where}: egenskap må være et navn")
+        return cls(
+            rule_id,
+            object_type,
+            fields["egenskap"].upper(),
+            _limits(fields["daa"], f"{where}: daa"),
+            _limits(fields.get("inni", {}), f"{where}: inni"),
+        )
+
+    def check(self, document: Document, group: Group) -> Iterator[Problem]:
+        value = object_value(group, self.property)
+        if group.name != "FLATE" or value not in self.limits:
+            return
+        try:
+            area = surface_area(document, group) / 1000
+        except SosiError:
+            return  # Ødelagt geometri blir meldt av kontrollen av flater.
+        if area >= max(self.limits[value], *self.inside.values(), 0):
+            return
+        limit = self.limits[value]
+        around = _values_around(document, group, self.property) if value not in self.inside else set()
+        if around and around <= self.inside.keys():
+            limit = min(self.inside[other] for other in around)
+        if area < limit:
+            yield Problem(
+                self.id,
+                str(group),
+                f"{_number(area.quantize(Decimal('0.01')))} daa er under minstearealet på {_number(limit)} daa",
+                advisory=True,
+            )
+
+
+def _values_around(document: Document, surface: Group, name: str) -> set[str | None]:
+    """Verdiene til flatene langs ytre grense. None der det ikke er noen flate."""
+    values: set[str | None] = set()
+    for ref in surface.rings[0]:
+        others = [document.groups[i] for i in document.surfaces_by_curve.get(abs(ref), ())]
+        found = {object_value(other, name) for other in others if other.serial != surface.serial}
+        values |= found or {None}
+    return values
+
+
+def _limits(data: Any, where: str) -> dict[str, Decimal]:
+    if not isinstance(data, dict):
+        raise SpecError(f"{where} må ha ett tall for hver verdi")
+    limits = {}
+    for value, limit in data.items():
+        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit < float("inf"):
+            raise SpecError(f"{where}: {limit!r} må være et tall over 0")
+        limits[_code(value, where)] = Decimal(str(limit))
+    return limits
+
+
+def _number(value: Decimal) -> str:
+    return str(value).replace(".", ",")
+
+
 BUILT_IN_RULE_TYPES: dict[str, RuleFactory] = {
     "lovlige_kombinasjoner": AllowedCombinations.from_yaml,
+    "minsteareal": MinimumArea.from_yaml,
 }
 
 

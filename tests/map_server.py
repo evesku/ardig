@@ -47,7 +47,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         query = {key.upper(): value for key, value in parse_qsl(url.query)}
         base = f"http://127.0.0.1:{self.server.server_port}"
-        if query.get("REQUEST") == "GetMap":
+        if query.get("STYLES") == "feil":
+            self.send_error(403)
+        elif query.get("REQUEST") == "GetMap":
             self._send("image/png", png(int(query["WIDTH"]), int(query["HEIGHT"]), WMS_COLOR))
         elif url.path == "/wms":
             self._send("text/xml", WMS.format(base=base).encode())

@@ -41,7 +41,7 @@ def tool(run, *parameters) -> Tool:
 
 def test_core_tools_use_the_same_api(registry):
     assert set(registry.tools) == {"flytt", "endre"}
-    assert set(registry.rule_types) == {"lovlige_kombinasjoner"}
+    assert set(registry.rule_types) == {"lovlige_kombinasjoner", "minsteareal"}
     assert set(registry.specifications) == {"fkb-ar5"}
 
 
@@ -103,7 +103,7 @@ def test_new_rule_type_and_specification(registry, doc, tmp_path):
         def __init__(self, rule_id, object_type, fields):
             self.id, self.object_type, self.name = rule_id, object_type, fields["egenskap"]
 
-        def check(self, group):
+        def check(self, document, group):
             if group.values(self.name):
                 yield Problem(self.id, str(group), f"{self.name} er ikke tillatt")
 

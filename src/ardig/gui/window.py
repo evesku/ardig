@@ -20,9 +20,9 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..evaluation import ToolRun, affected_groups
-from ..extensions import load_registry
+from ..extensions import Registry, load_registry
 from ..session import Session
-from ..rules import object_value
+from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
 from ..topology import surface_area
 from .background import BackgroundPanel
@@ -32,7 +32,7 @@ from .style import AREA_TYPES, area_text, surface_symbol
 from .vertices import VertexFinder
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
-LABELS = "ardig/arealtall"
+LABELS, REMARKS = "ardig/arealtall", "ardig/merknader"
 
 
 class Window(QMainWindow):
@@ -70,6 +70,9 @@ class Window(QMainWindow):
         self._labels = bar.addAction("Arealtall", self._labels_changed)
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
+        self._remarks = bar.addAction("Merknader", self._remarks_changed)
+        self._remarks.setCheckable(True)
+        self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
 
         self._legend = QListWidget()
         self._legend.setIconSize(QSize(28, 18))
@@ -100,7 +103,8 @@ class Window(QMainWindow):
     def open(self, path: Path) -> bool:
         try:
             session = Session(path, self._registry)
-            layers = DocumentLayers(session.document)
+            session.specification = specification_for(session.document, self._registry)
+            layers = DocumentLayers(session.document, session.specification)
             finder = VertexFinder(session.document)
         except (SosiError, OSError) as error:
             self._error("Filen kunne ikke åpnes", str(error))
@@ -108,10 +112,10 @@ class Window(QMainWindow):
 
         self._close_document()
         self.session, self._layers, self._finder = session, layers, finder
-        QgsProject.instance().addMapLayers([layers.surfaces, layers.curves], False)
+        QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
         self._labels_changed()
-        self._show_background()
+        self._remarks_changed()
         self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
         self._tool.message.connect(self.statusBar().showMessage)
@@ -123,6 +127,8 @@ class Window(QMainWindow):
         text = f"{layers.surfaces.featureCount()} flater, {len(session.problems)} feil"
         if layers.hidden:
             text += f". {layers.hidden} flater kan ikke vises"
+        if session.specification:
+            text += f". Merknader fra {session.specification.name}: {len(layers.remarks)}"
         text += ". Dra i et punkt på en grense for å flytte det"
         self._background.open(reference_system(session.document))
         if not self.canvas.mapSettings().destinationCrs().isValid():
@@ -203,13 +209,14 @@ class Window(QMainWindow):
         self.statusBar().showMessage(text)
 
     def _describe(self, result: ToolRun) -> str:
-        """Arealet før og etter for flatene som får nytt areal, og meldingene fra verktøyet."""
+        """Arealet før og etter for flatene som endres, merknadene og meldingene fra verktøyet."""
         parts = []
         for index in sorted(result.affected or ()):
             before = self._layers.areas.get(index)
-            if before is not None and (after := surface_area(result.document, index)) != before:
+            if before is not None and (after := surface_area(result.document, result.document.groups[index])) != before:
                 serial = result.document.groups[index].serial
                 parts.append(f"Flate {serial}: fra {area_text(before)} til {area_text(after)}")
+        parts += map(str, [*result.changed.rules, *result.changed.findings])
         return ". ".join([*parts, *result.messages])
 
     def _show(self, before: Document) -> None:
@@ -254,6 +261,10 @@ class Window(QMainWindow):
             self._layers.surfaces.setLabelsEnabled(on)
             self._layers.surfaces.triggerRepaint()
 
+    def _remarks_changed(self) -> None:
+        QgsSettings().setValue(REMARKS, self._remarks.isChecked())
+        self._show_background()
+
     def _show_background(self) -> None:
         if not self._layers:
             return
@@ -261,7 +272,8 @@ class Window(QMainWindow):
         if self._layers.surfaces.opacity() != opacity:
             self._layers.surfaces.setOpacity(opacity)
             self._layers.surfaces.triggerRepaint()
-        self.canvas.setLayers([self._layers.curves, self._layers.surfaces, *self._background.layers])
+        layers = self._layers.all if self._remarks.isChecked() else self._layers.all[1:]
+        self.canvas.setLayers([*layers, *self._background.layers])
 
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis arealtype og areal for flaten under pekeren."""
@@ -275,6 +287,7 @@ class Window(QMainWindow):
         parts = [f"Flate {group.serial}", AREA_TYPES.get(code, (code, ""))[0]]
         if index in self._layers.areas:
             parts.append(area_text(self._layers.areas[index]))
+        parts += [problem.message for problem in self._layers.remarks.get(index, ())]
         self._here.setText(", ".join(filter(None, parts)))
 
     def _show_scale(self, scale: float) -> None:
@@ -291,7 +304,7 @@ class Window(QMainWindow):
         self.canvas.setLayers([])
         self._background.close_layers()
         self._show_surface(None)
-        QgsProject.instance().removeMapLayers([self._layers.surfaces.id(), self._layers.curves.id()])
+        QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = None
         gc.unfreeze()
 
@@ -299,3 +312,12 @@ class Window(QMainWindow):
         """Slipp kartet før QGIS avsluttes."""
         self.canvas.stopRendering()
         self._close_document()
+
+
+def specification_for(document: Document, registry: Registry) -> Specification | None:
+    """Den første kjente spesifikasjonen som har regler for flatene i filen."""
+    for name in registry.specifications:
+        specification = registry.load_specification(name)
+        if any(group.name == "FLATE" and specification.covers(group) for group in document.groups):
+            return specification
+    return None

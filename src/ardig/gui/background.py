@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsRasterLayer, QgsSettings
+from qgis.core import (
+    Qgis,
+    QgsApplication,
+    QgsCoordinateReferenceSystem,
+    QgsRasterLayer,
+    QgsSettings,
+)
 from qgis.gui import QgsGui, QgsMapCanvas
 from qgis.PyQt.QtCore import QCoreApplication, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import (
@@ -94,6 +100,8 @@ class BackgroundPanel(QWidget):
         self._list.itemChanged.connect(self._toggled)
         self._list.currentRowChanged.connect(self._refresh)
         self._refresh()
+        # Kartlaget sier ikke fra selv når bildene uteblir, det står bare i loggen.
+        QgsApplication.messageLog().messageReceived[str, str, Qgis.MessageLevel].connect(self._logged)
 
     @property
     def layers(self) -> list[QgsRasterLayer]:
@@ -180,6 +188,10 @@ class BackgroundPanel(QWidget):
             self._list.blockSignals(False)
             reason = layer.error().summary() or "Tjenesten svarte ikke"
             self.message.emit(f"{source.name} kunne ikke hentes. {reason}")
+
+    def _logged(self, text: str, tag: str, level: Qgis.MessageLevel) -> None:
+        if tag == "WMS" and level != Qgis.MessageLevel.Info and self.layers:
+            self.message.emit("Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten")
 
     def _remove_selected(self) -> None:
         item = self._list.takeItem(self._list.currentRow())

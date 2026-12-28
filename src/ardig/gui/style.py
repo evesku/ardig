@@ -65,6 +65,11 @@ def surface_renderer(area_types: set[str]) -> QgsCategorizedSymbolRenderer:
     return QgsCategorizedSymbolRenderer("artype", categories)
 
 
+def remark_symbol() -> QgsFillSymbol:
+    """Omriss rundt flater med merknader. Fyllet er tomt, så arealtypen synes."""
+    return QgsFillSymbol.createSimple({"style": "no", "outline_color": "230,85,0", "outline_width": "0.6"})
+
+
 def curve_renderer() -> QgsRuleBasedRenderer:
     root = QgsRuleBasedRenderer.Rule(None)
     line = QgsLineSymbol.createSimple({"color": "70,70,70", "width": "0.25"})

@@ -15,6 +15,8 @@ Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punkte
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren nederst i vinduet. Mens du drar, ser du arealet før og etter for flatene som endres. Arealet regnes i kartplanet, uten øyer.
 
+Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står nederst når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
+
 Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
@@ -46,7 +48,7 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 ardig-sosi kontroll dinfil.sos --spesifikasjon fkb-ar5
 ```
 
-[fkb-ar5](src/ardig/specs/fkb-ar5.yaml) følger med. Den har én regel, de 106 lovlige kombinasjonene av arealtype, treslag, skogbonitet og grunnforhold i FKB-AR5 5.0.1 og 5.1. Du kan også oppgi stien til din egen YAML-fil:
+[fkb-ar5](src/ardig/specs/fkb-ar5.yaml) følger med. Den har de 106 lovlige kombinasjonene av arealtype, treslag, skogbonitet og grunnforhold i FKB-AR5 5.0.1 og 5.1, og minstearealene i AR5-instruksen fra 2019. Du kan også oppgi stien til din egen YAML-fil:
 
 ```yaml
 navn: Min spesifikasjon
@@ -58,7 +60,15 @@ regler:
     egenskaper: [ARTYPE, ARGRUNNF]
     lovlige:
       - [21, [44, 45]]   # en liste betyr at hver av verdiene er lovlig
+  - id: MINSTEAREAL
+    type: minsteareal
+    objekttype: ArealressursFlate
+    egenskap: ARTYPE
+    daa: {21: 0.5, 30: 2}
+    inni: {21: 0.2}      # for andre flater som ligger helt inni denne typen
 ```
+
+Minstearealene er veiledende, så en flate under grensen blir vist som et funn og ikke som et regelbrudd. Samferdsel, ferskvann og hav har ingen grense, for der skal små flater fra offisielle data normalt beholdes. Grensene for nabofigurer som bare har ulik bonitet, treslag eller grunnforhold er ikke med ennå.
 
 `endre` gir egenskaper nye verdier. Alle verdiene settes samlet, og bryter resultatet en regel, blir ingen fil skrevet:
 

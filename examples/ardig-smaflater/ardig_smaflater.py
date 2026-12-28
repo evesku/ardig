@@ -31,7 +31,7 @@ def register(registry: Registry) -> None:
 
 
 def small_surface(document: Document, surface: Group):
-    area = surface_area(document, document.groups.index(surface))
+    area = surface_area(document, surface)
     if area < SMALLEST:
         yield f"arealet er {area:.0f} m²"
 

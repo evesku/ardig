@@ -34,11 +34,11 @@ def variant(old: str, new: str) -> Document:
 
 
 def test_area_is_exact_and_without_islands(doc):
-    areas = {g.serial: surface_area(doc, i) for i, g in enumerate(doc.groups) if g.name == "FLATE"}
+    areas = {g.serial: surface_area(doc, g) for g in doc.groups if g.name == "FLATE"}
     assert areas == {5: 10025, 6: 9575, 7: 400}
     broken = variant("..REF :1 :2", "..REF :1")
     with pytest.raises(SosiError, match="ikke lukket"):
-        surface_area(broken, 5)
+        surface_area(broken, broken.by_serial[5])
 
 
 # Lesing og skriving

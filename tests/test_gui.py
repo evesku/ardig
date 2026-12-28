@@ -23,6 +23,7 @@ from ardig.sosi import Document  # noqa: E402
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 LEFT = Qt.MouseButton.LeftButton
+SMALL = "0,40 daa er under minstearealet på 2 daa"
 
 
 @pytest.fixture(scope="session")
@@ -217,11 +218,47 @@ def test_areas_in_daa_follow_the_geometry(window):
 
 def test_status_shows_the_surface_under_the_pointer(window):
     move_mouse(window, (6600050, 100030))
-    assert window._here.text() == "Flate 5, Fulldyrka jord, 10,03 daa"
+    assert window._here.text().startswith("Flate 5, Fulldyrka jord, 10,03 daa")
     move_mouse(window, (6600050, 100150))
-    assert window._here.text() == "Flate 7, Myr, 0,40 daa"  # øya, ikke skogen rundt
+    assert window._here.text().startswith("Flate 7, Myr, 0,40 daa")  # øya, ikke skogen rundt
+    assert window._here.text().endswith(SMALL)
     move_mouse(window, (6600050, 100300))
     assert window._here.text() == ""
+
+
+@pytest.fixture
+def only_areas(tmp_path):
+    """Testfilen uten brudd på regelen om lovlige kombinasjoner."""
+    data = FILE.read_bytes()
+    for code, rest in ((b"21", b"98 98 44"), (b"30", b"31 13 44"), (b"60", b"39 11 45")):
+        a, b, c = rest.split()
+        new = b"..ARTYPE %s\n..ARTRESLAG %s\n..ARSKOGBON %s\n..ARGRUNNF %s\n" % (code, a, b, c)
+        data = data.replace(b"..ARTYPE %s\n" % code, new)
+    path = tmp_path / "flater.sos"
+    path.write_bytes(data)
+    return path
+
+
+def test_small_surfaces_are_marked_while_editing(window, only_areas):
+    assert window.open(only_areas)
+    assert "Merknader fra FKB-AR5: 1" in message(window)
+
+    def marked():
+        return [f["serie"] for f in window._layers.marked.getFeatures()]
+
+    assert marked() == [7]
+    # Øya blir større enn 2 daa når ett hjørne dras ut, og liten igjen etterpå.
+    drag(window, (6600060, 100160), (6600095, 100195), release=False)
+    assert "Flate 7: fra 0,40 daa til 1," in message(window)
+    assert "er under minstearealet på 2 daa" in message(window)
+    QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600095, 100195))
+    drag(window, (6600060, 100140), (6600095, 100105))
+    assert "minstearealet" not in message(window)
+    assert marked() == []
+    window.undo()
+    assert marked() == [7]
+    window._remarks.trigger()
+    assert window._layers.marked not in window.canvas.layers()
 
 
 def color_at(window, n, e) -> tuple[int, int, int]:
@@ -257,7 +294,7 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     assert len(panel.layers) == 1
     panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
-    assert len(window.canvas.layers()) == 2
+    assert len(window.canvas.layers()) == 3
 
 
 def test_wms_is_added_from_the_dialog_in_qgis(window, server):
@@ -292,6 +329,14 @@ def test_a_service_that_fails_is_reported(window, server):
     assert window._background.layers == []
     drag(window, (6600060, 100099), (6600060, 100080))
     assert window.session.can_undo
+
+
+def test_images_that_fail_are_reported(window, server):
+    window._background.add("Tom", f"crs=EPSG:25833&format=image/png&layers=gronn&styles=feil&url={server}/wms")
+    window.canvas.refresh()
+    window.canvas.waitWhileRendering()
+    QTest.qWait(300)
+    assert message(window) == "Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten"
 
 
 def test_background_needs_a_known_coordinate_system(window, tmp_path):

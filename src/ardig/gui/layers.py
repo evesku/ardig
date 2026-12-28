@@ -18,19 +18,23 @@ from qgis.core import (
     QgsPointXY,
     QgsPolygon,
     QgsRectangle,
+    QgsSingleSymbolRenderer,
     QgsVectorLayer,
 )
 
-from ..rules import object_value
+from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
-from ..topology import CURVES, ring_coordinates, surface_area
-from .style import area_label, area_labeling, curve_renderer, surface_renderer
+from ..topology import CURVES, Problem, ring_coordinates, surface_area
+from .style import area_label, area_labeling, curve_renderer, remark_symbol, surface_renderer
 
 AREA_FIELD = 2
 
 
 class DocumentLayers:
-    def __init__(self, document: Document):
+    def __init__(self, document: Document, specification: Specification | None = None):
+        self._specification = specification
+        self.remarks: dict[int, list[Problem]] = {}
+        """Flatene som bryter en regel eller er under en veiledende grense, etter gruppenummer."""
         self._features: dict[int, tuple[QgsVectorLayer, int]] = {}
         self.areas: dict[int, Decimal] = {}
         """Areal i kvadratmeter for hvert gruppenummer som er en hel flate."""
@@ -38,6 +42,8 @@ class DocumentLayers:
         self._origin = tuple(map(float, document.origin))
         self.surfaces = _layer("Flater", "Polygon", document)
         self.curves = _layer("Grenser", "LineString", document)
+        self.marked = _layer("Merknader", "Polygon", document)
+        self.marked.setRenderer(QgsSingleSymbolRenderer(remark_symbol()))
         self.area_types = {
             object_value(group, "ARTYPE") or "" for group in document.groups if group.name == "FLATE"
         }
@@ -45,10 +51,17 @@ class DocumentLayers:
         self.surfaces.setLabeling(area_labeling("areal"))
         self.curves.setRenderer(curve_renderer())
         self._surface_groups: dict[int, int] = {}
+        self._marked: dict[int, int] = {}
         self.hidden = 0
         """Antall flater som ikke kan tegnes, for eksempel fordi de har buer."""
         for layer, names in ((self.surfaces, {"FLATE"}), (self.curves, CURVES)):
             self._fill(layer, document, names)
+        self._mark(document, range(len(document.groups)))
+
+    @property
+    def all(self) -> list[QgsVectorLayer]:
+        """Alle lagene, øverste først."""
+        return [self.marked, self.curves, self.surfaces]
 
     def _fill(self, layer: QgsVectorLayer, document: Document, names: set[str]) -> None:
         indexes, features = [], []
@@ -76,6 +89,7 @@ class DocumentLayers:
         layer.updateExtents()
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
+        self._mark(document, groups)
         for layer in (self.surfaces, self.curves):
             changed, areas = {}, {}
             for index in groups:
@@ -89,6 +103,33 @@ class DocumentLayers:
                     layer.dataProvider().changeAttributeValues(areas)
                 layer.updateExtents()
                 layer.triggerRepaint()
+
+    def _mark(self, document: Document, groups: Iterable[int]) -> None:
+        """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
+        if not self._specification:
+            return
+        provider = self.marked.dataProvider()
+        surfaces = [index for index in groups if document.groups[index].name == "FLATE"]
+        old = {self._marked.pop(index) for index in surfaces if index in self._marked}
+        for index in surfaces:
+            self.remarks.pop(index, None)
+            if found := self._specification.check_group(document, document.groups[index]):
+                self.remarks[index] = found
+        new = [index for index in surfaces if index in self.remarks]
+        features = []
+        for index in new:
+            feature = QgsFeature(self.marked.fields())
+            feature.setAttribute(0, document.groups[index].serial)
+            feature.setGeometry(self._geometry(document, index) or QgsGeometry())
+            features.append(feature)
+        if old:
+            provider.deleteFeatures(list(old))
+        if features:
+            _, added = provider.addFeatures(features)
+            self._marked |= {index: feature.id() for index, feature in zip(new, added)}
+        if old or features:
+            self.marked.updateExtents()
+            self.marked.triggerRepaint()
 
     def surface_at(self, point: QgsPointXY) -> int | None:
         """Gruppenummeret til flaten på dette stedet i kartet."""
@@ -104,7 +145,7 @@ class DocumentLayers:
         if document.groups[index].name != "FLATE":
             return ""
         try:
-            self.areas[index] = surface_area(document, index)
+            self.areas[index] = surface_area(document, document.groups[index])
         except SosiError:
             return ""
         return area_label(self.areas[index])

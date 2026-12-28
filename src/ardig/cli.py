@@ -125,7 +125,7 @@ def _control(args: argparse.Namespace, registry: Registry) -> int:
         print(f"Regelbrudd: {len(result.rules)}")
         for problem in result.rules:
             print(f"  {problem}")
-    for name in registry.checks:
+    for name in dict.fromkeys([*registry.checks, *(problem.code for problem in result.findings)]):
         found = [problem for problem in result.findings if problem.code == name]
         print(f"Funn fra {name}: {len(found)}")
         for problem in found:
