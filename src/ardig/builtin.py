@@ -82,9 +82,8 @@ def register(registry: Registry) -> None:
             "tegn en del av en grense på nytt",
             redraw,
             (
-                Parameter("kurve", int, "serienummeret til kurven"),
                 Parameter(
-                    "linje", number, "den nye delen, fra kurven og tilbake", count=None, labels=("NORD ØST",)
+                    "linje", number, "den nye grensen, tegnet over den gamle", count=None, labels=("NORD ØST",)
                 ),
             ),
         )
@@ -154,12 +153,15 @@ def merge(document: Document, flate: int, med: int) -> ToolResult:
     )
 
 
-def redraw(document: Document, kurve: int, linje: list[Decimal]) -> ToolResult:
-    result = redraw_boundary(document, kurve, _line(document, linje))
-    messages = [f"Tegnet om kurve {kurve}", f"Berørte flater: {_list(result.surfaces)}"]
+def redraw(document: Document, linje: list[Decimal]) -> ToolResult:
+    result = redraw_boundary(document, _line(document, linje))
+    messages = [f"Tegnet om kurve {_list(result.curves)}"]
+    if result.adjusted:
+        messages.append(f"Tilpasset kurve {_list(result.adjusted)}")
+    messages.append(f"Berørte flater: {_list(result.surfaces)}")
     if result.points_left:
         messages.append(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
-    return ToolResult(result.document, tuple(messages), (kurve,))
+    return ToolResult(result.document, tuple(messages), result.curves)
 
 
 def island(

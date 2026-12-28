@@ -86,6 +86,11 @@ ICONS = {
     "extension": "M4 8.5h4.2a2.3 2.3 0 1 1 4.6 0H17v4.2a2.3 2.3 0 1 1 0 4.6V20H4Z",
     "keyboard": "M4 6h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6Z M6.5 10v.1 M10.2 10v.1 M13.8 10v.1 M17.5 10v.1 M8 14h8",
     "edit": "M4.5 19.5l1-4.2L16 4.8a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.7 18.5Z M14 7l3 3",
+    "check": "m4.5 12.5 5 5 10-11",
+    "back": "M15 5.5 8.5 12l6.5 6.5",
+    "skip": "M9 5.5 15.5 12 9 18.5",
+    "restart": "M5 5v5h5 M5.6 10A7.5 7.5 0 1 1 4.5 14",
+    "scan": "M3.5 5h17v14h-17Z M9.2 5v14 M14.8 5v14 M3.5 12h17",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
@@ -170,6 +175,8 @@ def stylesheet(t: Theme) -> str:
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
 
+    #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
+    #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
     #side QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #side QListWidget::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
     #side QListWidget::item:hover {{ background: {t.hover}; }}

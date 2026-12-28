@@ -17,6 +17,9 @@ fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]
 # Egenskaper som kan få en fast verdi på alt som endres. Verdiene står under koder.
 registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 
+# Flatene som gås gjennom én etter én ved ajourhold.
+arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
+
 # Navnene er fra AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
 koder:
   ARTYPE:
