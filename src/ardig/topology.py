@@ -114,12 +114,12 @@ def _check_surface(document: Document, surface: Group) -> Iterator[Problem]:
         n, e = document.to_world(crossing)
         yield Problem("KRYSSING", name, f"grensen krysser eller berører seg selv ved {n} {e}")
         return
-    outer, *holes = rings
+    outer, *holes = map(_Ring, rings)
     # En øy kan berøre avgrensningen i et knutepunkt, så hele øya må kontrolleres.
-    if any(not _inside(p, outer) and not _on_ring(p, outer) for hole in holes for p in hole):
+    if any(outer.locate(p) < 0 for hole in holes for p in hole.points):
         yield Problem("ØY", name, "en øy ligger utenfor flaten")
     if any(
-        any(_inside(p, other) for p in hole)
+        any(other.locate(p) > 0 for p in hole.points)
         for i, hole in enumerate(holes)
         for j, other in enumerate(holes)
         if i != j
@@ -127,9 +127,7 @@ def _check_surface(document: Document, surface: Group) -> Iterator[Problem]:
         yield Problem("ØY", name, "en øy ligger inni en annen øy")
     if len(points) != 1:
         yield Problem("REPRESENTASJONSPUNKT", name, f"har {len(points)} representasjonspunkt, skal ha ett")
-    elif not _inside(points[0], outer) or any(
-        _inside(points[0], hole) or _on_ring(points[0], hole) for hole in holes
-    ):
+    elif outer.locate(points[0]) <= 0 or any(hole.locate(points[0]) >= 0 for hole in holes):
         yield Problem("REPRESENTASJONSPUNKT", name, "representasjonspunktet ligger ikke inne i flaten")
 
 
@@ -215,21 +213,39 @@ def _on_segment(p: NE, a: NE, b: NE) -> bool:
     )
 
 
-def _on_ring(p: NE, ring: list[NE]) -> bool:
-    return any(_on_segment(p, a, b) for a, b in zip(ring, ring[1:]))
+class _Ring:
+    """En lukket ring, delt i bånd langs nord slik at oppslag går raskt.
 
+    Et punkt trenger bare å sammenlignes med linjestykkene i sitt eget bånd.
+    """
 
-def _inside(p: NE, ring: list[NE]) -> bool:
-    """Om punktet ligger inne i ringen. Punkt på selve grensen er ikke inne."""
-    if _on_ring(p, ring):
-        return False
-    inside = False
-    for a, b in zip(ring, ring[1:]):
-        if (a[0] > p[0]) != (b[0] > p[0]):
-            low, high = (a, b) if a[0] < b[0] else (b, a)
-            if _side(low, high, p) > 0:
-                inside = not inside
-    return inside
+    def __init__(self, points: list[NE]):
+        self.points = points
+        norths = [n for n, _ in points]
+        easts = [e for _, e in points]
+        self._low, self._high = (min(norths), min(easts)), (max(norths), max(easts))
+        self._height = (self._high[0] - self._low[0]) // len(points) + 1
+        self._bands: dict[int, list[tuple[NE, NE]]] = {}
+        for a, b in zip(points, points[1:]):
+            for band in range(self._band(min(a[0], b[0])), self._band(max(a[0], b[0])) + 1):
+                self._bands.setdefault(band, []).append((a, b))
+
+    def _band(self, n: int) -> int:
+        return (n - self._low[0]) // self._height
+
+    def locate(self, p: NE) -> int:
+        """1 når punktet er inne i ringen, 0 på selve grensen og -1 utenfor."""
+        if any(not low <= x <= high for low, x, high in zip(self._low, p, self._high)):
+            return -1
+        inside = False
+        for a, b in self._bands.get(self._band(p[0]), ()):
+            if _on_segment(p, a, b):
+                return 0
+            if (a[0] > p[0]) != (b[0] > p[0]):
+                low, high = (a, b) if a[0] < b[0] else (b, a)
+                if _side(low, high, p) > 0:
+                    inside = not inside
+        return 1 if inside else -1
 
 
 def _first_crossing(rings: list[list[NE]]) -> NE | None:
