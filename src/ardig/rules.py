@@ -274,11 +274,39 @@ class AllowedCombinations:
 
 
 @dataclass(frozen=True)
+class Difference:
+    """Minstearealet når flaten og naboen har samme hovedverdi, men ulik verdi av ``property``."""
+
+    values: frozenset[str]
+    """Hovedverdiene dette gjelder for."""
+    property: str
+    limit: Decimal
+    own: frozenset[str] | None
+    """Verdiene flaten selv må ha. None er alle."""
+    other: frozenset[str] | None
+    """Verdiene naboen må ha. None er alle."""
+
+    def applies(self, value: str, own: str | None, other: str | None) -> bool:
+        return (
+            value in self.values
+            and own != other
+            and (self.own is None or own in self.own)
+            and (self.other is None or other in self.other)
+        )
+
+
+@dataclass(frozen=True)
 class MinimumArea:
     """Veiledende minsteareal i dekar, etter verdien av en egenskap.
 
     ``inside`` har egne grenser for flater som ligger inni andre. Den gjelder når
     alle flatene rundt har en av verdiene der, og flaten selv ikke har det.
+
+    ``differences`` gjelder når alle flatene rundt har samme verdi som flaten, så den
+    bare er skilt ut på grunn av andre egenskaper. ``passing`` er verdier det da ses
+    bort fra, som veger langs flaten. For hver egenskap gjelder den første som passer.
+
+    ``kept`` er flater som aldri er for små: verdien, og det ``kept_property`` må være.
     """
 
     id: str
@@ -286,63 +314,112 @@ class MinimumArea:
     property: str
     limits: Mapping[str, Decimal]
     inside: Mapping[str, Decimal]
+    differences: tuple[Difference, ...] = ()
+    passing: frozenset[str] = frozenset()
+    kept_property: str = ""
+    kept: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     @classmethod
     def from_yaml(cls, rule_id: str, object_type: str, fields: dict[str, Any]) -> MinimumArea:
         where = f"Regel {rule_id}"
-        fields = _fields(fields, where, {"egenskap", "daa"}, {"inni"})
+        fields = _fields(fields, where, {"egenskap", "daa"}, {"inni", "naboer", "unntak"})
         if not isinstance(fields["egenskap"], str):
             raise SpecError(f"{where}: egenskap må være et navn")
+        near = _fields(fields.get("naboer", {"grenser": []}), f"{where}: naboer", {"grenser"}, {"se_bort_fra"})
+        if not isinstance(near["grenser"], list):
+            raise SpecError(f"{where}: grenser må være en liste")
+        kept = _fields(fields.get("unntak", {"egenskap": "", "for": {}}), f"{where}: unntak", {"egenskap", "for"})
+        if not isinstance(kept["egenskap"], str) or not isinstance(kept["for"], dict):
+            raise SpecError(f"{where}: unntak må ha navnet på en egenskap, og verdier under for")
         return cls(
             rule_id,
             object_type,
             fields["egenskap"].upper(),
             _limits(fields["daa"], f"{where}: daa"),
             _limits(fields.get("inni", {}), f"{where}: inni"),
+            tuple(_difference(entry, f"{where}: grense {n}") for n, entry in enumerate(near["grenser"], start=1)),
+            _value_set(near.get("se_bort_fra", []), f"{where}: se_bort_fra"),
+            kept["egenskap"].upper(),
+            {_code(v, where): _value_set(codes, f"{where}: unntak") for v, codes in kept["for"].items()},
         )
 
     def check(self, document: Document, group: Group) -> Iterator[Problem]:
         value = object_value(group, self.property)
         if group.name != "FLATE" or value not in self.limits:
             return
+        if value in self.kept and object_value(group, self.kept_property) in self.kept[value]:
+            return
         try:
             area = surface_area(document, group) / 1000
         except SosiError:
             return  # Ødelagt geometri blir meldt av kontrollen av flater.
-        if area >= max(self.limits[value], *self.inside.values(), 0):
+        limit, why = self.limits[value], ""
+        possible = [difference.limit for difference in self.differences if value in difference.values]
+        if area >= max([limit, *possible]):
             return
-        limit = self.limits[value]
-        around = _values_around(document, group, self.property) if value not in self.inside else set()
-        if around and around <= self.inside.keys():
-            limit = min(self.inside[other] for other in around)
+        neighbours = _neighbours(document, group)
+        around = {object_value(other, self.property) if other else None for other in neighbours}
+        if value not in self.inside and around and around <= self.inside.keys():
+            limit = min(limit, *(self.inside[other] for other in around))
+        elif value in around and around <= {value, *self.passing}:
+            same = [other for other in neighbours if other and object_value(other, self.property) == value]
+            if limits := [limit for other in same for limit in self._difference_limits(value, group, other)]:
+                limit, why = min(limits), f" når flatene rundt har samme {self.property}"
         if area < limit:
             yield Problem(
                 self.id,
                 str(group),
-                f"{_number(area.quantize(Decimal('0.01')))} daa er under minstearealet på {_number(limit)} daa",
+                f"{_number(area.quantize(Decimal('0.01')))} daa er under minstearealet på {_number(limit)} daa{why}",
                 advisory=True,
             )
 
+    def _difference_limits(self, value: str, group: Group, other: Group) -> Iterator[Decimal]:
+        """Grensen for hver egenskap som skiller flaten fra naboen."""
+        seen = set()
+        for difference in self.differences:
+            name = difference.property
+            if name not in seen and difference.applies(value, object_value(group, name), object_value(other, name)):
+                seen.add(name)
+                yield difference.limit
 
-def _values_around(document: Document, surface: Group, name: str) -> set[str | None]:
-    """Verdiene til flatene langs ytre grense. None der det ikke er noen flate."""
-    values: set[str | None] = set()
+
+def _neighbours(document: Document, surface: Group) -> list[Group | None]:
+    """Flatene langs ytre grense. None der det ikke er noen flate."""
+    found: dict[int | None, Group | None] = {}
     for ref in surface.rings[0]:
         others = [document.groups[i] for i in document.surfaces_by_curve.get(abs(ref), ())]
-        found = {object_value(other, name) for other in others if other.serial != surface.serial}
-        values |= found or {None}
-    return values
+        found.update({other.serial: other for other in others if other.serial != surface.serial} or {None: None})
+    return list(found.values())
+
+
+def _difference(data: Any, where: str) -> Difference:
+    data = _fields(data, where, {"verdi", "egenskap", "daa"}, {"er", "nabo"})
+    if not isinstance(data["egenskap"], str):
+        raise SpecError(f"{where}: egenskap må være et navn")
+    return Difference(
+        _value_set(data["verdi"], f"{where}: verdi"),
+        data["egenskap"].upper(),
+        _limit(data["daa"], f"{where}: daa"),
+        _value_set(data["er"], f"{where}: er") if "er" in data else None,
+        _value_set(data["nabo"], f"{where}: nabo") if "nabo" in data else None,
+    )
+
+
+def _value_set(data: Any, where: str) -> frozenset[str]:
+    """Én verdi eller en liste med verdier."""
+    return frozenset(_code(value, where) for value in (data if isinstance(data, list) else [data]))
 
 
 def _limits(data: Any, where: str) -> dict[str, Decimal]:
     if not isinstance(data, dict):
         raise SpecError(f"{where} må ha ett tall for hver verdi")
-    limits = {}
-    for value, limit in data.items():
-        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit < float("inf"):
-            raise SpecError(f"{where}: {limit!r} må være et tall over 0")
-        limits[_code(value, where)] = Decimal(str(limit))
-    return limits
+    return {_code(value, where): _limit(limit, where) for value, limit in data.items()}
+
+
+def _limit(limit: Any, where: str) -> Decimal:
+    if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit < float("inf"):
+        raise SpecError(f"{where}: {limit!r} må være et tall over 0")
+    return Decimal(str(limit))
 
 
 def _number(value: Decimal) -> str:
