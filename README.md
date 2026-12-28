@@ -2,7 +2,7 @@
 
 ARDig skal bli et selvstendig, modulært digitaliseringsprogram basert på QGIS, med SOSI som primært dataformat.
 
-Foreløpig finnes SOSI-kjernen og de første kontrollreglene. Kjernen leser en SOSI-fil, flytter et punkt på en grense og skriver filen tilbake. Brukergrensesnitt er ikke laget ennå.
+Foreløpig finnes SOSI-kjernen og de første kontrollreglene. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake. Brukergrensesnitt er ikke laget ennå.
 
 ## Prøv den
 
@@ -14,7 +14,7 @@ ardig-sosi kontroll tests/data/to_flater.sos
 ardig-sosi flytt tests/data/to_flater.sos ny.sos --kurve 1 --punkt 3 --til 6600060 100090
 ```
 
-`flytt` skriver alltid en ny fil og overskriver aldri en som finnes.
+Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som finnes.
 
 ## Slik virker den
 
@@ -31,7 +31,7 @@ ardig-sosi flytt tests/data/to_flater.sos ny.sos --kurve 1 --punkt 3 --til 66000
 ardig-sosi kontroll dinfil.sos --spesifikasjon fkb-ar5
 ```
 
-[fkb-ar5](src/ardig/specs/fkb-ar5.yaml) følger med. Den har én regel, de 106 lovlige kombinasjonene av arealtype, treslag, skogbonitet og grunnforhold i FKB-AR5 5.0.1. Du kan også oppgi stien til din egen YAML-fil:
+[fkb-ar5](src/ardig/specs/fkb-ar5.yaml) følger med. Den har én regel, de 106 lovlige kombinasjonene av arealtype, treslag, skogbonitet og grunnforhold i FKB-AR5 5.0.1 og 5.1. Du kan også oppgi stien til din egen YAML-fil:
 
 ```yaml
 navn: Min spesifikasjon
@@ -45,11 +45,18 @@ regler:
       - [21, [44, 45]]   # en liste betyr at hver av verdiene er lovlig
 ```
 
+`endre` gir egenskaper nye verdier. Alle verdiene settes samlet, og bryter resultatet en regel, blir ingen fil skrevet:
+
+```
+ardig-sosi endre dinfil.sos ny.sos --objekt 5 --sett ARTYPE=23 ARTRESLAG=39 --spesifikasjon fkb-ar5
+```
+
 Nye regeltyper lages i Python med `@rule_type`, se [rules.py](src/ardig/rules.py).
 
 ## Begrensninger
 
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
+- `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.
 - Samme koordinat regnes som samme sted, også når kurvene hører til ulike temaer.
 

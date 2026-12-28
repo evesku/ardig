@@ -17,7 +17,7 @@ from typing import Any, Protocol
 
 import yaml
 
-from .sosi import Document, Group
+from .sosi import Document, Group, unquote
 from .topology import Problem
 
 
@@ -180,13 +180,7 @@ class AllowedCombinations:
 def _single(group: Group, name: str) -> str | None:
     """Verdien uten anførselstegn, eller None når det ikke er nøyaktig én."""
     values = group.values(name)
-    if len(values) != 1:
-        return None
-    value = values[0]
-    if value[0] in "\"'":
-        quote = value[0]
-        value = value[1:-1].replace(quote * 2, quote)
-    return value
+    return unquote(values[0]) if len(values) == 1 else None
 
 
 def _code(value: Any, where: str) -> str:
