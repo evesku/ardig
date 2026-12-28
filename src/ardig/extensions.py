@@ -23,6 +23,12 @@ from .sosi import Document, Group
 
 ENTRY_POINT = "ardig.extensions"
 RESERVED = {"kontroll", "utvidelser"}
+PICKS: dict[str, int | None] = {"flate": 1, "kurve": 1, "sted": 2, "linje": None}
+"""Det som kan velges i kartet, og ``count`` parameteren må ha.
+
+En flate og en kurve gir serienummeret. Et sted gir nord og øst, og en linje gir
+nord og øst for hvert punkt.
+"""
 _NAME = re.compile(r"[a-zæøå][a-zæøå0-9_-]*")
 
 
@@ -41,6 +47,8 @@ class Parameter:
     """Antall verdier. None betyr én eller flere, og gir en liste."""
     labels: tuple[str, ...] = ()
     """Navn på hver av verdiene når det er flere."""
+    pick: str | None = None
+    """Hva brukeren kan klikke på i kartvinduet for å fylle inn verdien, se ``PICKS``."""
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,9 @@ class Registry:
             raise ExtensionError(f"Verktøyet {tool.name} har to parametere med samme navn")
         for name in names:
             _check_name(name)
+        for parameter in tool.parameters:
+            if parameter.pick is not None and (parameter.pick, parameter.count) not in PICKS.items():
+                raise ExtensionError(f"Verktøyet {tool.name}: {parameter.name} kan ikke hentes i kartet slik")
         _add(self.tools, "Verktøyet", tool.name, tool)
 
     def add_check(self, check: Check) -> None:
@@ -121,8 +132,21 @@ class Registry:
         for part, new in zip(self._parts(), trial._parts()):
             part.update(new)
 
+    def install_file(self, file: str | Path) -> None:
+        """Ta inn en utvidelse fra en Python-fil. Koden i filen blir kjørt."""
+        self.install(str(file), lambda target: _load_file(Path(file))(target))
+
     def _parts(self) -> tuple[dict, ...]:
         return self.tools, self.checks, self.rule_types, self.specifications
+
+
+def core_registry() -> Registry:
+    """Bare det som følger med ARDig."""
+    from .builtin import register
+
+    registry = Registry()
+    registry.install("ardig", register)
+    return registry
 
 
 def load_registry(files: Iterable[str | Path] = ()) -> tuple[Registry, list[ExtensionError]]:
@@ -131,10 +155,7 @@ def load_registry(files: Iterable[str | Path] = ()) -> tuple[Registry, list[Exte
     En installert utvidelse som feiler hoppes over, og feilen blir med i svaret.
     En fil som er bedt om direkte må derimot virke.
     """
-    from .builtin import register
-
-    registry = Registry()
-    registry.install("ardig", register)
+    registry = core_registry()
     errors: list[ExtensionError] = []
     for point in sorted(entry_points(group=ENTRY_POINT), key=lambda point: point.name):
         try:
@@ -142,7 +163,7 @@ def load_registry(files: Iterable[str | Path] = ()) -> tuple[Registry, list[Exte
         except ExtensionError as error:
             errors.append(error)
     for file in files:
-        registry.install(str(file), lambda target, file=file: _load_file(Path(file))(target))
+        registry.install_file(file)
     return registry, errors
 
 

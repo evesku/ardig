@@ -222,3 +222,16 @@ def test_new_findings_are_shown_but_do_not_stop(registry, tmp_path, capsys):
     assert main(["--utvidelse", str(extension), *args]) == 0
     assert "Nytt funn (vest): .KURVE 1: går langt vest" in capsys.readouterr().out
     assert out.exists()
+
+
+@pytest.mark.parametrize(
+    ("pick", "count", "allowed"),
+    [("flate", 1, True), ("sted", 2, True), ("linje", None, True), ("sted", 1, False), ("hus", 1, False)],
+)
+def test_what_can_be_picked_in_the_map(registry, pick, count, allowed):
+    new = tool(lambda document, sted: None, Parameter("sted", float, "et sted", count, pick=pick))
+    if allowed:
+        registry.add_tool(new)
+    else:
+        with pytest.raises(ExtensionError, match="kan ikke hentes i kartet"):
+            registry.add_tool(new)

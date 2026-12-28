@@ -10,9 +10,8 @@ from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, 
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
-from ..evaluation import ToolRun
+from ..evaluation import FAILURES, ToolRun
 from ..session import Session
-from ..sosi import SosiError
 from ..topology import CURVES, EditRejected
 from .vertices import VertexFinder
 
@@ -97,7 +96,7 @@ class MoveTool(QgsMapTool):
         self.cancel()
         try:
             result = self._session.run("flytt", values)
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             self.message.emit(f"Ikke flyttet. {_reason(error)}")
         else:
             self.moved.emit(result)
@@ -145,7 +144,7 @@ class MoveTool(QgsMapTool):
     def _try(self, event: QgsMapMouseEvent) -> None:
         try:
             result = self._session.preview("flytt", self._values(event))
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             color = REJECTED
             self.message.emit(f"Ikke lov her. {_reason(error)}")
             self.rejected.emit(_reason(error))

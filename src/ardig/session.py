@@ -57,6 +57,8 @@ class Session:
             self.photo_date,
             self.registration,
         )
+        if result.document is self.document:
+            return result  # verktøyet ga bare meldinger, så det er ingenting å angre
         self._undo = [*self._undo, self.document][-UNDO_STEPS:]
         self._redo = []
         self.document = result.document

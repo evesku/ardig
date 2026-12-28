@@ -725,6 +725,162 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     assert window.session.document.to_bytes() == only_areas.read_bytes()
 
 
+EXAMPLE = Path(__file__).parents[1] / "examples" / "ardig-smaflater" / "ardig_smaflater.py"
+TRICKS = '''
+from ardig.extensions import Check, Parameter, Tool, ToolResult
+from ardig.sosi import Document
+
+def crash(document, **_values):
+    raise KeyError("oi")
+
+def report(document, linje, merke):
+    return ToolResult(document, (f"{len(linje) // 2} punkt, {merke}",))
+
+def swap(document):
+    """Bytter plass på en kurve og en flate."""
+    groups = [group.text for group in document.groups]
+    groups[4], groups[5] = groups[5], groups[4]
+    return ToolResult(Document("".join(groups), document.encoding))
+
+def which(document, kurve):
+    return ToolResult(document, (f"Kurve {kurve}",))
+
+def fragile(document, surface):
+    if document.by_serial[1].coordinates[2] != (6000, 9900):
+        raise ValueError("tåler ikke dette")
+    return []
+
+def register(registry):
+    line = Parameter("linje", float, "linjen", count=None, pick="linje")
+    registry.add_tool(Tool("krasj", "krasj alltid", crash))
+    registry.add_tool(Tool("rapport", "tell punkt", report, (line, Parameter("merke", str, "et merke"))))
+    registry.add_tool(Tool("bytt", "bytt om objekter", swap))
+    registry.add_tool(Tool("hvilken", "vis nummeret til en kurve", which, (Parameter("kurve", int, "kurven", pick="kurve"),)))
+    registry.add_check(Check("skjor", "tåler lite", fragile))
+'''
+
+
+def extension(window, name):
+    window._extensions.actions[name].trigger()
+    return window._extensions.form
+
+
+def test_tool_from_an_extension_is_filled_in_from_the_map(window):
+    assert window._extensions.actions == {} and not window._extensions.form.isVisible()
+    assert window.add_extension(EXAMPLE)
+    form = extension(window, "flytt-flatepunkt")
+    assert form.isVisible() and "Klikk på flaten i kartet" in shown_in(form)
+    click(window, 6600050, 100030)
+    assert form.fields["flate"].text() == "5" and "Klikk på stedet i kartet" in shown_in(form)
+    click(window, 6600020, 100040)
+    n, e = map(float, form.fields["til"].text().split())
+    assert (n, e) == pytest.approx((6600020, 100040), abs=0.5)
+    assert window._selected is None and len(window._extensions._pick._bands) == 2
+    QTest.keyClick(window.canvas, Qt.Key.Key_Return)
+    point = window.session.document.by_serial[5].points[0].ne
+    assert point == pytest.approx((2000, 4000), abs=50)
+    assert message(window) == "Flyttet representasjonspunktet i flate 5"
+    # Skjemaet er klart til neste flate.
+    assert form.isVisible() and form.fields["flate"].text() == "" and window._extensions._pick._bands == {}
+    window.undo()
+    assert window.session.document.to_bytes() == FILE.read_bytes()
+
+    # Utenfor flaten blir endringen avvist, og verdiene blir stående.
+    form.fields["flate"].setText("5")
+    form.fields["til"].setText("6600050 100180")
+    form.start.click()
+    assert "Ikke utført" in shown_in(form) and "representasjonspunktet ligger ikke inne" in shown_in(form)
+    assert not window.session.can_undo and form.fields["flate"].text() == "5"
+    form.fields["til"].setText("6600050")
+    form.start.click()
+    assert "Ny plass: skal ha 2 verdier" in shown_in(form)
+    form.fields["flate"].setText("fem")
+    form.start.click()
+    assert "Serienummeret til flaten: " in shown_in(form)
+
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert not form.isVisible() and window.canvas.mapTool() is window._tool
+    extension(window, "flytt-flatepunkt")
+    window._redraw.trigger()
+    assert not form.isVisible() and window.canvas.mapTool() is window._redraw_tool
+    extension(window, "flytt-flatepunkt")
+    assert form.isVisible() and not window._redraw.isChecked()
+    assert window.open(FILE) and not form.isVisible()
+
+
+def shown_in(form) -> str:
+    return "\n".join(label.text() for label in form.findChildren(QLabel) if label.isVisible())
+
+
+def test_extensions_that_misbehave_do_not_stop_the_window(window, tmp_path):
+    file = tmp_path / "triks.py"
+    file.write_text(TRICKS, encoding="utf-8")
+    assert window.add_extension(file)
+    form = extension(window, "krasj")
+    form.start.click()
+    assert "Verktøyet krasj feilet: KeyError('oi')" in shown_in(form)
+
+    form = extension(window, "rapport")
+    draw(window, (6600010, 100010), (6600020, 100020), (6600020, 100040))
+    assert len(form.fields["linje"].text().split()) == 6
+    right_click(window)
+    form.fields["merke"].setText("to ord")
+    form.start.click()
+    assert "3 punkt, to ord" in shown_in(form) and not window.session.can_undo
+
+    form = extension(window, "hvilken")
+    click(window, 6600050, 100050)
+    assert message(window) == "Klikk på en grense" and form.fields["kurve"].text() == ""
+    click(window, 6600050, 100000)
+    form.start.click()
+    assert "Kurve 2" in shown_in(form)
+
+    before = areas(window)
+    extension(window, "bytt")
+    form.start.click()
+    assert window.session.can_undo and "Utført" in shown_in(form)
+    assert areas(window) == before and window._layers.curves.featureCount() == 4
+    window.undo()
+    assert areas(window) == before and window._layers.curves.featureCount() == 4
+    window._stop_tool()
+
+    # En kontroll som krasjer avviser endringen, og vinduet lever videre.
+    drag(window, (6600060, 100099), (6600060, 100090))
+    assert "Kontrollen skjor feilet" in message(window) and areas(window) == before
+
+
+def test_added_extensions_are_remembered(window, monkeypatch, tmp_path):
+    errors = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: errors.append(args[2]))
+    assert not window.add_extension(tmp_path / "mangler.py")
+    assert window.add_extension(EXAMPLE) and not window.add_extension(EXAMPLE)
+    assert "filen finnes ikke" in errors[0] and "finnes fra før" in errors[1]
+    texts = [action.text() for action in window._extensions.menu.actions()]
+    assert "Flytt representasjonspunktet i en flate" in texts and "Fjern ardig_smaflater.py" in texts
+
+    other = Window()
+    assert set(other._extensions.actions) == {"flytt-flatepunkt"}
+    assert not other._extensions.actions["flytt-flatepunkt"].isEnabled()
+    assert "utvidelse/flytt-flatepunkt" in other.shortcuts.commands
+    other._extensions.remove(str(EXAMPLE))
+    assert other.add_extension(EXAMPLE)  # den er fortsatt lastet, og skal bare huskes igjen
+    other._extensions.remove(str(EXAMPLE))
+    other.dispose()
+    other.deleteLater()
+    third = Window([EXAMPLE])  # som --utvidelse, uten å bli husket
+    assert set(third._extensions.actions) == {"flytt-flatepunkt"}
+    third.dispose()
+    third.deleteLater()
+    assert Window()._extensions.actions == {}
+
+
+def test_nothing_is_loaded_without_a_yes(window, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: QMessageBox.StandardButton.Cancel)
+    monkeypatch.setattr("ardig.gui.window.QFileDialog.getOpenFileName", lambda *args: pytest.fail("spurte om fil"))
+    window._extensions.add_requested.emit()
+    assert window._extensions.actions == {}
+
+
 def test_opening_a_file_while_drawing(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)

@@ -8,9 +8,8 @@ from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
 from ..merge import neighbours
+from ..evaluation import FAILURES
 from ..session import Session
-from ..sosi import SosiError
-from ..topology import EditRejected
 from .layers import DocumentLayers
 from .move_tool import ALLOWED, _reason
 
@@ -76,7 +75,7 @@ class MergeTool(QgsMapTool):
             return
         try:
             result = self._session.run("slå-sammen", self._values(self._over))
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             self.message.emit(f"Ikke slått sammen. {_reason(error)}")
             return
         self.cancel()
@@ -116,7 +115,7 @@ class MergeTool(QgsMapTool):
         self._band.setToGeometry(self._layers.outline(index), self._layers.surfaces)
         try:
             result = self._session.sketch("slå-sammen", self._values(index))
-        except SosiError as error:
+        except FAILURES as error:
             self.previewed.emit(None)
             self.message.emit(str(error))
             return

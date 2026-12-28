@@ -8,9 +8,8 @@ from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
-from ..evaluation import ToolRun
+from ..evaluation import FAILURES, ToolRun
 from ..session import Session
-from ..sosi import SosiError
 from ..topology import EditRejected
 from .move_tool import ALLOWED, REJECTED, _reason
 from .vertices import VertexFinder
@@ -124,7 +123,7 @@ class LineTool(QgsMapTool):
             return
         try:
             result = self.run(self.path())
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             self._preview(self.path())
             self.message.emit(f"{self.REFUSED}. {_reason(error)}")
             return
@@ -172,7 +171,7 @@ class LineTool(QgsMapTool):
         color, result = ALLOWED, None
         try:
             result = self.sketch(line)
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             if isinstance(error, EditRejected):
                 color = REJECTED
             if len(line) > 1:

@@ -19,16 +19,18 @@ from qgis.PyQt.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QSizePolicy,
+    QToolButton,
     QWidget,
 )
 
-from ..evaluation import ToolRun, affected_groups
-from ..extensions import Registry, ToolResult, load_registry
+from ..evaluation import FAILURES, ToolRun, affected_groups
+from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..session import Session
 from ..rules import AllowedCombinations, Specification, object_value
 from ..sosi import Document, Group, SosiError
-from ..topology import EditRejected, surface_area
+from ..topology import surface_area
 from .background import BackgroundPanel
+from .extension_tools import ExtensionTools
 from .island_tool import IslandTool
 from .layers import DocumentLayers, reference_system
 from .merge_tool import MergeTool
@@ -50,7 +52,7 @@ NARROW = 1570, 1330, 1080
 
 
 class Window(QMainWindow):
-    def __init__(self):
+    def __init__(self, extensions: Iterable[Path] = ()):
         super().__init__()
         self.session: Session | None = None
         self._layers: DocumentLayers | None = None
@@ -108,9 +110,10 @@ class Window(QMainWindow):
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
         bar.addSeparator()
+        self._extensions_action = bar.addAction("Utvidelser")
         self._keys_action = bar.addAction("Hurtigtaster", self._edit_shortcuts)
         self._theme_action = bar.addAction("Bytt mellom lyst og mørkt", self._switch_theme)
-        for action in (self._keys_action, self._theme_action):
+        for action in (self._extensions_action, self._keys_action, self._theme_action):
             bar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
         self._zoom_in = QAction("Zoom inn", self, triggered=lambda: self.canvas.zoomIn())
@@ -141,7 +144,16 @@ class Window(QMainWindow):
             ("hurtigtaster", self._keys_action, ""),
         ):
             self.shortcuts.add(key, action, default)
-        self.shortcuts.apply()
+        self._extensions = ExtensionTools(self.canvas, self._registry, self.shortcuts, self)
+        errors = [*map(str, errors), *self._extensions.load(extensions)]
+        self._extensions_action.setMenu(self._extensions.menu)
+        button = bar.widgetForAction(self._extensions_action)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._extensions.opening.connect(self._release_all)
+        self._extensions.changed.connect(self._show)
+        self._extensions.message.connect(self.statusBar().showMessage)
+        self._extensions.left.connect(self._stop_tool)
+        self._extensions.add_requested.connect(self._add_extension)
 
         self._selected: int | None = None
         """Gruppenummeret til den valgte flaten."""
@@ -160,6 +172,9 @@ class Window(QMainWindow):
         self._background.message.connect(self.statusBar().showMessage)
         side = SidePanel()
         side.add("", self._surface)
+        form = side.add("", self._extensions.form)
+        self._extensions.opened.connect(lambda shown: [widget.setVisible(shown) for widget in form])
+        self._extensions.close()
         self._registration = RegistrationPanel()
         self._registration.changed.connect(self._registration_changed)
         side.add("Registrering", self._registration)
@@ -181,7 +196,7 @@ class Window(QMainWindow):
         self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
         self._refresh_actions()
         if errors:
-            self._error("Utvidelser som ikke ble lastet", "\n".join(map(str, errors)))
+            self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage("Åpne en SOSI-fil for å begynne")
 
     # Fil
@@ -229,6 +244,7 @@ class Window(QMainWindow):
         self._island_tool.previewed.connect(self._show_island)
         self._island_tool.message.connect(self.statusBar().showMessage)
         self._island_tool.left.connect(self._stop_tool)
+        self._extensions.open_document(session, finder, layers)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -416,8 +432,37 @@ class Window(QMainWindow):
         self.statusBar().showMessage(". ".join([text, "Den er valgt, så du kan endre den", *findings]))
 
     def _release(self, *actions: QAction) -> None:
+        self._extensions.close()
         for action in actions:
             action.setChecked(False)
+
+    def _release_all(self) -> None:
+        self._release(self._split, self._merge, self._redraw, self._island)
+
+    def _add_extension(self) -> None:
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.warning(
+            self,
+            "Legg til utvidelse",
+            "En utvidelse er Python-kode med samme tilgang til maskinen som ARDig. "
+            "Den blir kjørt nå, og hver gang ARDig starter. Legg bare til utvidelser du stoler på.",
+            buttons.Ok | buttons.Cancel,
+            buttons.Cancel,
+        )
+        if answer != buttons.Ok:
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Legg til utvidelse", "", "Python (*.py)")
+        if name:
+            self.add_extension(Path(name))
+
+    def add_extension(self, file: Path) -> bool:
+        try:
+            self._extensions.add(file)
+        except ExtensionError as error:
+            self._error("Utvidelsen ble ikke lagt til", str(error))
+            return False
+        self.statusBar().showMessage(f"{file.name} er lagt til. Verktøyene ligger under «Utvidelser»")
+        return True
 
     def _show_redraw(self, result: ToolRun | None) -> None:
         """Arealene mens den nye grensen tegnes."""
@@ -458,7 +503,7 @@ class Window(QMainWindow):
 
     def _stop_tool(self) -> None:
         """Gå tilbake til å flytte punkt."""
-        self._release(self._split, self._merge, self._redraw, self._island)
+        self._release_all()
         self.canvas.setMapTool(self._tool)
         self._show_surface(self._pointer)
         self.statusBar().clearMessage()
@@ -529,7 +574,7 @@ class Window(QMainWindow):
             result = self.session.run(
                 "endre", {"objekt": serial, "sett": [f"{name}={value}" for name, value in values.items()]}
             )
-        except (EditRejected, SosiError) as error:
+        except FAILURES as error:
             self._select(self._selected)
             self.statusBar().showMessage(f"Ikke endret. {error}")
             return
@@ -543,7 +588,11 @@ class Window(QMainWindow):
         document = self.session.document
         changed = affected_groups(before, document)
         if changed is None:
-            raise RuntimeError("Kartet kan ikke vise at objekter er byttet om")
+            # Et verktøy fra en utvidelse har byttet om objekter, så alt må tegnes på nytt. En gruppe
+            # som har gått fra grense til flate fjernes i første runde og legges til i den andre.
+            changed = set(range(max(len(before.groups), len(document.groups))))
+            self._select(None)
+            self._layers.update(document, changed)
         self._layers.update(document, changed)
         self._finder.update(document, changed)
         self._legend.fill(self._layers.area_types)
@@ -653,6 +702,7 @@ class Window(QMainWindow):
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
+            (self._extensions_action, "extension"),
             (self._keys_action, "keyboard"),
             (self._theme_action, "sun" if theme is DARK else "moon"),
         ):
@@ -670,6 +720,7 @@ class Window(QMainWindow):
     def _close_document(self) -> None:
         if not self._layers:
             return
+        self._extensions.close_document()
         self._select(None)
         for tool in (self._tool, self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool):
             self.canvas.unsetMapTool(tool)
