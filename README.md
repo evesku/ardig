@@ -19,7 +19,7 @@ Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet
 
 Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
-- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem, og blyanten endrer dem.
+- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med korte navn, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
 - **C** henter klassen fra flaten under pekeren, og gir den til de valgte flatene.
 - **V** gjentar klassen du sist satte eller hentet.
 
@@ -41,6 +41,8 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
+
+Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, og hurtigklassene. Under ligger arbeidslisten, skanningen og merknadene i hver sin fane, som viser hvor mye som gjenstår. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 

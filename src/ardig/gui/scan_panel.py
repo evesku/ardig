@@ -86,7 +86,7 @@ class Overview(QWidget):
 class ScanPanel(QWidget):
     def __init__(self):
         super().__init__()
-        title = QLabel("Skanning")
+        title = QLabel("Hele kartet")
         title.setObjectName("heading")
         self._buttons = QHBoxLayout()
         self._buttons.setSpacing(2)
@@ -103,6 +103,7 @@ class ScanPanel(QWidget):
         layout.addLayout(self._buttons)
         layout.addWidget(self.overview)
         layout.addLayout(self._footer)
+        layout.addStretch()
         self.fill(None)
 
     def add_button(self, action, below: bool = False) -> None:

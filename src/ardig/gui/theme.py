@@ -93,6 +93,7 @@ ICONS = {
     "scan": "M3.5 5h17v14h-17Z M9.2 5v14 M14.8 5v14 M3.5 12h17",
     "compare": "M3.5 5h17v14h-17Z M12 5v14 M6 15l2-3 1.5 2 M14.5 15l2-3 1.5 2",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
+    "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
 }
@@ -182,10 +183,20 @@ def stylesheet(t: Theme) -> str:
     #compare QPushButton:focus {{ border-color: {t.accent}; }}
     #compare QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
 
+    #side QScrollArea, #sidebody {{ background: transparent; }}
+    #side #tab {{ border-bottom: 2px solid {t.line}; border-radius: 0; padding: 4px 2px; color: {t.muted}; }}
+    #side #tab:hover {{ background: {t.hover}; }}
+    #side #tab:checked {{ background: transparent; border-bottom-color: {t.accent}; color: {t.accent}; }}
+    #side #tab:focus {{ background: {t.hover}; }}
+    #side #fold, #side #fold:checked {{ background: transparent; padding: 0; }}
+    #side #fold:hover, #side #fold:focus {{ background: {t.hover}; border: 0; }}
+    #active {{ color: {t.accent}; font-weight: 600; }}
+
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
     #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
     #side QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #side QListWidget::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
+    #side #quick::item {{ padding: 2px; }}
     #side QListWidget::item:hover {{ background: {t.hover}; }}
     #side QListWidget::item:selected {{ background: {t.accent_soft}; }}
     #side QListWidget::item:disabled {{ color: {t.disabled}; }}
@@ -212,6 +223,10 @@ def stylesheet(t: Theme) -> str:
     #mapbuttons {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
     #mapbuttons QToolButton {{ padding: 7px; border-radius: 6px; }}
     #mapbuttons QToolButton:focus {{ padding: 6px; }}
+
+    #legendbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
+    #legendbox QListWidget {{ background: transparent; border: 0; outline: 0; }}
+    #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 
     QStatusBar {{ background: {t.panel}; color: {t.muted}; border-top: 1px solid {t.line}; }}
     QStatusBar::item {{ border: 0; }}
