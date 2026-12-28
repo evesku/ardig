@@ -8,6 +8,7 @@ version = "0.0.1"
 description = "Digitaliseringsprogram med SOSI som primært dataformat"
 readme = "README.md"
 requires-python = ">=3.10"
+dependencies = ["PyYAML>=6"]
 
 [project.optional-dependencies]
 test = ["pytest"]
@@ -17,6 +18,9 @@ ardig-sosi = "ardig.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+ardig = ["specs/*.yaml"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
