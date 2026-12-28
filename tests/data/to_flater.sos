@@ -1,0 +1,76 @@
+.HODE
+..TEGNSETT UTF-8
+..TRANSPAR
+...KOORDSYS 23
+...ORIGO-NØ 6600000 100000
+...ENHET 0.01
+..OMRÅDE
+...MIN-NØ 6600000 100000
+...MAX-NØ 6600100 100200
+..SOSI-VERSJON 4.5
+..SOSI-NIVÅ 4
+! Syntetiske testdata. Stedet og arealene er oppdiktet.
+.KURVE 1:
+..OBJTYPE ArealressursGrense
+..KVALITET 24 200
+..NØ
+0 10000 ...KP 1
+..NØ
+3000 10200
+6000 9900 ! dette punktet flyttes i testene
+..NØ
+10000 10000 ...KP 1
+.KURVE 2:
+..OBJTYPE ArealressursGrense
+..NØ
+10000 10000 ...KP 1
+..NØ
+10000 0
+0 0
+..NØ
+0 10000 ...KP 1
+.KURVE 3:
+..OBJTYPE ArealressursGrense
+..NØ
+0 10000 ...KP 1
+..NØ
+0 20000
+10000 20000
+..NØ
+10000 10000 ...KP 1
+.KURVE 4:
+..OBJTYPE ArealressursGrense
+..NØ
+4000 14000 ...KP 1
+..NØ
+4000 16000
+6000 16000
+6000 14000
+..NØ
+4000 14000 ...KP 1
+.FLATE 5:
+..OBJTYPE ArealressursFlate
+..ARTYPE 21
+..INFORMASJON "Åkeren til 'Kåre' ! ikke en kommentar"
+..REF :1 :2
+..NØ
+5000 5000
+.FLATE 6:
+..OBJTYPE ArealressursFlate
+..ARTYPE 30
+..UKJENT_EGENSKAP   beholdes   urørt
+..REF :3
+:-1 (:-4)
+..NØ
+2000 18000
+.FLATE 7:
+..OBJTYPE ArealressursFlate
+..ARTYPE 60
+..REF :4
+..NØ
+5000 15000
+.PUNKT 8:
+..OBJTYPE Grensepunkt
+..NØ
+0 10000
+.SLUTT

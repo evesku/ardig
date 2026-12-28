@@ -1,0 +1,268 @@
+"""Felles grenser: kontroll av flater og flytting av punkt.
+
+En flate i SOSI eier ikke grensen sin, den viser til kurver med ..REF. Når to
+flater viser til samme kurve, følger begge med når kurven endres. Det som kan
+gå galt, er at kurver som møtes i et knutepunkt skiller lag, eller at en flate
+blir ugyldig. Derfor flyttes hele knutepunktet, og resultatet kontrolleres før
+endringen godtas.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from decimal import ROUND_CEILING, ROUND_FLOOR
+
+from .sosi import Document, Group, SosiError, Token
+
+CURVES = {"KURVE", "LINJE"}
+UNSUPPORTED_CURVES = {"BUE", "BUEP", "SIRKEL", "SIRKELP", "KLOTOIDE", "BEZIER", "TRASE", "SVERM"}
+
+NE = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Problem:
+    code: str
+    group: str
+    message: str
+
+    def __str__(self) -> str:
+        return f"{self.group}: {self.message}"
+
+
+class EditRejected(ValueError):
+    """Endringen ville gjort dataene ugyldige."""
+
+    def __init__(self, problems: list[Problem]):
+        self.problems = problems
+        super().__init__("; ".join(map(str, problems)))
+
+
+@dataclass(frozen=True)
+class MoveResult:
+    document: Document
+    curves: tuple[int, ...]
+    """Kurvene som fikk flyttet et punkt."""
+    surfaces: tuple[int, ...]
+    """Flatene som bruker minst én av kurvene."""
+    points_left: tuple[int, ...]
+    """.PUNKT som lå på samme sted, og som ikke ble flyttet."""
+    area_extended: bool
+    """Om OMRÅDE i filhodet måtte utvides."""
+
+
+def ring_coordinates(document: Document, refs: tuple[int, ...]) -> list[NE]:
+    """Koordinatene rundt en ring. Første og siste punkt er like.
+
+    Gir SosiError når en kurve mangler, eller når ringen ikke henger sammen.
+    """
+    ring: list[NE] = []
+    for ref in refs:
+        curve = document.by_serial.get(abs(ref))
+        if curve is None:
+            raise SosiError(f"viser til {abs(ref)}, som ikke finnes")
+        if curve.name in UNSUPPORTED_CURVES:
+            raise SosiError(f"viser til {curve}, og den kurvetypen støttes ikke ennå")
+        if curve.name not in CURVES:
+            raise SosiError(f"viser til {curve}, som ikke er en kurve")
+        points = [point.ne for point in curve.points]
+        if len(points) < 2:
+            raise SosiError(f"{curve} har færre enn to punkt")
+        if ref < 0:
+            points.reverse()
+        if ring and ring[-1] != points[0]:
+            raise SosiError(f"ringen har brudd før kurve {abs(ref)}")
+        ring += points[1:] if ring else points
+    if not ring:
+        raise SosiError("mangler avgrensning")
+    if ring[0] != ring[-1]:
+        raise SosiError("ringen er ikke lukket")
+    return ring
+
+
+def check(document: Document) -> list[Problem]:
+    """Kontroller alle flatene i dokumentet."""
+    return _check_surfaces(document, [g for g in document.groups if g.name == "FLATE"])
+
+
+def _check_surfaces(document: Document, surfaces: list[Group]) -> list[Problem]:
+    return [problem for surface in surfaces for problem in _check_surface(document, surface)]
+
+
+def _surfaces_using(document: Document, curves: set[int]) -> list[Group]:
+    return [
+        group
+        for group in document.groups
+        if group.name == "FLATE" and any(abs(ref) in curves for ring in group.rings for ref in ring)
+    ]
+
+
+def _check_surface(document: Document, surface: Group) -> Iterator[Problem]:
+    name = str(surface)
+    try:
+        refs = surface.rings
+        if not refs:
+            raise SosiError("mangler avgrensning")
+        rings = [ring_coordinates(document, ring) for ring in refs]
+        points = [point.ne for point in surface.points]
+    except SosiError as error:
+        yield Problem("AVGRENSNING", name, str(error))
+        return
+
+    if crossing := _first_crossing(rings):
+        n, e = document.to_world(crossing)
+        yield Problem("KRYSSING", name, f"grensen krysser eller berører seg selv ved {n} {e}")
+        return
+    outer, *holes = rings
+    # En øy kan berøre avgrensningen i et knutepunkt, så hele øya må kontrolleres.
+    if any(not _inside(p, outer) and not _on_ring(p, outer) for hole in holes for p in hole):
+        yield Problem("ØY", name, "en øy ligger utenfor flaten")
+    if any(
+        any(_inside(p, other) for p in hole)
+        for i, hole in enumerate(holes)
+        for j, other in enumerate(holes)
+        if i != j
+    ):
+        yield Problem("ØY", name, "en øy ligger inni en annen øy")
+    if len(points) != 1:
+        yield Problem("REPRESENTASJONSPUNKT", name, f"har {len(points)} representasjonspunkt, skal ha ett")
+    elif not _inside(points[0], outer) or any(
+        _inside(points[0], hole) or _on_ring(points[0], hole) for hole in holes
+    ):
+        yield Problem("REPRESENTASJONSPUNKT", name, "representasjonspunktet ligger ikke inne i flaten")
+
+
+def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult:
+    """Flytt punkt nummer ``index`` (fra 0) på en kurve til ``to``.
+
+    Alle kurver som har et punkt på nøyaktig samme sted flyttes sammen, slik at
+    knutepunkt holder. Høyder endres ikke. Gir EditRejected hvis flyttingen
+    skaper en feil som ikke var der fra før. Dokumentet inn endres aldri.
+    """
+    group = document.by_serial.get(curve)
+    if group is None or group.name not in CURVES:
+        raise SosiError(f"Kurve {curve} finnes ikke eller kan ikke redigeres")
+    if not 0 <= index < len(group.points):
+        raise SosiError(f"{group} har {len(group.points)} punkt, og punkt {index} finnes ikke")
+    old = group.points[index].ne
+
+    changes: list[tuple[Token, str]] = []
+    moved: list[int | None] = []
+    left: list[int | None] = []
+    for other in document.groups[1:]:
+        hits = [point for point in other.points if point.ne == old]
+        if not hits:
+            continue
+        if other.name in UNSUPPORTED_CURVES:
+            raise SosiError(f"{other} møter punktet, og den kurvetypen kan ikke flyttes ennå")
+        if other.name in CURVES:
+            moved.append(other.serial)
+            for point in hits:
+                changes += [(point.n_token, str(to[0])), (point.e_token, str(to[1]))]
+        elif other.name != "FLATE":
+            left.append(other.serial)
+
+    extension = _extend_area(document, to)
+    result = document.replace(changes + extension)
+
+    # Bare flater som bruker en flyttet kurve kan ha endret seg.
+    curves = {serial for serial in moved if serial is not None}
+    before = {
+        (problem.code, problem.group)
+        for problem in _check_surfaces(document, _surfaces_using(document, curves))
+    }
+    surfaces = _surfaces_using(result, curves)
+    new = [p for p in _check_surfaces(result, surfaces) if (p.code, p.group) not in before]
+    if new:
+        raise EditRejected(new)
+
+    return MoveResult(
+        document=result,
+        curves=tuple(sorted(curves)),
+        surfaces=tuple(sorted(s.serial for s in surfaces if s.serial is not None)),
+        points_left=tuple(serial for serial in left if serial is not None),
+        area_extended=bool(extension),
+    )
+
+
+def _extend_area(document: Document, to: NE) -> list[tuple[Token, str]]:
+    """OMRÅDE i filhodet skal dekke alle data, og oppgis i hele meter."""
+    world = document.to_world(to)
+    changes = []
+    for name, sign, rounding in (("MIN-NØ", -1, ROUND_FLOOR), ("MAX-NØ", 1, ROUND_CEILING)):
+        tokens = document.head.value_tokens(name)
+        limits = document._head_numbers(name, 2)
+        for token, limit, value in zip(tokens, limits, world):
+            if (value - limit) * sign > 0:
+                changes.append((token, str(int(value.to_integral_value(rounding)))))
+    return changes
+
+
+# Geometri med heltall, så svarene er eksakte.
+
+
+def _side(a: NE, b: NE, p: NE) -> int:
+    value = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    return (value > 0) - (value < 0)
+
+
+def _on_segment(p: NE, a: NE, b: NE) -> bool:
+    return (
+        _side(a, b, p) == 0
+        and min(a[0], b[0]) <= p[0] <= max(a[0], b[0])
+        and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
+    )
+
+
+def _on_ring(p: NE, ring: list[NE]) -> bool:
+    return any(_on_segment(p, a, b) for a, b in zip(ring, ring[1:]))
+
+
+def _inside(p: NE, ring: list[NE]) -> bool:
+    """Om punktet ligger inne i ringen. Punkt på selve grensen er ikke inne."""
+    if _on_ring(p, ring):
+        return False
+    inside = False
+    for a, b in zip(ring, ring[1:]):
+        if (a[0] > p[0]) != (b[0] > p[0]):
+            low, high = (a, b) if a[0] < b[0] else (b, a)
+            if _side(low, high, p) > 0:
+                inside = not inside
+    return inside
+
+
+def _first_crossing(rings: list[list[NE]]) -> NE | None:
+    """Et punkt nær den første ulovlige kontakten mellom linjestykker."""
+    segments = []
+    for r, ring in enumerate(rings):
+        # Gjentatte punkt gir ingen linjestykker og er ikke en kryssing.
+        ring = [p for i, p in enumerate(ring) if i == 0 or p != ring[i - 1]]
+        count = len(ring) - 1
+        if count < 3:
+            return ring[0]
+        segments += [(a, b, r, i, count) for i, (a, b) in enumerate(zip(ring, ring[1:]))]
+    segments.sort(key=lambda s: min(s[0][1], s[1][1]))
+    active: list[tuple[NE, NE, int, int, int]] = []
+    for segment in segments:
+        a, b, r, i, count = segment
+        left = min(a[1], b[1])
+        active = [s for s in active if max(s[0][1], s[1][1]) >= left]
+        for c, d, other_r, j, _ in active:
+            neighbours = r == other_r and (i - j) % count in (1, count - 1)
+            if (neighbours or r != other_r) and (common := {a, b} & {c, d}):
+                # Felles endepunkt er lov, men linjene må ikke ligge oppå hverandre.
+                shared = common.pop()
+                end, other_end = (b if a == shared else a), (d if c == shared else c)
+                if common or _on_segment(end, c, d) or _on_segment(other_end, a, b):
+                    return shared
+            elif _touch(a, b, c, d):
+                return a
+        active.append(segment)
+    return None
+
+
+def _touch(a: NE, b: NE, c: NE, d: NE) -> bool:
+    if _side(a, b, c) * _side(a, b, d) < 0 and _side(c, d, a) * _side(c, d, b) < 0:
+        return True
+    return _on_segment(a, c, d) or _on_segment(b, c, d) or _on_segment(c, a, b) or _on_segment(d, a, b)

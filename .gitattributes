@@ -1,0 +1,2 @@
+# Testdata sammenlignes byte for byte, så git skal ikke endre linjeskift.
+*.sos -text
