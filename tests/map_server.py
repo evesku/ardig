@@ -14,6 +14,14 @@ from math import pi, sin
 from urllib.parse import parse_qsl, urlsplit
 
 WMS_COLOR, WMTS_COLOR, NIB_COLOR = (0, 200, 0), (0, 0, 200), (200, 0, 0)
+PROJECTS = {
+    # Navn: fargen på bildene, dato, type og hvor langt øst prosjektet går.
+    "Testbygda 2024": ((0, 200, 200), "2024-05-15T00:00:00", 9, 200000),
+    "Testbygda & omegn 2017": ((200, 0, 200), "2017-06-02T00:00:00", 1, 200000),
+    "Testbygda 1956": ((90, 90, 90), "1956-07-15T00:00:00", 2, 101000),
+    "Testbygda IR 2024": ((200, 100, 0), "2024-05-15T00:00:00", 7, 200000),
+    "Satellitt 2023": ((0, 0, 0), "2023-08-31T00:00:00", 6, 200000),
+}
 USER, PASSWORD = "kåre", "test:passord"  # finnes bare her
 
 WMS = """<?xml version="1.0"?>
@@ -70,8 +78,23 @@ class Handler(BaseHTTPRequestHandler):
     issued = 0
     oldest = 1
 
+    def _projects(self, request: dict) -> None:
+        """Samme svar som Norge i bilder gir, med bare noen av opplysningene."""
+        east, _ = request["geometry"]["coordinates"]
+        assert request["inputWkid"] == 25833 and request["returnMetadata"]
+        found = [
+            {"projectName": name, "metadata": {"photoDate": taken, "orthophotoType": kind, "pixelSize": 0.1}, "geometry": None}
+            for name, (_, taken, kind, limit) in PROJECTS.items()
+            if east < limit
+        ]
+        self._send("application/json", json.dumps({"projects": found}).encode())
+
     def do_POST(self):
-        body = dict(parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        text = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        if self.path == "/projects":
+            self._projects(json.loads(text))
+            return
+        body = dict(parse_qsl(text))
         expected = "Basic " + b64encode(f"{USER}:{PASSWORD}".encode()).decode()
         if self.path != "/token/tilecache" or self.headers["Authorization"] != expected:
             self.send_error(401)
@@ -104,6 +127,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 text = WMTS.format(base=f"{base}/wmts/utm33_euref89")
                 self._send("text/xml", text.replace("topograatone", "Nib").encode())
+        elif url.path == "/wms/prosjekter":
+            if self._refused():
+                return
+            if query["LAYERS"] in PROJECTS:
+                self._send("image/png", png(int(query["WIDTH"]), int(query["HEIGHT"]), PROJECTS[query["LAYERS"]][0]))
+            else:
+                self._send("text/xml", b"<ServiceExceptionReport><ServiceException>Ukjent lag.</ServiceException></ServiceExceptionReport>")
         elif query.get("STYLES") == "feil":
             self.send_error(403)
         elif query.get("REQUEST") == "GetMap" and query["LAYERS"] == "kant":

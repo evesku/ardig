@@ -61,6 +61,13 @@ class RegistrationPanel(QWidget):
         chosen = self.edit.date()
         return date(chosen.year(), chosen.month(), chosen.day())
 
+    def use_date(self, chosen: date) -> bool:
+        """Slå på denne fotodatoen. False når spesifikasjonen ikke har regler for det."""
+        if self.use.isEnabled():
+            self.edit.setDate(QDate(chosen.year, chosen.month, chosen.day))
+            self.use.setChecked(True)
+        return self.use.isEnabled()
+
     @property
     def values(self) -> dict[str, str]:
         """Verdiene som er valgt, for egenskapene som ikke skal beholdes."""

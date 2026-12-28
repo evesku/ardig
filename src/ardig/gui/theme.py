@@ -91,6 +91,7 @@ ICONS = {
     "skip": "M9 5.5 15.5 12 9 18.5",
     "restart": "M5 5v5h5 M5.6 10A7.5 7.5 0 1 1 4.5 14",
     "scan": "M3.5 5h17v14h-17Z M9.2 5v14 M14.8 5v14 M3.5 12h17",
+    "compare": "M3.5 5h17v14h-17Z M12 5v14 M6 15l2-3 1.5 2 M14.5 15l2-3 1.5 2",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
@@ -174,6 +175,12 @@ def stylesheet(t: Theme) -> str:
     #kind {{ font-size: 11pt; font-weight: 600; }}
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
+
+    #compare {{ background: {t.panel}; border-left: 1px solid {t.line}; }}
+    #compare QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 5px 12px; }}
+    #compare QPushButton:hover {{ background: {t.hover}; }}
+    #compare QPushButton:focus {{ border-color: {t.accent}; }}
+    #compare QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
     #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}

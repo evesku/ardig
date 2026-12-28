@@ -5,6 +5,7 @@ from __future__ import annotations
 import gc
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import date
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -22,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QSizePolicy,
+    QSplitter,
     QToolButton,
     QWidget,
 )
@@ -37,6 +39,7 @@ from ..topology import surface_area
 from ..worklist import Worklist
 from .background import BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
+from .compare_panel import ComparePanel
 from .extension_tools import ExtensionTools
 from .island_tool import IslandTool
 from .layers import DocumentLayers, reference_system
@@ -141,6 +144,9 @@ class Window(QMainWindow):
         self._remarks = bar.addAction("Merknader", self._remarks_changed)
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
+        self._compare_action = bar.addAction("Sammenlign", self._compare_changed)
+        self._compare_action.setCheckable(True)
+        self._compare_action.setToolTip("Vis eldre og nyere flybilder ved siden av kartet")
         bar.addSeparator()
         self._extensions_action = bar.addAction("Utvidelser")
         self._keys_action = bar.addAction("Hurtigtaster", self._edit_shortcuts)
@@ -173,6 +179,12 @@ class Window(QMainWindow):
         self._restart_scan = QAction("Begynn på nytt", self, triggered=lambda: self._restart_scanning())
         self._restart_scan.setToolTip("Begynn på skanningen på nytt")
         self.addActions([self._approve, self._back, self._skip, self._scan_action])
+
+        self._older = QAction("Eldre bilde", self, triggered=lambda: self._compare.step(1))
+        self._older.setToolTip("Vis et eldre flybilde ved siden av kartet")
+        self._newer = QAction("Nyere bilde", self, triggered=lambda: self._compare.step(-1))
+        self._newer.setToolTip("Vis et nyere flybilde ved siden av kartet")
+        self.addActions([self._older, self._newer])
 
         self._class_actions = {
             number: QAction(f"Hurtigklasse {number}", self, triggered=partial(self._use_quick_class, number))
@@ -211,6 +223,9 @@ class Window(QMainWindow):
             ("angre_godkjenning", self._back, "Shift+Space"),
             ("hopp_over", self._skip, "X"),
             ("skann", self._scan_action, "R"),
+            ("sammenlign", self._compare_action, "W"),
+            ("eldre_bilde", self._older, "Q"),
+            ("nyere_bilde", self._newer, "E"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
@@ -257,6 +272,12 @@ class Window(QMainWindow):
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
         self._background.message.connect(self.statusBar().showMessage)
+        self._compare = ComparePanel(self.canvas, self._background.login, self._background.log_in)
+        self._compare.add_button(self._older)
+        self._compare.add_button(self._newer)
+        self._compare.message.connect(self.statusBar().showMessage)
+        self._compare.date_chosen.connect(self._use_photo_date)
+        self._compare.hide()
         side = SidePanel()
         side.add("", self._surface)
         form = side.add("", self._extensions.form)
@@ -292,7 +313,12 @@ class Window(QMainWindow):
         row = QHBoxLayout(center)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
-        row.addWidget(self.canvas, 1)
+        maps = self._maps = QSplitter(Qt.Orientation.Horizontal)
+        maps.setChildrenCollapsible(False)
+        for part in (self.canvas, self._compare):
+            maps.addWidget(part)
+            maps.setStretchFactor(maps.count() - 1, 1)
+        row.addWidget(maps, 1)
         row.addWidget(side)
         self.setCentralWidget(center)
 
@@ -390,6 +416,7 @@ class Window(QMainWindow):
             text += f". Merknader fra {session.specification.name}: {len(layers.remarks)}"
         text += ". Dra i et punkt på en grense for å flytte det"
         self._background.open(reference_system(session.document))
+        self._compare.open(layers.curves)
         if not self.canvas.mapSettings().destinationCrs().isValid():
             text += ". Bakgrunnskart krever at filen oppgir EUREF89 UTM"
         self.statusBar().showMessage(text)
@@ -488,7 +515,7 @@ class Window(QMainWindow):
         Bredden på teksten avhenger av skriften på maskinen, så den må måles.
         """
         groups = (
-            (self._labels, self._vertices, self._remarks),
+            (self._labels, self._vertices, self._remarks, self._compare_action),
             (self._open, self._save, self._undo, self._redo),
             (self._split, self._merge, self._redraw, self._island),
         )
@@ -562,6 +589,18 @@ class Window(QMainWindow):
         if self.session:
             self.session.photo_date = self._registration.date
             self.session.registration = self._registration.values
+
+    def _use_photo_date(self, chosen: date) -> None:
+        if self._registration.use_date(chosen):
+            self.statusBar().showMessage(f"Fotodatoen {chosen:%d.%m.%Y} settes på det du endrer")
+        else:
+            self.statusBar().showMessage("Spesifikasjonen for filen har ingen regler for fotodato")
+
+    def _compare_changed(self) -> None:
+        on = self._compare.turn(self._compare_action.isChecked())
+        self._compare_action.setChecked(on)
+        if on:
+            self._maps.setSizes([self._maps.width() // 2] * 2)
 
     def _split_changed(self) -> None:
         if not self._split.isChecked():
@@ -1278,6 +1317,9 @@ class Window(QMainWindow):
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
+            (self._compare_action, "compare"),
+            (self._older, "back"),
+            (self._newer, "skip"),
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
@@ -1323,6 +1365,7 @@ class Window(QMainWindow):
             tool.dispose()
         self.canvas.setLayers([])
         self._background.close_layers()
+        self._compare.close_document()
         self._show_surface(None)
         self._remarks_list.clear()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
