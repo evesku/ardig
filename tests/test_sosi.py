@@ -2,6 +2,7 @@ import difflib
 import json
 import math
 import random
+import re
 import shutil
 import subprocess
 from fractions import Fraction
@@ -147,6 +148,57 @@ def test_invalid_moves_are_rejected(doc, curve, index, to, code):
         move_point(doc, curve, index, to)
     assert code in {problem.code for problem in error.value.problems}
     assert doc.to_bytes() == FILE.read_bytes()
+
+
+@pytest.mark.parametrize("island_in_node", [False, True])
+def test_quick_check_agrees_with_full_check(island_in_node):
+    text = FILE.read_text(encoding="utf-8")
+    if island_in_node:
+        text = text.replace("4000 14000 ...KP 1", "6000 9900 ...KP 1")
+    rng = random.Random(2)
+    doc = Document(text)
+    outcomes = set()
+    for _ in range(1500):
+        curve = rng.randint(1, 4)
+        index = rng.randrange(len(doc.by_serial[curve].points))
+        n, e = doc.by_serial[curve].points[index].ne
+        # Grovt rutenett, så punkt ofte havner på linjer og oppå andre punkt.
+        reach = rng.choice([1, 5, 20])
+        to = (n + 500 * rng.randint(-reach, reach), e + 500 * rng.randint(-reach, reach))
+        try:
+            result = move_point(doc, curve, index, to).document
+        except EditRejected as error:
+            outcomes |= {problem.code for problem in error.problems}
+            # Den samme flyttingen gjort rett i teksten skal også gi feil.
+            moved = doc.text
+            for group in doc.groups:
+                if group.name == "KURVE" and (n, e) in group.coordinates:
+                    lines = [
+                        re.sub(rf"^{n} {e}(?=\s|$)", f"{to[0]} {to[1]}", line)
+                        for line in group.text.split("\n")
+                    ]
+                    moved = moved.replace(group.text, "\n".join(lines))
+            assert {p.code for p in check(Document(moved))} >= {p.code for p in error.problems}
+        else:
+            outcomes.add("OK")
+            fresh = Document(result.text)
+            assert check(fresh) == []
+            assert fresh.groups == result.groups
+            assert fresh.by_serial == result.by_serial
+            assert all(
+                fresh.groups_at(ne) == result.groups_at(ne)
+                for group in fresh.groups
+                for ne in (*group.coordinates, (n, e))
+            )
+            doc = result
+    assert outcomes >= {"OK", "KRYSSING", "REPRESENTASJONSPUNKT"}
+
+
+def test_boundary_cannot_jump_over_an_island(doc):
+    # Hjørnet flyttes forbi hele øya, uten at noen linjer krysser hverandre.
+    with pytest.raises(EditRejected) as error:
+        move_point(doc, 3, 1, (9000, 11000))
+    assert {problem.code for problem in error.value.problems} == {"ØY", "REPRESENTASJONSPUNKT"}
 
 
 # Kontroll av flater
