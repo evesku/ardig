@@ -177,7 +177,7 @@ def stylesheet(t: Theme) -> str:
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
 
-    #compare {{ background: {t.panel}; border-left: 1px solid {t.line}; }}
+    #compare {{ background: {t.panel}; border-right: 1px solid {t.line}; }}
     #compare QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 5px 12px; }}
     #compare QPushButton:hover {{ background: {t.hover}; }}
     #compare QPushButton:focus {{ border-color: {t.accent}; }}

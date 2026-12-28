@@ -71,7 +71,7 @@ Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en 
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.
 
-«Sammenlign» viser et flybilde fra et annet år ved siden av kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
+«Sammenlign» viser et flybilde fra et annet år til venstre for kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
 
 - **W** viser og skjuler bildet, **Q** går til et eldre og **E** til et nyere. Du kan også velge fra listen over bildet.
 - Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.

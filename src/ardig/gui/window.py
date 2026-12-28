@@ -330,7 +330,7 @@ class Window(QMainWindow):
         row.setSpacing(0)
         maps = self._maps = QSplitter(Qt.Orientation.Horizontal)
         maps.setChildrenCollapsible(False)
-        for part in (self.canvas, self._compare):
+        for part in (self._compare, self.canvas):
             maps.addWidget(part)
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
