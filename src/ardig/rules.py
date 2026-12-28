@@ -49,7 +49,7 @@ class Specification:
     rules: tuple[Rule, ...]
 
     def check_group(self, group: Group) -> list[Problem]:
-        object_type = _single(group, "OBJTYPE")
+        object_type = object_value(group, "OBJTYPE")
         return [
             problem
             for rule in self.rules
@@ -62,7 +62,7 @@ class Specification:
 
     def covers(self, group: Group) -> bool:
         """Om minst én regel gjelder for objektet."""
-        return _single(group, "OBJTYPE") in {rule.object_type for rule in self.rules}
+        return object_value(group, "OBJTYPE") in {rule.object_type for rule in self.rules}
 
 
 def load_specification(
@@ -153,7 +153,7 @@ class AllowedCombinations:
     def check(self, group: Group) -> Iterator[Problem]:
         values: list[str] = []
         for name in self.properties:
-            value = _single(group, name)
+            value = object_value(group, name)
             if value is None:
                 count = len(group.values(name))
                 found = "mangler" if count == 0 else f"har {count} verdier, skal ha én"
@@ -183,7 +183,7 @@ BUILT_IN_RULE_TYPES: dict[str, RuleFactory] = {
 }
 
 
-def _single(group: Group, name: str) -> str | None:
+def object_value(group: Group, name: str) -> str | None:
     """Verdien uten anførselstegn, eller None når det ikke er nøyaktig én."""
     values = group.values(name)
     return unquote(values[0]) if len(values) == 1 else None

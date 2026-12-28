@@ -2,9 +2,20 @@
 
 ARDig skal bli et selvstendig, modulært digitaliseringsprogram basert på QGIS, med SOSI som primært dataformat.
 
-Foreløpig finnes SOSI-kjernen, de første kontrollreglene og et API for utvidelser. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake. Brukergrensesnitt er ikke laget ennå.
+Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelser og et enkelt kartvindu. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake.
 
-## Prøv den
+## Kartvinduet
+
+Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
+
+- **Windows:** Last ned repoet og dobbeltklikk på `ardig.bat`. Du kan også dra en SOSI-fil og slippe den på `ardig.bat`.
+- **Linux:** Installer QGIS med Python-støtte, og kjør `PYTHONPATH=src python3 -m ardig.gui dinfil.sos`.
+
+Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
+
+«Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
+
+## Kommandolinjen
 
 Krever Python 3.10 eller nyere. PyYAML installeres samtidig.
 
@@ -21,7 +32,7 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 - **Teksten er fasiten.** En endring bytter bare ut tallene som flyttes. Kommentarer, ukjente egenskaper, tegnsett og linjeskift står urørt.
 - **Knutepunkt flyttes samlet.** Alle kurver med et punkt på nøyaktig samme sted følger med. Punktobjekter på stedet flyttes ikke, men blir meldt.
 - **Ugyldige endringer avvises.** Flatene som berøres kontrolleres for brudd i avgrensningen, kryssende grenser, øyer utenfor flaten og feilplassert representasjonspunkt.
-- **Bare det som endres kontrolleres.** En flytting tolker bare de berørte gruppene på nytt, og en flate som var gyldig kontrolleres bare rundt punktet. Kjør `check` når filen åpnes, så er alle flatene kontrollert på forhånd. Et program med brukergrensesnitt bør også kalle `gc.freeze()` da, ellers kan Pythons minneopprydding gi korte stopp i store filer.
+- **Bare det som endres kontrolleres.** En flytting tolker bare de berørte gruppene på nytt, og en flate som var gyldig kontrolleres bare rundt punktet. Kjør `check` når filen åpnes, så er alle flatene kontrollert på forhånd. Kartvinduet kaller også `gc.freeze()` da, ellers kan Pythons minneopprydding gi korte stopp i store filer.
 
 ## Kontrollregler
 
@@ -72,6 +83,7 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 
 ## Begrensninger
 
+- Kartvinduet kan bare flytte punkt. Egenskaper og utvidelser brukes foreløpig fra kommandolinjen.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Verktøy kan endre objekter som finnes, men kjernen har ennå ingen funksjon for å legge til eller fjerne objekter.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.
@@ -85,6 +97,6 @@ pip install -e ".[test]"
 pytest
 ```
 
-Med GDAL installert leser en av testene også resultatet med FYBA, Kartverkets eget SOSI-bibliotek. Testdataene er syntetiske.
+Testene av kartvinduet hoppes over uten QGIS. Med GDAL installert leser en av testene også resultatet med FYBA, Kartverkets eget SOSI-bibliotek. Testdataene er syntetiske.
 
 Lisensbelagte geodata, som AR5, skal ikke legges i dette repoet.

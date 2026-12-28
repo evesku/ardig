@@ -1,0 +1,182 @@
+"""Kartvinduet, styrt med mus og tastatur. Hoppes over uten QGIS."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("qgis.gui")
+
+from qgis.core import QgsApplication, QgsPointXY  # noqa: E402
+from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+
+from ardig.gui.window import Window  # noqa: E402
+from ardig.sosi import Document  # noqa: E402
+
+FILE = Path(__file__).parent / "data" / "to_flater.sos"
+LEFT = Qt.MouseButton.LeftButton
+
+
+@pytest.fixture(scope="session")
+def application():
+    app = QgsApplication([], True)
+    app.initQgis()
+    yield app
+    app.exitQgis()
+
+
+@pytest.fixture
+def window(application):
+    window = Window()
+    window.resize(1000, 700)
+    window.show()
+    assert window.open(FILE)
+    application.processEvents()
+    yield window
+    window.dispose()
+    window.deleteLater()
+    application.processEvents()
+
+
+def pixel(window, n, e) -> QPoint:
+    point = window.canvas.getCoordinateTransform().transform(QgsPointXY(e, n))
+    return QPoint(round(point.x()), round(point.y()))
+
+
+def move_mouse(window, place, button=Qt.MouseButton.NoButton) -> None:
+    # QTest.mouseMove sier ikke fra om at en knapp er nede.
+    view, at = window.canvas.viewport(), QPointF(pixel(window, *place))
+    none, keys = Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+    event = QMouseEvent(QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())), none, button, keys)
+    QgsApplication.sendEvent(view, event)
+
+
+def drag(window, start, *stops, release=True):
+    view = window.canvas.viewport()
+    move_mouse(window, start)
+    QTest.mousePress(view, LEFT, pos=pixel(window, *start))
+    for stop in stops:
+        move_mouse(window, stop, LEFT)
+        QgsApplication.processEvents()
+    if release:
+        QTest.mouseRelease(view, LEFT, pos=pixel(window, *stops[-1]))
+        QgsApplication.processEvents()
+
+
+def areas(window) -> dict[int, float]:
+    features = window._layers.surfaces.getFeatures()
+    return {f["serie"]: f.geometry().area() for f in features}
+
+
+def message(window) -> str:
+    return window.statusBar().currentMessage()
+
+
+def test_shows_every_surface_and_curve(window):
+    assert window._layers.curves.featureCount() == 4
+    assert areas(window) == pytest.approx({5: 10025, 6: 9575, 7: 400})
+    assert window._layers.hidden == 0
+    assert message(window).startswith("3 flater, 0 feil")
+    assert window._layers.surfaces.crs().authid() == "EPSG:25833"
+
+
+def test_drag_moves_the_boundary_for_both_surfaces(window):
+    before = areas(window)
+    drag(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
+    after = areas(window)
+    assert after[5] - before[5] == pytest.approx(-19 * 35, abs=15)
+    assert after[5] + after[6] == pytest.approx(before[5] + before[6])
+    assert after[7] == before[7]
+    assert "Berørte flater: 5, 6" in message(window)
+    assert window.isWindowModified()
+
+    window.undo()
+    assert areas(window) == before
+    assert window.session.document.to_bytes() == FILE.read_bytes()
+    assert not window.isWindowModified()
+    window.redo()
+    assert areas(window) == after
+
+
+def test_lines_follow_the_pointer_on_every_curve(window):
+    drag(window, (6600100, 100100), (6600100, 100120), release=False)
+    band = window._tool._band
+    assert band.isVisible() and not band.boundingRect().isEmpty()
+    assert band.size() == 3  # én strek for hver kurve som møtes i knutepunktet
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert band.size() == 0
+
+
+def test_node_moves_on_all_curves(window):
+    drag(window, (6600100, 100100), (6600100, 100120))
+    ends = {window.session.document.by_serial[s].coordinates[i] for s, i in ((1, -1), (2, 0), (3, -1))}
+    assert len(ends) == 1 and ends != {(10000, 10000)}
+
+
+def test_illegal_place_is_shown_and_refused(window):
+    drag(window, (6600060, 100099), (6600060, 100150), release=False)
+    assert message(window).startswith("Ikke lov her. .FLATE")
+    QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100150))
+    assert message(window).startswith("Ikke flyttet. .FLATE")
+    assert window.session.document.to_bytes() == FILE.read_bytes()
+    assert not window.session.can_undo
+
+
+def test_escape_and_plain_click_change_nothing(window):
+    drag(window, (6600060, 100099), (6600060, 100090), release=False)
+    assert "Berørte flater: 5, 6" in message(window)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert message(window) == "Flyttingen er avbrutt"
+    QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100090))
+    assert not window.session.can_undo
+    QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060.5, 100099.5))
+    assert not window.session.can_undo
+
+
+def test_dragging_beside_a_point_moves_the_map(window):
+    before = window.canvas.extent().center()
+    drag(window, (6600050, 100030), (6600050, 100040), (6600050, 100060))
+    after = window.canvas.extent().center()
+    assert after.x() - before.x() == pytest.approx(-30, abs=1)
+    assert not window.session.can_undo
+
+
+def test_points_can_be_grabbed_after_a_move_and_an_undo(window):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    drag(window, (6600060, 100080), (6600060, 100070))
+    assert len(window.session._undo) == 2
+    window.undo()
+    window.undo()
+    drag(window, (6600060, 100099), (6600060, 100090))
+    assert window.session.can_undo
+
+
+def test_save_and_reopen(window, tmp_path, monkeypatch):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    out = tmp_path / "ut.sos"
+    assert window.save_to(out)
+    assert not window.isWindowModified()
+    assert Document.read(out).text == window.session.document.text
+    after = areas(window)
+    assert window.open(out)
+    assert areas(window) == pytest.approx(after)
+    assert window._layers.surfaces.featureCount() == 3
+
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: shown.append(args[-1]))
+    assert not window.save_to(out)
+    assert not window.open(tmp_path / "finnes_ikke.sos")
+    assert len(shown) == 2
+    assert window.session.path == out
+
+
+@pytest.mark.parametrize("answer, closes", [("Discard", True), ("Cancel", False)])
+def test_closing_asks_about_unsaved_changes(window, monkeypatch, answer, closes):
+    drag(window, (6600060, 100099), (6600060, 100080))
+    choice = getattr(QMessageBox.StandardButton, answer)
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: choice)
+    assert window.close() is closes

@@ -16,6 +16,9 @@ test = ["pytest"]
 [project.scripts]
 ardig-sosi = "ardig.cli:main"
 
+[project.gui-scripts]
+ardig = "ardig.gui.__main__:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

@@ -1,0 +1,91 @@
+"""En åpen fil med angring og lagring, uten brukergrensesnitt."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from .evaluation import ToolRun, run_tool
+from .extensions import Registry
+from .rules import Specification
+from .sosi import Document, SosiError
+from .topology import check
+
+UNDO_STEPS = 100
+
+
+class Session:
+    def __init__(
+        self,
+        path: str | Path,
+        registry: Registry,
+        specification: Specification | None = None,
+    ):
+        self.path = Path(path)
+        self.registry = registry
+        self.specification = specification
+        self.document = Document.read(self.path)
+        # Kontrollen huskes i dokumentet, så senere endringer går raskt.
+        self.problems = check(self.document)
+        self._saved = self.document
+        self._undo: list[Document] = []
+        self._redo: list[Document] = []
+
+    def preview(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
+        """Prøv et verktøy uten å endre noe. Gir EditRejected når det ikke er lov."""
+        return run_tool(self.registry, tool, self.document, values, self.specification)
+
+    def run(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
+        result = self.preview(tool, values)
+        self._undo = [*self._undo, self.document][-UNDO_STEPS:]
+        self._redo = []
+        self.document = result.document
+        return result
+
+    @property
+    def previous(self) -> Document:
+        """Dokumentet før den siste endringen."""
+        return self._undo[-1]
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
+    @property
+    def modified(self) -> bool:
+        return self.document is not self._saved
+
+    def undo(self) -> None:
+        self._redo.append(self.document)
+        self.document = self._undo.pop()
+
+    def redo(self) -> None:
+        self._undo.append(self.document)
+        self.document = self._redo.pop()
+
+    def save_as(self, path: str | Path) -> None:
+        """Skriv dokumentet til en annen fil enn den som ble åpnet.
+
+        Filen skrives ferdig ved siden av før den tar over navnet, så en feil
+        underveis ikke ødelegger en fil som finnes fra før.
+        """
+        path = Path(path)
+        if path.exists() and path.samefile(self.path):
+            raise SosiError("Originalfilen blir ikke overskrevet. Velg et annet navn")
+        data = self.document.to_bytes()
+        handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+        try:
+            with os.fdopen(handle, "wb") as file:
+                file.write(data)
+            os.replace(temporary, path)
+        except BaseException:
+            os.unlink(temporary)
+            raise
+        self._saved = self.document
