@@ -47,7 +47,7 @@ Arbeidslisten «Jordbruksarealer» i panelet tar deg gjennom alle flatene med fu
 - **Shift+Mellomrom** angrer den siste godkjenningen, og går tilbake til flaten.
 - Knappene i panelet gjør det samme. Der kan du også hoppe over en flate, eller begynne på nytt.
 
-Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, og «Tegn om» er på til du trykker Esc. Har du valgt en naboflate også, blir den godkjent samtidig. En flate som blir skog går ut av listen, og en ny flate med jordbruksareal kommer inn. ARDig husker hvor langt du er kommet til neste gang du åpner filen, eller filen du har lagret endringene i. Det ligger i en egen mappe på maskinen, og ikke i SOSI-filen. Hvilke flater listen har, står under `arbeidsliste` i spesifikasjonen.
+Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, og «Tegn om» er på til du trykker Esc. Har du valgt en naboflate også, blir den godkjent samtidig. En flate som blir skog går ut av listen, og en ny flate med jordbruksareal kommer inn. ARDig husker hvor langt du er kommet til neste gang du åpner filen, eller filen du har lagret endringene i. Det ligger i en liten fil ved siden av SOSI-filen, `dinfil.sos.ardig.json`. Ta den med når du flytter filen til en annen maskin, så fortsetter du der du slapp. Kan ARDig ikke skrive i mappen, ligger det i en egen mappe på maskinen. Hvilke flater listen har, står under `arbeidsliste` i spesifikasjonen.
 
 «Skanning» tar deg over hele kartet, rute for rute:
 

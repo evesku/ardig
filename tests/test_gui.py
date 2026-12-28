@@ -1295,6 +1295,43 @@ def test_approvals_are_kept_until_next_time(window, farm, tmp_path, monkeypatch)
     assert message(window).startswith("Filen har ingen arbeidsliste")
 
 
+def test_approvals_follow_the_file_to_another_machine(window, farm, tmp_path, monkeypatch):
+    assert window.open(farm)
+    window._approve.trigger()
+    window._approve.trigger()
+    beside = farm.with_name("gard.sos.ardig.json")
+    assert "1 av 3" in window._worklist_panel.status.text() and beside.is_file()
+    # Ingen stier eller navn fra maskinen følger med.
+    assert str(tmp_path) not in beside.read_text("utf-8") and not (tmp_path / "fremdrift").exists()
+    other = tmp_path / "annen maskin"
+    other.mkdir()
+    for file in (farm, beside):
+        (other / file.name).write_bytes(file.read_bytes())
+    assert window.open(other / farm.name)
+    assert window._worklist_panel.status.text() == "1 av 3 er godkjent"
+
+    # Kan den ikke skrives der, huskes det på maskinen, og det nyeste gjelder.
+    write = progress.write_file
+
+    def refuse(path, data):
+        if path.parent == other:
+            raise PermissionError("skrivebeskyttet")
+        write(path, data)
+
+    monkeypatch.setattr(progress, "write_file", refuse)
+    window._approve.trigger()
+    assert "huskes bare på denne maskinen" in message(window)
+    window._approve.trigger()
+    assert message(window) == "Flate 14. 2 av 3 er godkjent"
+    assert window.open(other / farm.name)
+    assert window._worklist_panel.status.text() == "2 av 3 er godkjent"
+    monkeypatch.setattr(progress, "write_file", write)
+    window._approve.trigger()
+    assert list((tmp_path / "fremdrift").iterdir()) == []
+    (other / beside.name).write_text("ødelagt", encoding="utf-8")
+    assert window.open(other / farm.name) and window._worklist_panel.status.text() == "0 av 3 er godkjent"
+
+
 def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert window.open(farm)
     panel = window._scan_panel

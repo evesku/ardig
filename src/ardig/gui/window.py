@@ -231,6 +231,7 @@ class Window(QMainWindow):
         self._scan: Scan | None = None
         self._scan_scale = 0.0
         """Målestokken for rutene i skanningen."""
+        self._warned_progress = False
         self._saved_to: list[Path] = []
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self._chosen: list[int] = []
@@ -327,7 +328,7 @@ class Window(QMainWindow):
             widget.setVisible(self._quick.rule is not None)
         definition = session.specification.worklist if session.specification else None
         self._worklist = Worklist(definition, session.document) if definition else None
-        self._saved_to = [Path(path)]
+        self._saved_to, self._warned_progress = [Path(path)], False
         progress = read_progress(Path(path))
         if progress.get(SCAN):
             self._scan = Scan(session.document)
@@ -986,7 +987,11 @@ class Window(QMainWindow):
         if not data:
             return
         try:
-            write_progress(self._saved_to, data)
+            if not write_progress(self._saved_to, data) and not self._warned_progress:
+                self._warned_progress = True
+                self.statusBar().showMessage(
+                    "ARDig kan ikke skrive ved siden av SOSI-filen, så fremdriften huskes bare på denne maskinen"
+                )
         except OSError as error:
             self.statusBar().showMessage(f"Fremdriften ble ikke lagret: {error}")
 
