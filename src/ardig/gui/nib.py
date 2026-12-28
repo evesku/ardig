@@ -175,6 +175,7 @@ class LoginDialog(QDialog):
         self._login = login
         self.saved = True
         self.setWindowTitle("Norge i bilder")
+        self.setMinimumWidth(420)
         self.user, self.password = QLineEdit(), QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.remember = QCheckBox("Husk innloggingen")
@@ -184,9 +185,11 @@ class LoginDialog(QDialog):
             "QGIS kan spørre om hovedpassordet sitt, eller be deg lage et."
         )
         about.setWordWrap(True)
+        # QFormLayout gir ellers ikke plass til alle linjene.
+        about.setMinimumHeight(about.heightForWidth(390))
         self.error = QLabel()
         self.error.setWordWrap(True)
-        self.error.setStyleSheet("color: rgb(180, 30, 30)")
+        self.error.setObjectName("error")
 
         roles = QDialogButtonBox.ButtonRole
         buttons = QDialogButtonBox()

@@ -5,18 +5,20 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-from qgis.core import QgsPointXY, QgsProject, QgsSettings, QgsSymbolLayerUtils
+from qgis.core import QgsPointXY, QgsProject, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas
 from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QColor, QKeySequence
+from qgis.PyQt.QtGui import QAction, QColor, QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QDockWidget,
+    QApplication,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
     QMessageBox,
+    QSizePolicy,
+    QWidget,
 )
 
 from ..evaluation import ToolRun, affected_groups
@@ -28,11 +30,14 @@ from ..topology import surface_area
 from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
-from .style import AREA_TYPES, area_text, surface_symbol
+from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
+from .style import AREA_TYPES, area_text
+from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, REMARKS = "ardig/arealtall", "ardig/merknader"
+THEME = "ardig/tema"
 
 
 class Window(QMainWindow):
@@ -46,16 +51,17 @@ class Window(QMainWindow):
         self._registry, errors = load_registry()
 
         self.canvas = QgsMapCanvas(self)
-        self.canvas.setCanvasColor(QColor(255, 255, 255))
         self.canvas.enableAntiAliasing(True)
+        self.canvas.setFrameShape(QFrame.Shape.NoFrame)
         # Bakgrunnskartet skal ikke hentes på nytt når en grense flyttes.
         self.canvas.setCachingEnabled(True)
         self.canvas.setParallelRenderingEnabled(True)
-        self.setCentralWidget(self.canvas)
-        self.resize(1200, 800)
+        self.resize(1280, 820)
 
         bar = self.addToolBar("Fil og redigering")
         bar.setMovable(False)
+        bar.setIconSize(QSize(20, 20))
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._open = bar.addAction("Åpne", self._choose_file)
         self._open.setShortcut(QKeySequence.StandardKey.Open)
         self._save = bar.addAction("Lagre som", self.save)
@@ -65,36 +71,53 @@ class Window(QMainWindow):
         self._undo.setShortcut(QKeySequence.StandardKey.Undo)
         self._redo = bar.addAction("Gjør om", self.redo)
         self._redo.setShortcut(QKeySequence.StandardKey.Redo)
-        bar.addSeparator()
-        self._zoom = bar.addAction("Vis alt", self._zoom_to_all)
+        bar.addWidget(_spacer())
+        self._file = QLabel()
+        self._file.setObjectName("file")
+        bar.addWidget(self._file)
+        bar.addWidget(_spacer())
         self._labels = bar.addAction("Arealtall", self._labels_changed)
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
         self._remarks = bar.addAction("Merknader", self._remarks_changed)
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
+        bar.addSeparator()
+        self._theme_action = bar.addAction("Bytt mellom lyst og mørkt", self._switch_theme)
+        bar.widgetForAction(self._theme_action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
-        self._legend = QListWidget()
-        self._legend.setIconSize(QSize(28, 18))
-        self._dock = QDockWidget("Tegnforklaring", self)
-        self._dock.setWidget(self._legend)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock)
+        self._zoom_in = QAction("Zoom inn", self, triggered=lambda: self.canvas.zoomIn())
+        self._zoom_out = QAction("Zoom ut", self, triggered=lambda: self.canvas.zoomOut())
+        self._zoom = QAction("Vis alt", self, triggered=lambda: self._zoom_to_all())
+        buttons = MapButtons(self.canvas)
+        for action in (self._zoom_in, self._zoom_out, self._zoom):
+            buttons.add(action)
 
+        self._surface = SurfacePanel()
+        self._legend = Legend()
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
         self._background.message.connect(self.statusBar().showMessage)
-        background = QDockWidget("Bakgrunnskart", self)
-        background.setWidget(self._background)
-        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, background)
+        side = SidePanel()
+        side.add("", self._surface)
+        side.add("Tegnforklaring", self._legend)
+        side.add("Bakgrunnskart", self._background)
+        center = QWidget()
+        row = QHBoxLayout(center)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(self.canvas, 1)
+        row.addWidget(side)
+        self.setCentralWidget(center)
 
-        self._here = QLabel()
-        self.statusBar().addPermanentWidget(self._here)
         self.canvas.xyCoordinates.connect(self._show_surface)
         self._scale = QLabel()
         self.statusBar().addPermanentWidget(self._scale)
         self.canvas.scaleChanged.connect(self._show_scale)
+        self.statusBar().setSizeGripEnabled(False)
+        self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
         self._refresh_actions()
         if errors:
             self._error("Utvidelser som ikke ble lastet", "\n".join(map(str, errors)))
@@ -120,9 +143,10 @@ class Window(QMainWindow):
         self._remarks_changed()
         self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
-        self._tool.message.connect(self.statusBar().showMessage)
+        self._tool.message.connect(self._tool_message)
+        self._tool.rejected.connect(self._surface.show_rejected)
         self.canvas.setMapTool(self._tool)
-        self._fill_legend(layers.area_types)
+        self._legend.fill(layers.area_types)
         self._zoom_to_all()
         self._refresh_actions()
 
@@ -205,6 +229,11 @@ class Window(QMainWindow):
         self._show(before)
         self.statusBar().showMessage(message)
 
+    def _tool_message(self, text: str) -> None:
+        self.statusBar().showMessage(text)
+        if not self._tool.dragging:
+            self._show_surface(self._pointer)
+
     def _after_move(self, result) -> None:
         text = self._describe(result)
         self._show(self.session.previous)
@@ -212,13 +241,16 @@ class Window(QMainWindow):
 
     def _describe(self, result: ToolRun) -> str:
         """Arealet før og etter for flatene som endres, merknadene og meldingene fra verktøyet."""
-        parts = []
+        parts, changes = [], []
         for index in sorted(result.affected or ()):
             before = self._layers.areas.get(index)
             if before is not None and (after := surface_area(result.document, result.document.groups[index])) != before:
-                serial = result.document.groups[index].serial
-                parts.append(f"Flate {serial}: fra {area_text(before)} til {area_text(after)}")
-        parts += map(str, [*result.changed.rules, *result.changed.findings])
+                group = result.document.groups[index]
+                parts.append(f"Flate {group.serial}: fra {area_text(before)} til {area_text(after)}")
+                changes.append((group.serial, object_value(group, "ARTYPE") or "", before, after))
+        problems = [*result.changed.rules, *result.changed.findings]
+        parts += map(str, problems)
+        self._surface.show_change(changes, [problem.message for problem in problems])
         return ". ".join([*parts, *result.messages])
 
     def _show(self, before: Document) -> None:
@@ -239,16 +271,12 @@ class Window(QMainWindow):
         self._zoom.setEnabled(session is not None)
         self._undo.setEnabled(session is not None and session.can_undo)
         self._redo.setEnabled(session is not None and session.can_redo)
+        for action in (self._zoom_in, self._zoom_out):
+            action.setEnabled(session is not None)
+        self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
         name = f"{session.path.name}[*] – " if session else ""
         self.setWindowTitle(f"{name}ARDig")
         self.setWindowModified(session is not None and session.modified)
-
-    def _fill_legend(self, area_types: set[str]) -> None:
-        self._legend.clear()
-        for code, (label, _) in AREA_TYPES.items():
-            if code in area_types:
-                icon = QgsSymbolLayerUtils.symbolPreviewIcon(surface_symbol(code), QSize(28, 18))
-                self._legend.addItem(QListWidgetItem(icon, label))
 
     def _zoom_to_all(self) -> None:
         extent = self._layers.curves.extent()
@@ -280,17 +308,43 @@ class Window(QMainWindow):
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis arealtype og areal for flaten under pekeren."""
         self._pointer = point
+        if self._tool and self._tool.dragging:
+            return  # Panelet viser arealet før og etter så lenge punktet dras.
         index = self._layers.surface_at(point) if self._layers and point else None
         if index is None:
-            self._here.clear()
+            self._surface.clear()
             return
         group = self.session.document.groups[index]
-        code = object_value(group, "ARTYPE") or ""
-        parts = [f"Flate {group.serial}", AREA_TYPES.get(code, (code, ""))[0]]
-        if index in self._layers.areas:
-            parts.append(area_text(self._layers.areas[index]))
-        parts += [problem.message for problem in self._layers.remarks.get(index, ())]
-        self._here.setText(", ".join(filter(None, parts)))
+        values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
+        remarks = [problem.message for problem in self._layers.remarks.get(index, ())]
+        self._surface.show_surface(group.serial, values, self._layers.areas.get(index), remarks)
+
+    def _switch_theme(self) -> None:
+        theme = LIGHT if self._theme is DARK else DARK
+        QgsSettings().setValue(THEME, theme.name)
+        self._set_theme(theme)
+
+    def _set_theme(self, theme) -> None:
+        self._theme = theme
+        apply(QApplication.instance(), theme)
+        self.setStyleSheet(stylesheet(theme))
+        self.canvas.setCanvasColor(QColor(theme.canvas))
+        for action, name in (
+            (self._open, "open"),
+            (self._save, "save"),
+            (self._undo, "undo"),
+            (self._redo, "redo"),
+            (self._labels, "area"),
+            (self._remarks, "remark"),
+            (self._zoom_in, "plus"),
+            (self._zoom_out, "minus"),
+            (self._zoom, "fit"),
+            (self._theme_action, "sun" if theme is DARK else "moon"),
+        ):
+            action.setIcon(icon(name, theme))
+            # Litt luft mellom ikon og tekst.
+            action.setIconText(f" {action.text()}")
+        self.canvas.refresh()
 
     def _show_scale(self, scale: float) -> None:
         self._scale.setText(f"1:{scale:,.0f}".replace(",", " "))
@@ -314,6 +368,12 @@ class Window(QMainWindow):
         """Slipp kartet før QGIS avsluttes."""
         self.canvas.stopRendering()
         self._close_document()
+
+
+def _spacer() -> QWidget:
+    widget = QWidget()
+    widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    return widget
 
 
 def specification_for(document: Document, registry: Registry) -> Specification | None:

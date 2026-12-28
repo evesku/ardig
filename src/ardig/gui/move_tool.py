@@ -25,6 +25,8 @@ class MoveTool(QgsMapTool):
 
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
+    rejected = pyqtSignal(str)
+    """Årsaken til at punktet ikke kan slippes der pekeren er nå."""
 
     def __init__(
         self,
@@ -49,6 +51,10 @@ class MoveTool(QgsMapTool):
         self._band.setWidth(3)
         # Mens en museknapp er nede sender QGIS taster hit, og ikke til verktøyet.
         canvas.keyPressed.connect(self._key_pressed)
+
+    @property
+    def dragging(self) -> bool:
+        return self._grabbed is not None
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
@@ -133,6 +139,7 @@ class MoveTool(QgsMapTool):
         except (EditRejected, SosiError) as error:
             color = REJECTED
             self.message.emit(f"Ikke lov her. {_reason(error)}")
+            self.rejected.emit(_reason(error))
         else:
             color = ALLOWED
             self.message.emit(self._describe(result))

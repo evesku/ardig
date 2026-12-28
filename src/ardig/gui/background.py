@@ -19,7 +19,6 @@ from qgis.PyQt.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QPushButton,
     QSlider,
@@ -28,6 +27,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from .nib import MINUTES, LoginDialog, LoginRejected, NibError, NibLogin
+from .panels import FittedList
 
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"
 KARTVERKET = "https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml"
@@ -82,7 +82,7 @@ class BackgroundPanel(QWidget):
         self._renewal.timeout.connect(self.renew_token)
         self._checked = 0.0
 
-        self._list = QListWidget()
+        self._list = FittedList()
         self._add = QPushButton("Legg til WMS/WMTS …")
         self._add.clicked.connect(self.choose)
         self._remove = QPushButton("Fjern")
@@ -97,14 +97,16 @@ class BackgroundPanel(QWidget):
         self._geoid.clicked.connect(self.log_in)
 
         buttons = QHBoxLayout()
-        buttons.addWidget(self._add, 1)
-        buttons.addWidget(self._geoid)
-        buttons.addWidget(self._remove)
+        buttons.addWidget(self._geoid, 1)
+        buttons.addWidget(self._remove, 1)
         opacity = QHBoxLayout()
         opacity.addWidget(QLabel("Dekkevne for flatene"))
         opacity.addWidget(self._opacity, 1)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
         layout.addWidget(self._list)
+        layout.addWidget(self._add)
         layout.addLayout(buttons)
         layout.addLayout(opacity)
 
