@@ -175,6 +175,16 @@ class SurfacePanel(QWidget):
         self._fill(rows)
         self._show_remarks(remarks)
 
+    def show_merge(self, area: Decimal, kept: str, remarks: list[str]) -> None:
+        """Arealet når naboen under pekeren blir med, og arealtypen flaten beholder."""
+        for widget in (self._hint, self._swatch, self.editor):
+            widget.hide()
+        self._title("Areal etter sammenslåing", "")
+        self._area.setText(area_text(area))
+        self._area.show()
+        self._fill([("Beholder", kept)])
+        self._show_remarks(remarks)
+
     def show_rejected(self, reason: str) -> None:
         """Ingen arealer, for punktet kan ikke slippes her."""
         for widget in (self._hint, self._swatch, self._area, self.editor):

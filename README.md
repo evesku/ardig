@@ -2,7 +2,7 @@
 
 ARDig skal bli et selvstendig, modulært digitaliseringsprogram basert på QGIS, med SOSI som primært dataformat.
 
-Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelser og et enkelt kartvindu. Kjernen leser en SOSI-fil, flytter punkt på grenser, deler flater, endrer egenskaper og skriver filen tilbake.
+Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelser og et enkelt kartvindu. Kjernen leser en SOSI-fil, flytter punkt på grenser, deler og slår sammen flater, endrer egenskaper og skriver filen tilbake.
 
 ## Kartvinduet
 
@@ -16,6 +16,8 @@ Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punkte
 Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
 «Del flate» deler den valgte flaten. Klikk ut en linje fra grense til grense, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Den er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet, og Esc avbryter. Den største delen beholder objektet. Den minste blir valgt, så du kan gi den nye egenskaper med en gang.
+
+«Slå sammen» utvider den valgte flaten med en naboflate. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Den valgte flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
 Slå på «Bruk fotodato» i panelet og velg datoen til flybildet, så settes den på alt du endrer etterpå. Den er av når du åpner en fil, og da blir datoene stående.
 
@@ -103,8 +105,17 @@ Med `--fotodato 20250614` får det du endrer denne datoen i egenskapene under `f
 - kurvene som har fått et punkt flyttet
 - objektet som har fått nye egenskaper
 - den nye grensen og alle delene når en flate deles
+- flaten som blir igjen når to slås sammen
 
 Naboflater og andre grenser beholder datoene sine, og et objekt som mangler en av egenskapene får den ikke lagt til.
+
+`slå-sammen` lar flaten ta over en naboflate. Flaten etter `--med` og alle grensene mellom de to fjernes:
+
+```
+ardig-sosi slå-sammen dinfil.sos ny.sos --flate 5 --med 6
+```
+
+Punktene der den felles grensen møtte de andre grensene blir stående, så grensene rundt er urørt.
 
 ## Utvidelser
 
@@ -114,7 +125,7 @@ En utvidelse er en Python-modul med funksjonen `register(registry)`. Den kan leg
 - **Kontroller** som ser på ett objekt om gangen, for eksempel arealet til en flate.
 - **Regeltyper** og **spesifikasjoner** i YAML.
 
-ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre` og `del` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
+ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre`, `del` og `slå-sammen` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
 
 [Eksempelet](examples/ardig-smaflater/ardig_smaflater.py) har én kontroll og ett verktøy. Prøv det uten å installere det:
 
@@ -127,9 +138,8 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 
 ## Begrensninger
 
-- Kartvinduet kan flytte punkt, dele flater og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
+- Kartvinduet kan flytte punkt, dele og slå sammen flater, og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
-- Kjernen kan legge til objekter, men ikke fjerne dem. Flater kan derfor ikke slås sammen ennå.
 - En øy kan ikke tegnes inni en flate ennå, og kurver med høyder (`..NØH`) kan ikke deles.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.

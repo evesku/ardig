@@ -11,7 +11,7 @@ andre delene blir nye objekter med de samme egenskapene, men uten IDENT.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cmp_to_key
@@ -75,9 +75,13 @@ def split_surface(
 
     properties = _boundary_properties(document, surface, boundary, curves.values())
     new = [editor.add_curve(piece, properties) for piece in pieces]
-    parts = _trace(
-        [editor.refs(refs) for refs in surface.rings], rings, new, editor.coordinates
-    )
+    edges = _edges([editor.refs(refs) for refs in surface.rings], rings)
+    # Flaten ligger på begge sider av de nye grensene.
+    edges += [ref for number in new for ref in (number, -number)]
+    parts = _trace(edges, rings, editor.coordinates)
+    used = [abs(ref) for part in parts for ring in part.rings for ref in ring]
+    if len(parts) < 2 or any(used.count(number) != 2 for number in new):
+        raise SosiError("Linjen deler ikke flaten")
     parts.sort(key=lambda part: part.area, reverse=True)
     surfaces = editor.split_surface(surface, parts)
     return SplitResult(editor.finish(), tuple(surfaces), tuple(new))
@@ -198,16 +202,23 @@ class _Part:
         return self.outer.locate(p) > 0 and all(hole.locate(p) < 0 for hole in self.holes)
 
 
-def _trace(refs: list[tuple[int, ...]], rings: list[_Ring], new: list[int], coordinates) -> list[_Part]:
-    """Følg kantene rundt hver del, med flaten på samme side hele veien."""
-    # Flaten skal ligge til venstre: ytre avgrensning mot klokken og øyer med klokken.
-    directions = [_double_area(ring.points) > 0 for ring in rings]
-    edges = [
+def _edges(refs: Iterable[tuple[int, ...]], rings: list[_Ring]) -> list[int]:
+    """Kantene rundt en flate, snudd så flaten ligger til venstre for alle.
+
+    Da går den ytre avgrensningen mot klokken og øyene med klokken.
+    """
+    return [
         edge
-        for i, ring in enumerate(refs)
-        for edge in (ring if directions[i] == (i == 0) else _reversed(ring))
+        for i, (ring, points) in enumerate(zip(refs, rings))
+        for edge in (ring if (_double_area(points.points) > 0) == (i == 0) else _reversed(ring))
     ]
-    edges += [ref for serial in new for ref in (serial, -serial)]
+
+
+def _trace(edges: list[int], old: list[_Ring], coordinates: Callable[[int], Sequence[NE]]) -> list[_Part]:
+    """Delene som er omgitt av kantene. Hver del ligger til venstre for kantene sine.
+
+    Ringene får samme retning som i ``old``, ringene flaten hadde fra før.
+    """
     points = {edge: _without_repeats(coordinates(edge)) for edge in edges}
     leaving: dict[NE, list[int]] = {}
     for edge in edges:
@@ -237,11 +248,8 @@ def _trace(refs: list[tuple[int, ...]], rings: list[_Ring], new: list[int], coor
     for cycle in cycles:
         ring = _joined(points[edge] for edge in cycle)
         area = _double_area(ring)
-        if area == 0 or len({abs(edge) for edge in cycle}) < len(cycle):
-            raise SosiError("Linjen deler ikke flaten")
-        (outers if area > 0 else holes).append((cycle, area, _Ring(ring)))
-    if len(outers) < 2:
-        raise SosiError("Linjen deler ikke flaten")
+        if area:
+            (outers if area > 0 else holes).append((cycle, area, _Ring(ring)))
 
     inside: list[list[tuple[list[int], int, _Ring]]] = [[] for _ in outers]
     for hole in holes:
@@ -251,8 +259,8 @@ def _trace(refs: list[tuple[int, ...]], rings: list[_Ring], new: list[int], coor
         inside[owner].append(hole)
 
     # Behold retningene flaten hadde fra før.
-    turn_outer = not directions[0]
-    turn_hole = directions[1] if len(directions) > 1 else False
+    turn_outer = _double_area(old[0].points) < 0
+    turn_hole = len(old) > 1 and _double_area(old[1].points) > 0
     return [
         _Part(
             rings=(
@@ -349,6 +357,7 @@ class _Editor:
         self._added: dict[int, str] = {}
         self._coordinates: dict[int, Sequence[NE]] = {}
         self._parts: dict[int, tuple[int, ...]] = {}
+        self._removed: set[int] = set()
         self._next = max(document.by_serial, default=0) + 1
 
     def coordinates(self, ref: int) -> Sequence[NE]:
@@ -409,30 +418,37 @@ class _Editor:
 
     def split_surface(self, surface: Group, parts: list[_Part]) -> list[int]:
         """Første del erstatter flaten, og resten legges til."""
-        if len(surface.points) != 1:
-            raise SosiError(f"{surface} må ha ett representasjonspunkt for å kunne deles")
-        if len([t for t in surface.tokens if t.kind == "name" and t.name == "REF"]) != 1:
-            raise SosiError(f"{surface} har flere ..REF, og kan ikke deles")
-        refs, point = surface.value_tokens("REF"), surface.points[0]
-        serials = []
-        for number, part in enumerate(parts):
-            place = point.ne if part.contains(point.ne) else _interior_point(part)
-            changes = [
-                (refs[0].start, refs[-1].end, self._ref_text(part.rings)),
-                (point.n_token.start, point.n_token.end, str(place[0])),
-                (point.e_token.start, point.e_token.end, str(place[1])),
-            ]
-            if number == 0:
-                serials.append(surface.serial)
-                self._texts[self._document.groups.index(surface)] = _splice(surface.text, changes)
-            else:
-                serial = self._new_serial()
-                serials.append(serial)
-                body = _splice(
-                    surface.text, [*changes, *_identity(surface)], surface.tokens[2].start, surface.tokens[-1].end
-                )
-                self._added[serial] = f".FLATE {serial}:{self._eol}{body}{self._eol}"
+        self.set_boundary(surface, parts[0])
+        serials = [surface.serial]
+        for part in parts[1:]:
+            serial = self._new_serial()
+            serials.append(serial)
+            changes = [*self._boundary_changes(surface, part), *_identity(surface)]
+            body = _splice(surface.text, changes, surface.tokens[2].start, surface.tokens[-1].end)
+            self._added[serial] = f".FLATE {serial}:{self._eol}{body}{self._eol}"
         return serials
+
+    def set_boundary(self, surface: Group, part: _Part) -> None:
+        """Gi en flate ny avgrensning. Resten av objektet er som før."""
+        self._texts[self._document.groups.index(surface)] = _splice(
+            surface.text, self._boundary_changes(surface, part)
+        )
+
+    def remove(self, serial: int) -> None:
+        self._removed.add(self._document.groups.index(self._document.by_serial[serial]))
+
+    def _boundary_changes(self, surface: Group, part: _Part) -> list[tuple[int, int, str]]:
+        if len(surface.points) != 1:
+            raise SosiError(f"{surface} må ha ett representasjonspunkt for å kunne endres")
+        if len([t for t in surface.tokens if t.kind == "name" and t.name == "REF"]) != 1:
+            raise SosiError(f"{surface} har flere ..REF, og kan ikke endres")
+        refs, point = surface.value_tokens("REF"), surface.points[0]
+        place = point.ne if part.contains(point.ne) else _interior_point(part)
+        return [
+            (refs[0].start, refs[-1].end, self._ref_text(part.rings)),
+            (point.n_token.start, point.n_token.end, str(place[0])),
+            (point.e_token.start, point.e_token.end, str(place[1])),
+        ]
 
     def _ref_text(self, rings: tuple[tuple[int, ...], ...]) -> str:
         words = [f":{ref}" for ref in rings[0]]
@@ -458,7 +474,8 @@ class _Editor:
                 for token in surface.value_tokens("REF")
             ]
             self._texts[index] = _splice(surface.text, changes)
-        return self._document.rewrite(self._texts, [self._added[number] for number in sorted(self._added)])
+        added = [self._added[number] for number in sorted(self._added)]
+        return self._document.rewrite(self._texts, added, self._removed)
 
     def _expand_text(self, match: re.Match) -> str:
         ref = int(match[1])
