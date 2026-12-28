@@ -583,7 +583,7 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
         groups = window.session.document.by_serial.items()
         return {serial for serial, group in groups if group.values("VERIFISERINGSDATO") == ["20250614"]}
 
-    panel = window._date
+    panel = window._registration
     assert not panel.use.isChecked() and not panel.edit.isEnabled()
     drag(window, (6600060, 100099), (6600060, 100090))
     assert window.session.can_undo and changed() == set()
@@ -601,6 +601,36 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
     # En ny fil kan være tegnet etter et annet bilde.
     assert window.open(only_areas)
     assert not panel.use.isChecked() and window.session.photo_date is None
+
+
+def test_origin_and_method_are_set_on_what_is_changed(window, only_areas):
+    text = only_areas.read_text(encoding="utf-8")
+    text = text.replace("..OBJTYPE Areal", "..OPPHAV ok\n..OBJTYPE Areal")
+    text = text.replace("..ARTYPE", "..KLASSIFISERINGSMETODE uOrto\n..ARTYPE")
+    only_areas.write_text(text, encoding="utf-8")
+    assert window.open(only_areas)
+    panel = window._registration
+
+    def value(serial, name):
+        return window.session.document.by_serial[serial].values(name)
+
+    assert list(panel.choices) == ["OPPHAV", "KLASSIFISERINGSMETODE"]
+    assert {choice.currentText() for choice in panel.choices.values()} == {"Behold"}
+    panel.choices["OPPHAV"].setCurrentText("Kommune")
+    panel.choices["KLASSIFISERINGSMETODE"].setCurrentText("Ortofoto, sikker")
+    click(window, 6600050, 100150)
+    choose(window, "ARTYPE", "Ferskvann")
+    assert (value(7, "OPPHAV"), value(7, "KLASSIFISERINGSMETODE")) == (["komm"], ["sOrto"])
+    assert (value(6, "OPPHAV"), value(6, "KLASSIFISERINGSMETODE")) == (["ok"], ["uOrto"])
+    panel.choices["OPPHAV"].setCurrentText("Behold")
+    drag(window, (6600060, 100099), (6600060, 100090))
+    assert value(1, "OPPHAV") == ["ok"]
+    assert window.open(only_areas)
+    assert window.session.registration == {} and len(panel.choices) == 2
+    # Testfilen uten AR5-egenskaper har også flatene, men en fil uten kjent spesifikasjon har ingen valg.
+    only_areas.write_text(text.replace("ArealressursFlate", "Annet"), encoding="utf-8")
+    assert window.open(only_areas)
+    assert panel.choices == {} and not panel.use.isEnabled()
 
 
 def test_part_of_a_boundary_is_drawn_again(window, only_areas):

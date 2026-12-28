@@ -62,6 +62,8 @@ class Specification:
     new_boundary: NewBoundary | None = None
     photo_dates: tuple[str, ...] = ()
     """Egenskapene som skal ha fotodatoen når et objekt er tegnet eller vurdert på nytt."""
+    registration: tuple[str, ...] = ()
+    """Egenskapene som kan få en fast verdi på alt som endres. Verdiene står i ``codes``."""
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -123,7 +125,7 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    optional = {"kilde", "koder", "ny_grense", "fotodato"}
+    optional = {"kilde", "koder", "ny_grense", "fotodato", "registrering"}
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
@@ -143,6 +145,13 @@ def parse_specification(
     dates = fields.get("fotodato", [])
     if not isinstance(dates, list):
         raise SpecError("fotodato må være en liste med egenskaper")
+    registration = fields.get("registrering", [])
+    if not isinstance(registration, list):
+        raise SpecError("registrering må være en liste med egenskaper")
+    registration = tuple(str(name).upper() for name in registration)
+    for name in registration:
+        if not codes.get(name):
+            raise SpecError(f"registrering: {name} må ha verdier under koder")
     return Specification(
         name=str(fields["navn"]),
         version=str(fields["versjon"]),
@@ -150,6 +159,7 @@ def parse_specification(
         codes=codes,
         new_boundary=_new_boundary(fields.get("ny_grense")),
         photo_dates=tuple(str(name).upper() for name in dates),
+        registration=registration,
     )
 
 

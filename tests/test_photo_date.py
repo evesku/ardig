@@ -8,6 +8,7 @@ import pytest
 from ardig.cli import main
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
+from ardig.rules import SpecError, parse_specification
 from ardig.sosi import Document, SosiError
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
@@ -86,6 +87,63 @@ def test_future_dates_and_missing_specification_are_refused(run):
     registry, _ = load_registry()
     with pytest.raises(SosiError, match="krever en spesifikasjon"):
         run_tool(registry, "endre", Document(dated()), {"objekt": 5, "sett": ["ARTYPE=22"]}, None, PHOTO)
+
+
+def registered(tool, values, chosen, photo_date=None):
+    registry, _ = load_registry()
+    text = dated().replace("..DATAFANGSTDATO", "..OPPHAV ok\n..DATAFANGSTDATO")
+    text = text.replace("..ARTYPE", "..KLASSIFISERINGSMETODE uOrto\n..ARTYPE")
+    specification = registry.load_specification("fkb-ar5")
+    return run_tool(registry, tool, Document(text), values, specification, photo_date, chosen).document
+
+
+def having(document, name, value) -> set[int]:
+    return {serial for serial, group in document.by_serial.items() if group.values(name) == [value]}
+
+
+def test_origin_and_method_follow_the_same_objects():
+    chosen = {"OPPHAV": "komm", "KLASSIFISERINGSMETODE": "sOrto"}
+    after = registered("flytt", {"kurve": 1, "punkt": 3, "til": (6600060, 100090)}, chosen)
+    assert having(after, "OPPHAV", "komm") == {1} and having(after, "KLASSIFISERINGSMETODE", "sOrto") == set()
+    assert with_photo_date(after) == set()
+    line = (6600030, 99990, 6600030, 100110)
+    after = registered("del", {"flate": 5, "linje": line}, chosen, PHOTO)
+    assert having(after, "OPPHAV", "komm") == with_photo_date(after) == {5, 11, 12}
+    assert having(after, "KLASSIFISERINGSMETODE", "sOrto") == {5, 12}
+    after = registered("endre", {"objekt": 5, "sett": ["OPPHAV=nibio"]}, chosen)
+    assert having(after, "OPPHAV", "nibio") == {5}
+
+
+def test_unknown_values_are_refused():
+    edit = {"objekt": 5, "sett": ["ARTYPE=22"]}
+    with pytest.raises(SosiError, match="OPPHAV kan ikke være Kommune. Lovlige verdier: komm, web"):
+        registered("endre", edit, {"OPPHAV": "Kommune"})
+    with pytest.raises(SosiError, match="ARTYPE står ikke under registrering"):
+        registered("endre", edit, {"ARTYPE": "21"})
+    registry, _ = load_registry()
+    with pytest.raises(SosiError, match="står ikke under registrering"):
+        run_tool(registry, "endre", Document(dated()), edit, registration={"OPPHAV": "komm"})
+
+
+def test_specification_needs_codes_for_registration():
+    text = "navn: x\nversjon: 1\nregistrering: %s\nregler:\n  - {id: A, type: minsteareal, objekttype: B, egenskap: C, daa: {1: 1}}\n"
+    with pytest.raises(SpecError, match="OPPHAV må ha verdier under koder"):
+        parse_specification(text % "[OPPHAV]")
+    with pytest.raises(SpecError, match="må være en liste"):
+        parse_specification(text % "OPPHAV")
+
+
+def test_registration_on_the_command_line(tmp_path):
+    source, out = tmp_path / "inn.sos", tmp_path / "ut.sos"
+    source.write_text(dated().replace("..DATAFANGSTDATO", "..OPPHAV ok\n..DATAFANGSTDATO"), encoding="utf-8")
+    move = ["flytt", str(source), str(out), "--kurve", "1", "--punkt", "3", "--til", "6600060", "100090"]
+    move += ["--spesifikasjon", "fkb-ar5", "--registrering"]
+    assert main([*move, "OPPHAV=komm", "opphav=web"]) == 2
+    with pytest.raises(SystemExit):
+        main([*move, "OPPHAV"])
+    assert not out.exists()
+    assert main([*move, "opphav=komm"]) == 0
+    assert having(Document.read(out), "OPPHAV", "komm") == {1}
 
 
 def test_command_line(tmp_path, capsys):

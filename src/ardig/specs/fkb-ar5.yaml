@@ -14,6 +14,9 @@ ny_grense:
 # Er grunnlaget flybilde, skal begge være fotodatoen (kapittel 12.1.1).
 fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]
 
+# Egenskaper som kan få en fast verdi på alt som endres. Verdiene står under koder.
+registrering: [OPPHAV, KLASSIFISERINGSMETODE]
+
 # Navnene er fra AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
 koder:
   ARTYPE:
@@ -53,6 +56,24 @@ koder:
     46: Konstruert
     98: Ikke relevant
     99: Ikke registrert
+  # register.geonorge.no/sosi-kodelister/fkb/ar5/5.0. De som brukes ved ajourhold står først.
+  OPPHAV:
+    komm: Kommune
+    web: Kommune-Web
+    nibio: NIBIO
+    jm: NIBIO-JM
+    ok: NIBIO-ØK
+    skog: NIBIO-Skog
+    samf: Samferdsel
+    vann: Vann
+    annet: Annet
+  KLASSIFISERINGSMETODE:
+    sOrto: Ortofoto, sikker
+    uOrto: Ortofoto, usikker
+    sFelt: Felt, sikker
+    uFjern: Fjernmåling, usikker
+    uMeld: Melding fra grunneier, usikker
+    uAnnen: Annen, usikker
 
 regler:
   # Vedlegg C i produktspesifikasjonen: 106 lovlige kombinasjoner.

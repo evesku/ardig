@@ -30,6 +30,8 @@ class Session:
         self.specification = specification
         self.photo_date: date | None = None
         """Datoen til flybildet. Settes på objektene som endres, når den ikke er None."""
+        self.registration: dict[str, str] = {}
+        """Faste verdier for egenskapene under ``registrering``, for eksempel OPPHAV."""
         self.document = Document.read(self.path)
         # Kontrollen huskes i dokumentet, så senere endringer går raskt.
         self.problems = check(self.document)
@@ -46,7 +48,15 @@ class Session:
         return sketch_tool(self.registry, tool, self.document, values, self.specification)
 
     def run(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
-        result = run_tool(self.registry, tool, self.document, values, self.specification, self.photo_date)
+        result = run_tool(
+            self.registry,
+            tool,
+            self.document,
+            values,
+            self.specification,
+            self.photo_date,
+            self.registration,
+        )
         self._undo = [*self._undo, self.document][-UNDO_STEPS:]
         self._redo = []
         self.document = result.document

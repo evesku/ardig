@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gc
 from collections.abc import Iterable
-from datetime import date
 from pathlib import Path
 
 from qgis.core import Qgis, QgsPointXY, QgsProject, QgsSettings
@@ -30,13 +29,13 @@ from ..rules import AllowedCombinations, Specification, object_value
 from ..sosi import Document, Group, SosiError
 from ..topology import EditRejected, surface_area
 from .background import BackgroundPanel
-from .date_panel import DatePanel
 from .island_tool import IslandTool
 from .layers import DocumentLayers, reference_system
 from .merge_tool import MergeTool
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
 from .redraw_tool import RedrawTool
+from .registration_panel import RegistrationPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
@@ -161,9 +160,9 @@ class Window(QMainWindow):
         self._background.message.connect(self.statusBar().showMessage)
         side = SidePanel()
         side.add("", self._surface)
-        self._date = DatePanel()
-        self._date.changed.connect(self._date_changed)
-        side.add("Fotodato", self._date)
+        self._registration = RegistrationPanel()
+        self._registration.changed.connect(self._registration_changed)
+        side.add("Registrering", self._registration)
         side.add("Tegnforklaring", self._legend)
         side.add("Bakgrunnskart", self._background)
         center = QWidget()
@@ -201,7 +200,7 @@ class Window(QMainWindow):
         self.session, self._layers, self._finder = session, layers, finder
         QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
-        self._date.reset(bool(session.specification and session.specification.photo_dates))
+        self._registration.reset(session.specification)
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -362,9 +361,10 @@ class Window(QMainWindow):
         self._surface.show_change(changes, [problem.message for problem in problems])
         return ". ".join([*parts, *result.messages])
 
-    def _date_changed(self, photo_date: date | None) -> None:
+    def _registration_changed(self) -> None:
         if self.session:
-            self.session.photo_date = photo_date
+            self.session.photo_date = self._registration.date
+            self.session.registration = self._registration.values
 
     def _split_changed(self) -> None:
         if not self._split.isChecked():

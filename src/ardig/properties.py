@@ -72,26 +72,45 @@ def set_properties(
     )
 
 
-def set_photo_date(
-    before: Document, after: Document, serials: Iterable[int], names: Iterable[str], photo_date: date
-) -> Document:
-    """Sett fotodatoen på objektene som er registrert på nytt.
+def registration_values(
+    specification: Specification | None, photo_date: date | None, chosen: Mapping[str, str]
+) -> dict[str, str]:
+    """Verdiene som skal settes på alt som registreres på nytt. Gir SosiError når en ikke er lovlig."""
+    values: dict[str, str] = {}
+    if photo_date:
+        if not (specification and specification.photo_dates):
+            raise SosiError("Fotodato krever en spesifikasjon som sier hvilke datoer som skal settes")
+        if photo_date > date.today():
+            raise SosiError("Fotodatoen kan ikke være frem i tid")
+        values = dict.fromkeys(specification.photo_dates, photo_date.strftime("%Y%m%d"))
+    for name, value in chosen.items():
+        if not specification or name not in specification.registration:
+            raise SosiError(f"{name} står ikke under registrering i spesifikasjonen")
+        if value not in specification.codes[name]:
+            known = ", ".join(specification.codes[name])
+            raise SosiError(f"{name} kan ikke være {value}. Lovlige verdier: {known}")
+        values[name] = value
+    return values
 
-    Bare egenskaper objektet har fra før får ny verdi. En dato som selve
+
+def set_registration(
+    before: Document, after: Document, serials: Iterable[int], new: Mapping[str, str]
+) -> Document:
+    """Sett verdiene på objektene som er registrert på nytt.
+
+    Bare egenskaper objektet har fra før får ny verdi. En verdi som selve
     endringen har satt, blir stående.
     """
-    if photo_date > date.today():
-        raise SosiError("Fotodatoen kan ikke være frem i tid")
-    names, wanted, text = tuple(names), set(serials), photo_date.strftime("%Y%m%d")
+    wanted = set(serials)
     changes: dict[int, list[tuple[Token, str]]] = {}
     for index, group in enumerate(after.groups):
         if group.serial not in wanted:
             continue
         old = before.by_serial.get(group.serial)
-        for name in names:
+        for name, value in new.items():
             values = group.values(name)
-            if len(values) == 1 and values != [text] and (old is None or old.values(name) == values):
-                changes.setdefault(index, []).append((_value_token(group, name), text))
+            if len(values) == 1 and values != [value] and (old is None or old.values(name) == values):
+                changes.setdefault(index, []).append((_value_token(group, name), quote(value)))
     if not changes:
         return after
     result = after.replace(changes)
