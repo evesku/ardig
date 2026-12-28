@@ -70,6 +70,7 @@ jobs:
             pytest
             pytest-xdist
             pyyaml
+            ${{ matrix.pin }}
           init-shell: bash
       - run: python .github/finn_qgis.py
       # Uten QGIS hoppes testene av kartvinduet over, så da må jobben stoppe her.
