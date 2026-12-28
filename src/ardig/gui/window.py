@@ -5,8 +5,8 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-from qgis.core import QgsPointXY, QgsProject, QgsSettings
-from qgis.gui import QgsCredentialDialog, QgsMapCanvas
+from qgis.core import Qgis, QgsPointXY, QgsProject, QgsSettings
+from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence
 from qgis.PyQt.QtWidgets import (
@@ -24,9 +24,9 @@ from qgis.PyQt.QtWidgets import (
 from ..evaluation import ToolRun, affected_groups
 from ..extensions import Registry, load_registry
 from ..session import Session
-from ..rules import Specification, object_value
+from ..rules import AllowedCombinations, Specification, object_value
 from ..sosi import Document, SosiError
-from ..topology import surface_area
+from ..topology import EditRejected, surface_area
 from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
@@ -48,6 +48,7 @@ class Window(QMainWindow):
         self._finder: VertexFinder | None = None
         self._tool: MoveTool | None = None
         self._pointer: QgsPointXY | None = None
+        self._editing = False
         self._registry, errors = load_registry()
 
         self.canvas = QgsMapCanvas(self)
@@ -93,7 +94,15 @@ class Window(QMainWindow):
         for action in (self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
 
+        self._selected: int | None = None
+        """Gruppenummeret til den valgte flaten."""
+        self._outline = QgsRubberBand(self.canvas, Qgis.GeometryType.Polygon)
+        self._outline.setFillColor(QColor(0, 0, 0, 0))
+        self._outline.setStrokeColor(QColor(0, 90, 200))
+        self._outline.setSecondaryStrokeColor(QColor(255, 255, 255))
+        self._outline.setWidth(3)
         self._surface = SurfacePanel()
+        self._surface.editor.chosen.connect(self._change_properties)
         self._legend = Legend()
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
@@ -143,6 +152,7 @@ class Window(QMainWindow):
         self._remarks_changed()
         self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
+        self._tool.clicked.connect(self._click)
         self._tool.message.connect(self._tool_message)
         self._tool.rejected.connect(self._surface.show_rejected)
         self.canvas.setMapTool(self._tool)
@@ -253,6 +263,48 @@ class Window(QMainWindow):
         self._surface.show_change(changes, [problem.message for problem in problems])
         return ". ".join([*parts, *result.messages])
 
+    def _click(self, point: QgsPointXY | None) -> None:
+        self._select(self._layers.surface_at(point) if point else None)
+        self._show_surface(self._pointer)
+
+    def _select(self, index: int | None) -> None:
+        """Velg flaten som skal kunne endres. None fjerner valget."""
+        self._selected = index
+        self._outline.reset(Qgis.GeometryType.Polygon)
+        rule = None
+        if index is not None:
+            self._outline.setToGeometry(self._layers.outline(index), self._layers.surfaces)
+            rule, values = self._editable(index)
+            if rule:
+                self._surface.editor.edit(rule, self.session.specification.codes, values)
+            else:
+                self.statusBar().showMessage("Egenskapene til flaten kan ikke endres her")
+        self._editing = rule is not None
+        self._surface.set_editing(self._editing)
+
+    def _editable(self, index: int) -> tuple[AllowedCombinations | None, list[str]]:
+        """Regelen for lovlige valg og verdiene nå. Uten regel når en verdi mangler."""
+        group, specification = self.session.document.groups[index], self.session.specification
+        rule = specification.combinations_for(group) if specification else None
+        values = [object_value(group, name) for name in rule.properties] if rule else []
+        return (None, []) if None in values else (rule, values)
+
+    def _change_properties(self, values: dict[str, str]) -> None:
+        serial = self.session.document.groups[self._selected].serial
+        try:
+            result = self.session.run(
+                "endre", {"objekt": serial, "sett": [f"{name}={value}" for name, value in values.items()]}
+            )
+        except (EditRejected, SosiError) as error:
+            self._select(self._selected)
+            self.statusBar().showMessage(f"Ikke endret. {error}")
+            return
+        self._show(self.session.previous)
+        codes = self.session.specification.codes
+        names = [codes.get(name, {}).get(value, value) for name, value in values.items()]
+        new = [str(problem) for problem in (*result.new.rules, *result.new.findings)]
+        self.statusBar().showMessage(". ".join([f"Flate {serial} er endret: {', '.join(names)}", *new]))
+
     def _show(self, before: Document) -> None:
         document = self.session.document
         changed = affected_groups(before, document)
@@ -260,6 +312,9 @@ class Window(QMainWindow):
             raise RuntimeError("Kartet kan ikke vise nye eller fjernede objekter ennå")
         self._layers.update(document, changed)
         self._finder.update(document, changed)
+        self._legend.fill(self._layers.area_types)
+        if self._selected in changed:
+            self._select(self._selected)
         self._show_surface(self._pointer)
         self._refresh_actions()
 
@@ -306,18 +361,20 @@ class Window(QMainWindow):
         self.canvas.setLayers([*layers, *self._background.layers])
 
     def _show_surface(self, point: QgsPointXY | None) -> None:
-        """Vis arealtype og areal for flaten under pekeren."""
+        """Vis den valgte flaten i panelet, og ellers den under pekeren."""
         self._pointer = point
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
-        index = self._layers.surface_at(point) if self._layers and point else None
+        index = self._selected
+        if index is None and self._layers and point:
+            index = self._layers.surface_at(point)
         if index is None:
             self._surface.clear()
             return
         group = self.session.document.groups[index]
         values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
         remarks = [problem.message for problem in self._layers.remarks.get(index, ())]
-        self._surface.show_surface(group.serial, values, self._layers.areas.get(index), remarks)
+        self._surface.show_surface(group.serial, values, self._layers.areas.get(index), remarks, self._editing)
 
     def _switch_theme(self) -> None:
         theme = LIGHT if self._theme is DARK else DARK
@@ -359,6 +416,7 @@ class Window(QMainWindow):
         self._tool.dispose()
         self.canvas.setLayers([])
         self._background.close_layers()
+        self._select(None)
         self._show_surface(None)
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = None

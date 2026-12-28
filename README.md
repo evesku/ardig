@@ -13,6 +13,8 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 
 Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
+Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
+
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
@@ -99,7 +101,7 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 
 ## Begrensninger
 
-- Kartvinduet kan bare flytte punkt. Egenskaper og utvidelser brukes foreløpig fra kommandolinjen.
+- Kartvinduet kan flytte punkt og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Verktøy kan endre objekter som finnes, men kjernen har ennå ingen funksjon for å legge til eller fjerne objekter.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.

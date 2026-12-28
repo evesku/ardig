@@ -27,7 +27,7 @@ from ..sosi import Document, SosiError
 from ..topology import CURVES, Problem, ring_coordinates, surface_area
 from .style import area_label, area_labeling, curve_renderer, remark_symbol, surface_renderer
 
-AREA_FIELD = 2
+TYPE_FIELD, AREA_FIELD = 1, 2
 
 
 class DocumentLayers:
@@ -90,19 +90,25 @@ class DocumentLayers:
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
         self._mark(document, groups)
+        new_types: set[str] = set()
         for layer in (self.surfaces, self.curves):
-            changed, areas = {}, {}
+            changed, values = {}, {}
             for index in groups:
                 target, feature = self._features.get(index, (None, 0))
                 if target is layer:
                     changed[feature] = self._geometry(document, index) or QgsGeometry()
-                    areas[feature] = {AREA_FIELD: self._area(document, index)}
+                    kind = object_value(document.groups[index], "ARTYPE") or ""
+                    values[feature] = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index)}
+                    new_types |= {kind} - self.area_types if layer is self.surfaces else set()
             if changed:
                 layer.dataProvider().changeGeometryValues(changed)
                 if layer is self.surfaces:
-                    layer.dataProvider().changeAttributeValues(areas)
+                    layer.dataProvider().changeAttributeValues(values)
                 layer.updateExtents()
                 layer.triggerRepaint()
+        if new_types:
+            self.area_types |= new_types
+            self.surfaces.setRenderer(surface_renderer(self.area_types))
 
     def _mark(self, document: Document, groups: Iterable[int]) -> None:
         """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
@@ -130,6 +136,11 @@ class DocumentLayers:
         if old or features:
             self.marked.updateExtents()
             self.marked.triggerRepaint()
+
+    def outline(self, index: int) -> QgsGeometry:
+        """Formen til flaten med dette gruppenummeret."""
+        layer, feature = self._features[index]
+        return layer.getFeature(feature).geometry()
 
     def surface_at(self, point: QgsPointXY) -> int | None:
         """Gruppenummeret til flaten på dette stedet i kartet."""

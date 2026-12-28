@@ -8,8 +8,8 @@ dokumentet. En regel for en flate kan bruke kurvene rundt den og naboflatene.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from importlib import resources
 from itertools import product
@@ -48,6 +48,16 @@ class Specification:
     name: str
     version: str
     rules: tuple[Rule, ...]
+    codes: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    """Navnene på kodene for hver egenskap, til visning."""
+
+    def combinations_for(self, group: Group) -> AllowedCombinations | None:
+        """Regelen som sier hvilke verdier objektet kan ha sammen."""
+        object_type = object_value(group, "OBJTYPE")
+        for rule in self.rules:
+            if isinstance(rule, AllowedCombinations) and rule.object_type == object_type:
+                return rule
+        return None
 
     def check_group(self, document: Document, group: Group) -> list[Problem]:
         object_type = object_value(group, "OBJTYPE")
@@ -101,7 +111,7 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, {"kilde"})
+    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, {"kilde", "koder"})
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
 
@@ -116,7 +126,17 @@ def parse_specification(
         if any(rule_id == other.id for other in rules):
             raise SpecError(f"Regel {rule_id} er definert flere ganger")
         rules.append(rule_types[kind](rule_id, object_type, rest))
-    return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules))
+    codes = _codes(fields.get("koder", {}))
+    return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules), codes)
+
+
+def _codes(data: Any) -> dict[str, dict[str, str]]:
+    if not isinstance(data, dict) or not all(isinstance(names, dict) for names in data.values()):
+        raise SpecError("koder må ha navn på kodene for hver egenskap")
+    return {
+        str(name).upper(): {_code(code, f"koder: {name}"): str(label) for code, label in names.items()}
+        for name, names in data.items()
+    }
 
 
 @dataclass(frozen=True)
@@ -167,16 +187,38 @@ class AllowedCombinations:
         # Finn den første egenskapen som ikke passer med dem foran.
         for i, name in enumerate(self.properties):
             before = tuple(values[:i])
-            possible = {row[i] for row in self.allowed if row[:i] == before}
+            possible = self.options(before)
             if values[i] not in possible:
                 given = " ".join(f"{n} {v}" for n, v in zip(self.properties, before))
                 yield Problem(
                     self.id,
                     str(group),
                     f"{name} {values[i]} er ikke lovlig{f' med {given}' if given else ''}. "
-                    f"Lovlige verdier: {', '.join(sorted(possible))}",
+                    f"Lovlige verdier: {', '.join(possible)}",
                 )
                 return
+
+    def options(self, before: Sequence[str]) -> list[str]:
+        """Lovlige verdier for den neste egenskapen, når de foran har disse verdiene."""
+        count = len(before)
+        return sorted({row[count] for row in self.allowed if row[:count] == tuple(before)})
+
+    def complete(self, chosen: Sequence[str], wanted: Sequence[str | None]) -> list[str | None]:
+        """Fyll ut verdiene etter ``chosen``, som må være lovlige sammen.
+
+        En verdi i ``wanted`` beholdes når den er lovlig, og når bare én verdi er
+        mulig blir den valgt. Resten blir None fra den første som må velges.
+        """
+        values: list[str | None] = list(chosen)
+        while len(values) < len(self.properties):
+            options = self.options(values)
+            if wanted[len(values)] in options:
+                values.append(wanted[len(values)])
+            elif len(options) == 1:
+                values += options
+            else:
+                values += [None] * (len(self.properties) - len(values))
+        return values
 
 
 @dataclass(frozen=True)

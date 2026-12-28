@@ -14,7 +14,7 @@ pytest.importorskip("qgis.gui")
 from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
-from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
+from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
@@ -231,7 +231,7 @@ def test_panel_shows_the_surface_under_the_pointer(window):
     assert shown(window)[:3] == ["Myr", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
     assert shown(window)[-1].endswith(SMALL)
     move_mouse(window, (6600050, 100300))
-    assert shown(window) == ["Pek på en flate i kartet for å se areal og egenskaper."]
+    assert shown(window) == ["Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre."]
 
 
 def test_panel_compares_areas_while_dragging(window):
@@ -293,6 +293,106 @@ def test_small_surfaces_are_marked_while_editing(window, only_areas):
     assert marked() == [7]
     window._remarks.trigger()
     assert window._layers.marked not in window.canvas.layers()
+
+
+def click(window, n, e):
+    move_mouse(window, (n, e))
+    QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, n, e))
+
+
+def choices(window) -> list[str]:
+    return [c.currentText() or c.placeholderText() for c in window._surface.editor.choices.values()]
+
+
+def choose(window, name: str, text: str):
+    choice = window._surface.editor.choices[name]
+    index = choice.findText(text)
+    assert index >= 0, [choice.itemText(i) for i in range(choice.count())]
+    choice.setCurrentIndex(index)
+    choice.activated.emit(index)
+
+
+def test_clicked_surface_can_be_edited(window, only_areas):
+    assert window.open(only_areas)
+    move_mouse(window, (6600050, 100030))
+    assert not window._surface.editor.isVisible()
+    click(window, 6600050, 100030)
+    assert window._surface.editor.isVisible() and window._outline.size() > 0
+    assert choices(window) == ["Fulldyrka jord", "Ikke relevant", "Ikke relevant", "Jorddekt"]
+
+    # Panelet holder på den valgte flaten når pekeren flyttes.
+    move_mouse(window, (6600050, 100150))
+    assert "Flate 5" in shown(window)
+
+    # Grunnforholdet beholdes, og ingenting endres før alt er valgt.
+    before = window.session.document
+    choose(window, "ARTYPE", "Skog")
+    assert choices(window) == ["Skog", "Velg …", "Velg …", "Velg …"]
+    choose(window, "ARTRESLAG", "Barskog")
+    assert window.session.document is before
+    choose(window, "ARSKOGBON", "Høy")
+    assert choices(window) == ["Skog", "Barskog", "Høy", "Jorddekt"]
+    surface = window.session.document.by_serial[5]
+    assert [surface.values(n)[0] for n in ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")] == ["30", "31", "14", "44"]
+    assert message(window).startswith("Flate 5 er endret: Skog, Barskog, Høy")
+    assert {f["serie"]: f["artype"] for f in window._layers.surfaces.getFeatures()}[5] == "30"
+
+    window.undo()
+    assert choices(window)[0] == "Fulldyrka jord"
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+
+def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100150)
+    choose(window, "ARTYPE", "Ferskvann")
+    assert choices(window)[1:] == ["Ikke relevant"] * 3
+    assert "81" in window._layers.area_types
+    assert "Ferskvann" in [window._legend.item(i).text() for i in range(window._legend.count())]
+    assert window._layers.marked.featureCount() == 0  # ferskvann har ingen minstegrense
+    click(window, 6600050, 100150)
+    window._outline.hide()
+    window._labels.setChecked(False)
+    window._labels_changed()
+    assert color_at(window, 6600043, 100143) == (145, 231, 255)
+
+
+def test_escape_and_click_outside_end_editing(window, only_areas):
+    assert window.open(only_areas)
+    for leave in (lambda: QTest.keyClick(window.canvas, Qt.Key.Key_Escape), lambda: click(window, 6600130, 100100)):
+        click(window, 6600050, 100030)
+        choose(window, "ARTYPE", "Skog")
+        leave()
+        assert window._selected is None and not window._surface.editor.isVisible()
+        assert not window.session.can_undo
+
+
+def test_wheel_does_not_change_properties(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    choice = window._surface.editor.choices["ARTYPE"]
+    at = QPointF(5, 5)
+    event = QWheelEvent(
+        at, QPointF(choice.mapToGlobal(at.toPoint())), QPoint(), QPoint(0, -120),
+        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False,
+    )  # fmt: skip
+    QgsApplication.sendEvent(choice, event)
+    assert choice.currentText() == "Fulldyrka jord" and not window.session.can_undo
+
+
+def test_surface_without_every_property_is_only_shown(window):
+    click(window, 6600050, 100030)
+    assert "Flate 5" in shown(window) and not window._surface.editor.isVisible()
+    assert message(window) == "Egenskapene til flaten kan ikke endres her"
+
+
+def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    before = window._outline.asGeometry().area()
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert window._outline.asGeometry().area() < before
+    assert window._surface.editor.isVisible()
 
 
 def color_at(window, n, e) -> tuple[int, int, int]:

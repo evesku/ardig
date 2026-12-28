@@ -165,3 +165,43 @@ def test_minimum_area_is_advisory_on_the_command_line(tmp_path, capsys):
 def test_bad_minimum_areas_are_refused(limits):
     with pytest.raises(SpecError):
         parse_specification(spec(f"type: minsteareal, egenskap: ARTYPE, daa: {limits}"))
+
+
+# Lovlige valg når egenskaper endres
+
+
+def test_every_code_in_the_combinations_has_a_name():
+    rule = AR5.rules[0]
+    for row in rule.allowed:
+        for name, value in zip(rule.properties, row):
+            assert AR5.codes[name][value]
+
+
+def test_options_follow_the_values_in_front():
+    rule = AR5.combinations_for(surface(ARTYPE="30").by_serial[1])
+    assert len(rule.options([])) == 12
+    assert rule.options(["21"]) == ["98"]
+    assert rule.options(["30", "31", "15"]) == ["44", "45"]
+    assert rule.options(["30", "98"]) == []
+
+
+@pytest.mark.parametrize(
+    "chosen, wanted, result",
+    [
+        ("21", "30 31 13 44", "21 98 98 44"),  # grunnforholdet beholdes
+        ("11", "30 31 13 44", "11 98 98 98"),  # bare ett svar er mulig
+        ("30", "21 98 98 44", "30 - - -"),  # treslaget må velges
+        ("30 32", "21 98 98 44", "30 32 - -"),
+        ("30 32 13", "21 98 98 44", "30 32 13 44"),
+        ("60", "30 31 13 44", "60 31 13 45"),
+    ],
+)
+def test_changing_one_value_keeps_what_is_still_allowed(chosen, wanted, result):
+    values = AR5.rules[0].complete(chosen.split(), wanted.split())
+    assert " ".join(value or "-" for value in values) == result
+
+
+@pytest.mark.parametrize("codes", ["3", "{ARTYPE: 3}", "{ARTYPE: {1.5: x}}"])
+def test_bad_code_names_are_refused(codes):
+    with pytest.raises(SpecError):
+        parse_specification(f"koder: {codes}\n" + spec("type: minsteareal, egenskap: ARTYPE, daa: {21: 1}"))
