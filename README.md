@@ -9,7 +9,7 @@ Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelse
 Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 
 - **Windows:** Last ned repoet og dobbeltklikk på `ardig.bat`. Du kan også dra en SOSI-fil og slippe den på `ardig.bat`.
-- **Linux:** Installer QGIS med Python-støtte, og kjør `PYTHONPATH=src python3 -m ardig.gui dinfil.sos`.
+- **Linux:** Installer QGIS med Python-støtte, og kjør `python3 src/start_ardig.py dinfil.sos`.
 
 Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 

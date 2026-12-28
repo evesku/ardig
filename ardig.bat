@@ -12,6 +12,10 @@ if not defined LAUNCH (
   pause
   exit /b 2
 )
-set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
-call "%LAUNCH%" -m ardig.gui %*
+if not exist "%~dp0src\start_ardig.py" (
+  echo Fant ikke resten av ARDig. Pakk ut hele ZIP-filen og start ardig.bat derfra.
+  pause
+  exit /b 2
+)
+call "%LAUNCH%" "%~dp0src\start_ardig.py" %*
 if errorlevel 1 pause

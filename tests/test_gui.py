@@ -1,6 +1,8 @@
 """Kartvinduet, styrt med mus og tastatur. Hoppes over uten QGIS."""
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -180,3 +182,18 @@ def test_closing_asks_about_unsaved_changes(window, monkeypatch, answer, closes)
     choice = getattr(QMessageBox.StandardButton, answer)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: choice)
     assert window.close() is closes
+
+
+def test_starts_from_an_unpacked_folder(tmp_path):
+    # Som på Windows, der QGIS bytter ut PYTHONPATH og mappen er en annen.
+    script = Path(__file__).parent.parent / "src" / "start_ardig.py"
+    code = (
+        "import runpy, sys; from qgis.PyQt.QtCore import QTimer; import qgis.core as core;"
+        "run = core.QgsApplication.exec;"
+        "core.QgsApplication.exec = lambda *a: (QTimer.singleShot(200, core.QgsApplication.quit), run())[1];"
+        f"sys.argv = ['x', {str(FILE)!r}]; runpy.run_path({str(script)!r}, run_name='__main__')"
+    )
+    paths = os.pathsep.join(p for p in sys.path if p and Path(p) != script.parent)
+    env = {**os.environ, "PYTHONPATH": paths}
+    result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
