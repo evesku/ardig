@@ -10,9 +10,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .extensions import ExtensionError, Registry, ToolResult
+from .properties import set_photo_date
 from .rules import Specification
 from .sosi import Document, SosiError
 from .topology import EditRejected, Problem, check_surface
@@ -98,14 +100,22 @@ def run_tool(
     document: Document,
     values: Mapping[str, Any],
     specification: Specification | None = None,
+    photo_date: date | None = None,
 ) -> ToolRun:
     """Kjør et verktøy og kontroller det som ble påvirket.
 
     Gir EditRejected hvis verktøyet lager en ny feil i geometrien. Regelbrudd og
     funn følger med i svaret, så den som kaller kan bestemme.
+
+    Med ``photo_date`` får objektene som er registrert på nytt denne datoen, i
+    egenskapene spesifikasjonen nevner.
     """
+    if photo_date and not (specification and specification.photo_dates):
+        raise SosiError("Fotodato krever en spesifikasjon som sier hvilke datoer som skal settes")
     result = sketch_tool(registry, name, document, values, specification)
     after = result.document
+    if photo_date:
+        after = set_photo_date(document, after, result.registered, specification.photo_dates, photo_date)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)

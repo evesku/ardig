@@ -8,8 +8,9 @@ bestemmer hva som skal skje.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 
 from .rules import Specification
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote
@@ -69,6 +70,33 @@ def set_properties(
         problems=tuple(after),
         new_problems=tuple(problem for problem in after if problem not in before),
     )
+
+
+def set_photo_date(
+    before: Document, after: Document, serials: Iterable[int], names: Iterable[str], photo_date: date
+) -> Document:
+    """Sett fotodatoen på objektene som er registrert på nytt.
+
+    Bare egenskaper objektet har fra før får ny verdi. En dato som selve
+    endringen har satt, blir stående.
+    """
+    if photo_date > date.today():
+        raise SosiError("Fotodatoen kan ikke være frem i tid")
+    names, wanted, text = tuple(names), set(serials), photo_date.strftime("%Y%m%d")
+    changes: dict[int, list[tuple[Token, str]]] = {}
+    for index, group in enumerate(after.groups):
+        if group.serial not in wanted:
+            continue
+        old = before.by_serial.get(group.serial)
+        for name in names:
+            values = group.values(name)
+            if len(values) == 1 and values != [text] and (old is None or old.values(name) == values):
+                changes.setdefault(index, []).append((_value_token(group, name), text))
+    if not changes:
+        return after
+    result = after.replace(changes)
+    result.known_problems = dict(after.known_problems)
+    return result
 
 
 def _value_token(group: Group, name: str) -> Token:

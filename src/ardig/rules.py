@@ -60,6 +60,8 @@ class Specification:
     codes: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     """Navnene på kodene for hver egenskap, til visning."""
     new_boundary: NewBoundary | None = None
+    photo_dates: tuple[str, ...] = ()
+    """Egenskapene som skal ha fotodatoen når et objekt er tegnet eller vurdert på nytt."""
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -121,7 +123,8 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, {"kilde", "koder", "ny_grense"})
+    optional = {"kilde", "koder", "ny_grense", "fotodato"}
+    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
 
@@ -137,7 +140,17 @@ def parse_specification(
             raise SpecError(f"Regel {rule_id} er definert flere ganger")
         rules.append(rule_types[kind](rule_id, object_type, rest))
     codes = _codes(fields.get("koder", {}))
-    return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules), codes, _new_boundary(fields.get("ny_grense")))
+    dates = fields.get("fotodato", [])
+    if not isinstance(dates, list):
+        raise SpecError("fotodato må være en liste med egenskaper")
+    return Specification(
+        name=str(fields["navn"]),
+        version=str(fields["versjon"]),
+        rules=tuple(rules),
+        codes=codes,
+        new_boundary=_new_boundary(fields.get("ny_grense")),
+        photo_dates=tuple(str(name).upper() for name in dates),
+    )
 
 
 def _new_boundary(data: Any) -> NewBoundary | None:

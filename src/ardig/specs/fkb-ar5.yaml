@@ -4,13 +4,15 @@ kilde: https://dokument.geonorge.no/produktspesifikasjoner/fkb-ar5/Versjon 5.0.1
 
 # En grense som tegnes når en flate deles. Koden 4206 er grense mot annet
 # arealressurskartlagt areal. Nøyaktigheten er kravet til stedfesting, 2 meter.
-# Datoene skal egentlig være datoen til flybildet, men den kjenner ikke ARDig.
 ny_grense:
   egenskaper:
     OBJTYPE: ArealressursGrense
     ARAVGRTYPE: 4206
     KVALITET: {DATAFANGSTMETODE: dig, NØYAKTIGHET: 200, SYNBARHET: 0}
   fra_flaten: [DATAFANGSTDATO, VERIFISERINGSDATO, OPPHAV, REGISTRERINGSVERSJON]
+
+# Er grunnlaget flybilde, skal begge være fotodatoen (kapittel 12.1.1).
+fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]
 
 # Navnene er fra AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
 koder:

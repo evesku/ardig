@@ -47,6 +47,8 @@ class Parameter:
 class ToolResult:
     document: Document
     messages: tuple[str, ...] = ()
+    registered: tuple[int, ...] = ()
+    """Serienumrene til objektene som er tegnet eller vurdert på nytt. De får fotodatoen."""
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,8 @@ class Session:
         self.path = Path(path)
         self.registry = registry
         self.specification = specification
+        self.photo_date: date | None = None
+        """Datoen til flybildet. Settes på objektene som endres, når den ikke er None."""
         self.document = Document.read(self.path)
         # Kontrollen huskes i dokumentet, så senere endringer går raskt.
         self.problems = check(self.document)
@@ -43,7 +46,7 @@ class Session:
         return sketch_tool(self.registry, tool, self.document, values, self.specification)
 
     def run(self, tool: str, values: Mapping[str, Any]) -> ToolRun:
-        result = self.preview(tool, values)
+        result = run_tool(self.registry, tool, self.document, values, self.specification, self.photo_date)
         self._undo = [*self._undo, self.document][-UNDO_STEPS:]
         self._redo = []
         self.document = result.document
