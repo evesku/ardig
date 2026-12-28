@@ -3,12 +3,15 @@
 Teksten i filen er fasiten. Leseren deler den i symboler og husker hvor hvert
 symbol står. En endring bytter bare ut de symbolene som faktisk endres, så
 kommentarer, ukjente egenskaper, rekkefølge og linjeskift blir stående urørt.
+
+Hver gruppe har sin egen del av teksten. En endring tolker bare de gruppene på
+nytt som endres, og resten deles med dokumentet før endringen.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
@@ -44,6 +47,7 @@ class Token:
     kind: str
     text: str
     start: int
+    """Plassen i teksten til gruppen."""
     line: int
 
     @property
@@ -82,6 +86,8 @@ class Group:
     name: str
     serial: int | None
     tokens: tuple[Token, ...]
+    text: str
+    """Alt fra gruppenavnet til neste gruppe, også kommentarer."""
 
     def _values(self, name: str) -> Iterator[Token]:
         active = False
@@ -130,6 +136,10 @@ class Group:
             raise SosiError(f"{self}: ufullstendig koordinat")
         return tuple(points)
 
+    @cached_property
+    def coordinates(self) -> tuple[tuple[int, int], ...]:
+        return tuple(point.ne for point in self.points)
+
     def _point(self, tokens: list[Token]) -> Point:
         try:
             return Point(int(tokens[0].text), int(tokens[1].text), tokens[0], tokens[1])
@@ -172,9 +182,8 @@ class Document:
     """En SOSI-fil. Uforanderlig: hver endring gir et nytt dokument."""
 
     def __init__(self, text: str, encoding: str = "utf-8"):
-        self.text = text
         self.encoding = encoding
-        self.groups = _parse_groups(text)
+        self._prefix, self.groups = _parse_groups(text)
         if not self.groups or self.groups[0].name != "HODE":
             raise SosiError("Filen starter ikke med .HODE")
         if self.groups[-1].name != "SLUTT":
@@ -186,6 +195,13 @@ class Document:
             if group.serial in self.by_serial:
                 raise SosiError(f"Serienummer {group.serial} er brukt flere ganger")
             self.by_serial[group.serial] = group
+        self._places = _Places(self.groups)
+        # Kjente feil per flate (gruppenummer), fylt ut av ardig.topology.
+        self.known_problems: dict[int, tuple] = {}
+
+    @cached_property
+    def text(self) -> str:
+        return self._prefix + "".join(group.text for group in self.groups)
 
     @classmethod
     def from_bytes(cls, data: bytes) -> Document:
@@ -246,20 +262,99 @@ class Document:
             int(((Decimal(e) - self.origin[1]) / self.unit).to_integral_value()),
         )
 
-    def replace(self, changes: Iterable[tuple[Token, str]]) -> Document:
-        """Bytt ut enkeltsymboler. All annen tekst beholdes tegn for tegn."""
-        parts: list[str] = []
-        position = 0
-        for token, new_text in sorted(changes, key=lambda change: change[0].start):
-            parts += [self.text[position:token.start], new_text]
-            position = token.end
-        parts.append(self.text[position:])
-        return Document("".join(parts), self.encoding)
+    def groups_at(self, ne: tuple[int, int]) -> list[int]:
+        """Numrene på gruppene som har et punkt på nøyaktig dette stedet.
+
+        Representasjonspunkt i flater regnes ikke med.
+        """
+        return self._places.find(self.groups, ne)
+
+    @cached_property
+    def surfaces_by_curve(self) -> dict[int, tuple[int, ...]]:
+        """Fra serienummeret til en kurve til gruppenumrene på flatene som bruker den."""
+        result: dict[int, tuple[int, ...]] = {}
+        for index, group in enumerate(self.groups):
+            if group.name == "FLATE":
+                for serial in {abs(ref) for ring in group.rings for ref in ring}:
+                    result[serial] = (*result.get(serial, ()), index)
+        return result
+
+    def replace(self, changes: Mapping[int, Iterable[tuple[Token, str]]]) -> Document:
+        """Bytt ut verdier i gruppene med disse numrene. Resten beholdes tegn for tegn.
+
+        Navn, serienummer og ..REF kan ikke endres på denne måten.
+        """
+        groups = list(self.groups)
+        for index, group_changes in changes.items():
+            old = groups[index]
+            parts: list[str] = []
+            position = 0
+            for token, new_text in sorted(group_changes, key=lambda change: change[0].start):
+                parts += [old.text[position:token.start], new_text]
+                position = token.end
+            parts.append(old.text[position:])
+            prefix, parsed = _parse_groups("".join(parts), old.tokens[0].line)
+            if prefix or len(parsed) != 1:
+                raise SosiError(f"{old}: endringen bryter opp gruppen")
+            new = parsed[0]
+            if (new.name, new.serial, new.values("REF")) != (old.name, old.serial, old.values("REF")):
+                raise SosiError(f"{old}: endringen gjelder mer enn verdier")
+            groups[index] = new
+
+        result = object.__new__(Document)
+        result.encoding = self.encoding
+        result._prefix = self._prefix
+        result.groups = tuple(groups)
+        result.by_serial = self.by_serial | {
+            groups[i].serial: groups[i] for i in changes if groups[i].serial is not None
+        }
+        result._places = self._places.after_change(result.groups, changes)
+        result.known_problems = {}
+        if "surfaces_by_curve" in self.__dict__:
+            result.surfaces_by_curve = self.surfaces_by_curve
+        return result
 
 
-def _tokens(text: str) -> Iterator[Token]:
+class _Places:
+    """Oppslag fra koordinat til gruppe.
+
+    Selve registeret bygges sjelden og deles mellom dokumenter. Grupper som er
+    endret siden det ble bygget, undersøkes i tillegg ved hvert oppslag.
+    """
+
+    MAX_CHANGED = 200
+
+    def __init__(self, groups: tuple[Group, ...]):
+        self._source: tuple[Group, ...] = groups
+        self._changed: frozenset[int] = frozenset()
+
+    @cached_property
+    def _register(self) -> dict[tuple[int, int], tuple[int, ...]]:
+        register: dict[tuple[int, int], tuple[int, ...]] = {}
+        for index, group in enumerate(self._source):
+            if group.name not in ("HODE", "FLATE"):
+                for ne in set(group.coordinates):
+                    register[ne] = (*register.get(ne, ()), index)
+        return register
+
+    def after_change(self, groups: tuple[Group, ...], changed: Iterable[int]) -> _Places:
+        relevant = {i for i in changed if groups[i].name not in ("HODE", "FLATE")}
+        result = _Places(self._source)
+        result._changed = self._changed | relevant
+        if "_register" not in self.__dict__ or len(result._changed) > self.MAX_CHANGED:
+            return _Places(groups)
+        result._register = self._register
+        return result
+
+    def find(self, groups: tuple[Group, ...], ne: tuple[int, int]) -> list[int]:
+        candidates = self._changed.union(self._register.get(ne, ()))
+        return [i for i in sorted(candidates) if ne in groups[i].coordinates]
+
+
+def _tokens(text: str, line: int = 1) -> Iterator[tuple[int, Token]]:
+    """Symbolene i teksten, hver med startplassen til gruppen den står i."""
     position = 1 if text.startswith("\ufeff") else 0
-    line = 1
+    base = 0
     while position < len(text):
         match = _TOKEN.match(text, position)
         assert match and match.lastgroup
@@ -267,22 +362,28 @@ def _tokens(text: str) -> Iterator[Token]:
         if kind == "bad":
             raise SosiError(f"Linje {line}: tekst uten avsluttende anførselstegn")
         if kind not in ("space", "comment"):
-            yield Token(kind, match[0], position, line)
+            if kind == "name" and not match[0].startswith(".."):
+                base = position
+            yield base, Token(kind, match[0], position - base, line)
         line += match[0].count("\n")
         position = match.end()
 
 
-def _parse_groups(text: str) -> tuple[Group, ...]:
-    groups: list[list[Token]] = []
-    for token in _tokens(text):
+def _parse_groups(text: str, line: int = 1) -> tuple[str, tuple[Group, ...]]:
+    """Del teksten i det som står før første gruppe, og gruppene."""
+    found: list[tuple[int, list[Token]]] = []
+    for base, token in _tokens(text, line):
         if token.level == 1:
-            groups.append([token])
-        elif groups:
-            groups[-1].append(token)
+            found.append((base, [token]))
+        elif found:
+            found[-1][1].append(token)
         else:
             raise SosiError(f"Linje {token.line}: innhold før .HODE")
-    result = []
-    for tokens in groups:
+    ends = [base for base, _ in found[1:]] + [len(text)]
+    groups = []
+    for (base, tokens), end in zip(found, ends):
         serial = re.fullmatch(r"(\d+):", tokens[1].text) if len(tokens) > 1 else None
-        result.append(Group(tokens[0].name, int(serial[1]) if serial else None, tuple(tokens)))
-    return tuple(result)
+        groups.append(
+            Group(tokens[0].name, int(serial[1]) if serial else None, tuple(tokens), text[base:end])
+        )
+    return text[: found[0][0]] if found else text, tuple(groups)
