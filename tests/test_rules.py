@@ -132,8 +132,90 @@ def test_agricultural_land_keeps_its_own_limit_inside_other_agricultural_land():
     assert small(with_types(_30="21", _60="23")) == [".FLATE 7: 0,40 daa er under minstearealet på 0,5 daa"]
 
 
-def test_official_road_and_water_data_have_no_minimum_area():
-    assert small(with_types(_60="81")) == small(with_types(_60="12")) == []
+@pytest.mark.parametrize("kind, official", [("12", "samf"), ("81", "vann"), ("82", "vann")])
+def test_only_official_road_and_water_data_have_no_minimum_area(kind, official):
+    expected = [".FLATE 7: 0,40 daa er under minstearealet på 0,5 daa"]
+    assert small(inside({"ARTYPE": "30"}, {"ARTYPE": kind, "OPPHAV": official})) == []
+    assert small(inside({"ARTYPE": "30"}, {"ARTYPE": kind, "OPPHAV": "nibio"})) == expected
+    assert small(inside({"ARTYPE": "30"}, {"ARTYPE": kind})) == expected
+    # Grensen inni innmarksbeite er 1 daa, men den gjør ikke kravet strengere.
+    assert small(inside({"ARTYPE": "23"}, {"ARTYPE": kind})) == expected
+    assert small(inside({"ARTYPE": "30"}, {"ARTYPE": "30", "OPPHAV": official})) != []
+
+
+def inside(outer: dict[str, str], inner: dict[str, str]) -> Document:
+    """Filen med nye egenskaper på flate 6, og på flate 7 som ligger inni den."""
+    text = FILE.read_text(encoding="utf-8")
+    start, end = text.split("..ARTYPE 30\n")
+    middle, end = end.split("..ARTYPE 60\n")
+    first, second = ("".join(f"..{name} {value}\n" for name, value in v.items()) for v in (outer, inner))
+    return Document(start + first + middle + second + end)
+
+
+def classes(code: str) -> dict[str, str]:
+    return dict(zip(("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF"), code.split()))
+
+
+@pytest.mark.parametrize(
+    "outer, inner, limit",
+    [
+        # Bonitet: én klasse, to klasser, og impediment
+        ("30 31 13 44", "30 31 12 44", "5"),
+        ("30 31 11 44", "30 31 12 44", "5"),
+        ("30 31 14 44", "30 31 12 44", "2"),
+        ("30 31 11 44", "30 31 13 44", "2"),
+        ("30 31 12 44", "30 31 15 44", "2"),
+        ("30 31 12 44", "30 31 11 44", "2"),
+        ("30 31 13 44", "30 31 11 44", "0,5"),
+        # Treslag og grunnforhold
+        ("30 31 13 44", "30 32 13 44", "5"),
+        ("30 31 13 44", "30 31 13 45", "5"),
+        ("30 31 13 44", "30 31 13 43", "10"),
+        ("30 31 13 44", "30 31 14 43", "5"),
+        ("50 39 11 44", "50 39 11 46", "2"),
+        ("50 39 11 46", "50 39 11 43", "2"),
+        ("50 39 11 43", "50 39 11 44", "2"),
+        ("50 39 11 44", "50 39 11 42", "10"),
+        ("60 39 11 45", "60 31 13 45", "2"),
+        ("21 98 98 44", "21 98 98 45", "4"),
+        ("22 98 98 44", "22 98 98 43", "4"),
+        ("23 39 98 44", "23 31 98 44", "4"),
+    ],
+)
+def test_minimum_area_inside_the_same_land_type(outer, inner, limit):
+    message = f".FLATE 7: 0,40 daa er under minstearealet på {limit} daa når flatene rundt har samme ARTYPE"
+    assert small(inside(classes(outer), classes(inner))) == [message]
+
+
+def test_equal_neighbours_leave_the_ordinary_minimum_area():
+    same = classes("30 31 13 44")
+    assert small(inside(same, same)) == [".FLATE 7: 0,40 daa er under minstearealet på 2 daa"]
+
+
+def test_roads_along_the_surface_do_not_count_as_neighbours():
+    rule = "type: minsteareal, egenskap: ARTYPE, daa: {30: 2}, naboer: {%sgrenser: [{verdi: 30, egenskap: B, daa: 90}]}"
+    text = ".HODE\n..TEGNSETT UTF-8\n..TRANSPAR\n...KOORDSYS 22\n...ORIGO-NØ 0 0\n...ENHET 1\n"
+    lines = {1: "0 0\n100 0", 2: "0 0\n0 100\n100 100\n100 0", 3: "100 0\n200 0\n200 -100\n-100 -100\n-100 0\n0 0"}
+    lines[4] = "0 0\n-100 0\n-100 200\n200 200\n200 0\n100 0"
+    text += "".join(f".KURVE {n}:\n..NØ\n{points}\n" for n, points in lines.items())
+    for number, kind, bonitet, refs in ((5, 30, 1, ":1 :-2"), (6, 30, 2, ":1 :3"), (7, 12, 0, ":2 :4")):
+        text += f".FLATE {number}:\n..OBJTYPE ArealressursFlate\n..ARTYPE {kind}\n..B {bonitet}\n..REF {refs}\n"
+    document = Document(text + ".SLUTT\n")
+    # Flate 6 er også under grensen, men mot kanten av filen vet vi ikke hva som er utenfor.
+    ignoring = small(document, parse_specification(spec(rule % "se_bort_fra: 12, ")))
+    assert ignoring == [".FLATE 5: 10,00 daa er under minstearealet på 90 daa når flatene rundt har samme ARTYPE"]
+    assert small(document, parse_specification(spec(rule % ""))) == []
+
+
+def test_neighbours_are_judged_again_when_the_surface_around_changes():
+    registry, _ = load_registry()
+    document = inside(classes("30 31 13 44"), classes("30 31 11 44"))
+    assert small(document) != []
+    before = inside(classes("21 98 98 44"), classes("30 31 11 44"))
+    assert small(before) == []
+    values = {"objekt": 6, "sett": ["ARTYPE=30", "ARTRESLAG=31", "ARSKOGBON=12"]}
+    changed = run_tool(registry, "endre", before, values, AR5)
+    assert [p.group for p in changed.new.findings] == [".FLATE 7"]
 
 
 def test_minimum_area_follows_moves_and_changes_to_neighbours():
@@ -161,7 +243,24 @@ def test_minimum_area_is_advisory_on_the_command_line(tmp_path, capsys):
     assert "Regelbrudd: 0" in out and "Funn fra R: 1\n  .FLATE 7: 0,40 daa" in out
 
 
-@pytest.mark.parametrize("limits", ["{}, inni: 3", "2", "{21: 0}", "{21: ja}", "{21: .inf}", "{21: 1}, ukjent: 1"])
+@pytest.mark.parametrize(
+    "limits",
+    [
+        "{}, inni: 3",
+        "2",
+        "{21: 0}",
+        "{21: ja}",
+        "{21: .inf}",
+        "{21: 1}, ukjent: 1",
+        "{21: 1}, unntak: {for: {12: samf}}",
+        "{21: 1}, unntak: {egenskap: A, for: 12}",
+        "{21: 1}, naboer: {grenser: 3}",
+        "{21: 1}, naboer: {grenser: [{verdi: 21, egenskap: A}]}",
+        "{21: 1}, naboer: {grenser: [{verdi: 21, egenskap: A, daa: 0}]}",
+        "{21: 1}, naboer: {grenser: [{verdi: 21, egenskap: 3, daa: 1}]}",
+        "{21: 1}, naboer: {grenser: [{verdi: 1.5, egenskap: A, daa: 1}]}",
+    ],
+)
 def test_bad_minimum_areas_are_refused(limits):
     with pytest.raises(SpecError):
         parse_specification(spec(f"type: minsteareal, egenskap: ARTYPE, daa: {limits}"))

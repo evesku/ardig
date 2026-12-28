@@ -80,9 +80,17 @@ regler:
     egenskap: ARTYPE
     daa: {21: 0.5, 30: 2}
     inni: {21: 0.2}      # for andre flater som ligger helt inni denne typen
+    unntak:              # flater som aldri er for små
+      egenskap: OPPHAV
+      for: {12: samf}
+    naboer:              # for flater som ligger inni samme type
+      se_bort_fra: [12]  # typer langs flaten som ikke teller
+      grenser:           # den første som passer for hver egenskap, og den laveste av dem
+        - {verdi: 30, egenskap: ARSKOGBON, er: 11, nabo: [13, 14, 15], daa: 0.5}
+        - {verdi: 30, egenskap: ARSKOGBON, daa: 5}
 ```
 
-Minstearealene er veiledende, så en flate under grensen blir vist som et funn og ikke som et regelbrudd. Samferdsel, ferskvann og hav har ingen grense, for der skal små flater fra offisielle data normalt beholdes. Grensene for nabofigurer som bare har ulik bonitet, treslag eller grunnforhold er ikke med ennå.
+Minstearealene er veiledende, så en flate under grensen blir vist som et funn og ikke som et regelbrudd. Samferdsel, ferskvann og hav har en grense på 0,5 daa, men flater fra offisielle data skal normalt beholdes. ARDig kjenner dem på opphavet `samf` eller `vann`. En flate som ligger inni samme arealtype, og bare skiller seg ut med bonitet, treslag eller grunnforhold, har egne grenser. Grensene som avhenger av om området er lite produktivt eller ligger i fjellet, er ikke med.
 
 `endre` gir egenskaper nye verdier. Alle verdiene settes samlet, og bryter resultatet en regel, blir ingen fil skrevet:
 

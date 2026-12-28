@@ -107,14 +107,44 @@ regler:
       # Snøisbre, ferskvann, hav og ikke kartlagt
       - [[70, 81, 82, 99], 98, 98, 98]
 
-  # Tabell 11 i AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019. Grensene er veiledende.
-  # Samferdsel, ferskvann og hav er ikke med, for mindre flater fra offisielle
-  # veg- og vanndata skal normalt beholdes. Grensene for nabofigurer som bare har
-  # ulik bonitet, treslag eller grunnforhold er heller ikke med.
+  # Tabell 11 og kapittel 4 til 7 i AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
+  # Grensene er veiledende. Ikke med: 5 daa for myr i lite produktive områder og
+  # 25 daa for åpen fastmark i fjellet, for det går ikke fram av egenskapene.
   - id: AR5-MINSTEAREAL
     type: minsteareal
     objekttype: ArealressursFlate
     egenskap: ARTYPE
-    daa: {11: 2, 21: 0.5, 22: 0.5, 23: 0.5, 30: 2, 50: 2, 60: 2, 70: 25, 99: 2}
+    daa: {11: 2, 12: 0.5, 21: 0.5, 22: 0.5, 23: 0.5, 30: 2, 50: 2, 60: 2, 70: 25, 81: 0.5, 82: 0.5, 99: 2}
+    # Små flater fra offisielle veg- og vanndata skal normalt beholdes.
+    unntak:
+      egenskap: OPPHAV
+      for: {12: samf, 81: vann, 82: vann}
     # Annet enn jordbruksareal som ligger helt inni jordbruksareal.
     inni: {21: 0.2, 22: 0.5, 23: 1}
+    # Flater som ligger inni samme arealtype, og bare er skilt ut av andre egenskaper.
+    # Er det flere forskjeller, gjelder den laveste grensen.
+    naboer:
+      # Samferdsel, ferskvann og hav langs flaten endrer ikke dette.
+      se_bort_fra: [12, 81, 82]
+      grenser:
+        # Jordbruksareal
+        - {verdi: [21, 22, 23], egenskap: ARGRUNNF, daa: 4}
+        - {verdi: 23, egenskap: ARTRESLAG, daa: 4}
+        # Treslag
+        - {verdi: [30, 60], egenskap: ARTRESLAG, daa: 5}
+        # Impediment inni middels bonitet eller bedre, og inni lav
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 11, nabo: [13, 14, 15], daa: 0.5}
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 11, nabo: 12, daa: 2}
+        # Minst to bonitetsklasser forskjell, og ellers én
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 12, nabo: [14, 15], daa: 2}
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 13, nabo: [11, 15], daa: 2}
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 14, nabo: [11, 12], daa: 2}
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, er: 15, nabo: [11, 12, 13], daa: 2}
+        - {verdi: [30, 50, 60], egenskap: ARSKOGBON, daa: 5}
+        # Grunnforhold i skog: organiske jordlag, og ellers
+        - {verdi: 30, egenskap: ARGRUNNF, er: 45, daa: 5}
+        - {verdi: 30, egenskap: ARGRUNNF, daa: 10}
+        # Grunnforhold på åpen fastmark: jorddekt og konstruert, og ellers
+        - {verdi: 50, egenskap: ARGRUNNF, er: [44, 46], daa: 2}
+        - {verdi: 50, egenskap: ARGRUNNF, nabo: 46, daa: 2}
+        - {verdi: 50, egenskap: ARGRUNNF, daa: 10}

@@ -350,7 +350,7 @@ def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas
     assert choices(window)[1:] == ["Ikke relevant"] * 3
     assert "81" in window._layers.area_types
     assert "Ferskvann" in [window._legend.item(i).text() for i in range(window._legend.count())]
-    assert window._layers.marked.featureCount() == 0  # ferskvann har ingen minstegrense
+    assert window._layers.marked.featureCount() == 1  # 0,4 daa er for lite uten opphav fra vanndata
     click(window, 6600050, 100150)
     window._outline.hide()
     window._labels.setChecked(False)
