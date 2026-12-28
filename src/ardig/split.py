@@ -253,10 +253,16 @@ def _trace(edges: list[int], old: list[_Ring], coordinates: Callable[[int], Sequ
 
     inside: list[list[tuple[list[int], int, _Ring]]] = [[] for _ in outers]
     for hole in holes:
-        owner = next((i for i, outer in enumerate(outers) if _ring_inside(hole[2], outer[2])), None)
-        if owner is None:
+        around = [
+            (outer[1], i)
+            for i, outer in enumerate(outers)
+            # Øya rundt en del har de samme kantene som delen, og ligger ikke i den.
+            if set(outer[0]) != set(_reversed(hole[0])) and _ring_inside(hole[2], outer[2])
+        ]
+        if not around:
             raise SosiError("En øy havnet utenfor delene")
-        inside[owner].append(hole)
+        # En del kan ligge inni en annen. Da hører øya til den innerste.
+        inside[min(around)[1]].append(hole)
 
     # Behold retningene flaten hadde fra før.
     turn_outer = _double_area(old[0].points) < 0

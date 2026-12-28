@@ -166,12 +166,19 @@ class SurfacePanel(QWidget):
 
     def show_split(self, areas: list[Decimal], remarks: list[str]) -> None:
         """Arealet av hver del, den største først."""
-        for widget in (self._hint, self._swatch, self._area, self.editor):
-            widget.hide()
-        self._title("Areal etter deling", "")
         rows = [(f"Del {number}", area_text(area)) for number, area in enumerate(areas, 1)]
         if len(rows) > 4:
             rows = [*rows[:3], (f"og {len(rows) - 3} til", "")]
+        self._show_areas("Areal etter deling", rows, remarks)
+
+    def show_island(self, around: Decimal, island: Decimal, remarks: list[str]) -> None:
+        rows = [("Ny flate", area_text(island)), ("Flaten rundt", area_text(around))]
+        self._show_areas("Areal av ny flate", rows, remarks)
+
+    def _show_areas(self, title: str, rows: list[tuple[str, str]], remarks: list[str]) -> None:
+        for widget in (self._hint, self._swatch, self._area, self.editor):
+            widget.hide()
+        self._title(title, "")
         self._fill(rows)
         self._show_remarks(remarks)
 
