@@ -75,7 +75,7 @@ class RedrawTool(LineTool):
     def show_result(self, result: ToolRun | None) -> None:
         """Vis linjestykkene som blir nye, og dem som forsvinner."""
         before = self._session.document
-        old, new = (set(), set()) if result is None else _changed_segments(before, result.document)
+        old, new = (set(), set()) if result is None else changed_segments(before, result.document)
         for band, segments in ((self._new, new - old), (self._old, old - new)):
             band.reset(Qgis.GeometryType.Line)
             for number, segment in enumerate(segments):
@@ -87,7 +87,7 @@ class RedrawTool(LineTool):
 Segments = set[tuple[NE, NE]]
 
 
-def _changed_segments(before: Document, after: Document) -> tuple[Segments, Segments]:
+def changed_segments(before: Document, after: Document) -> tuple[Segments, Segments]:
     """Linjestykkene i kurvene som er ulike i de to dokumentene."""
     changed = [
         (old, new)

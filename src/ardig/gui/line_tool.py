@@ -64,8 +64,7 @@ class LineTool(QgsMapTool):
 
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         """Stedet på grensen like ved, og om det finnes. Uten et slikt sted er svaret punktet selv."""
-        found = self._layers.nearest_boundary(point, REACH * self.canvas().mapUnitsPerPixel())
-        return (point, False) if found is None else (found, True)
+        return self._layers.nearest_boundary(point, REACH * self.canvas().mapUnitsPerPixel())
 
     def sketch(self, line: list[QgsPointXY]):
         """Resultatet med denne linjen, uten å endre dokumentet. Gir SosiError eller EditRejected."""

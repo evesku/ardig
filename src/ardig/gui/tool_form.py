@@ -15,6 +15,7 @@ PICK_HINTS = {
     "kurve": "Klikk på grensen i kartet",
     "sted": "Klikk på stedet i kartet",
     "linje": "Klikk ut linjen i kartet. Høyreklikk eller Enter avslutter",
+    "ny grense": "Klikk ut den nye grensen over den gamle. Høyreklikk eller Enter bruker den, og Backspace angrer siste punkt",
 }
 
 
@@ -109,6 +110,10 @@ class ToolForm(QWidget):
         """Be om det første feltet som er tomt og kan hentes i kartet."""
         empty = (p.name for p in self.tool.parameters if p.pick and not self.fields[p.name].text())
         self._ask(next(empty, None))
+
+    def values(self) -> dict[str, Any]:
+        """Verdiene slik de står nå. Gir feilen fra typen når en av dem ikke kan leses."""
+        return {p.name: parse(p, self.fields[p.name].text()) for p in self.tool.parameters}
 
     def submit(self) -> None:
         values = {}
