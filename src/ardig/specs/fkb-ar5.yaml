@@ -1,0 +1,34 @@
+navn: FKB-AR5
+versjon: 5.0.1
+kilde: https://dokument.geonorge.no/produktspesifikasjoner/fkb-ar5/Versjon 5.0.1/fkb-ar5-501.pdf
+
+regler:
+  # Vedlegg C i produktspesifikasjonen: 106 lovlige kombinasjoner.
+  # En liste på en plass betyr at hver av verdiene er lovlig der.
+  - id: AR5-KLASSE
+    type: lovlige_kombinasjoner
+    objekttype: ArealressursFlate
+    egenskaper: [ARTYPE, ARTRESLAG, ARSKOGBON, ARGRUNNF]
+    lovlige:
+      # Bebygd og samferdsel
+      - [[11, 12], 98, 98, 98]
+      # Fulldyrka jord
+      - [21, 98, 98, [44, 45]]
+      # Overflatedyrka jord
+      - [22, 98, 98, [43, 44, 45]]
+      # Innmarksbeite
+      - [23, [31, 32, 33, 39, 99], 98, [43, 44, 45]]
+      # Skog: impediment, lav, middels, høy og særs høy bonitet
+      - [30, [31, 32, 33], 11, [41, 42, 43, 44, 45]]
+      - [30, [31, 32, 33], [12, 13], [41, 43, 44, 45]]
+      - [30, [31, 32, 33], 14, [43, 44, 45]]
+      - [30, [31, 32, 33], 15, [44, 45]]
+      # Åpen fastmark
+      - [50, 39, 11, [41, 42, 43, 44, 46]]
+      - [50, 39, [13, 14], [43, 44]]
+      - [50, 39, 15, 44]
+      # Myr, med og uten skog
+      - [60, [31, 32, 33], [11, 12, 13, 14, 15], 45]
+      - [60, 39, 11, 45]
+      # Snøisbre, ferskvann, hav og ikke kartlagt
+      - [[70, 81, 82, 99], 98, 98, 98]
