@@ -211,9 +211,9 @@ class SurfaceTool(LineTool):
     """Et verktøy som lager en ny flate av en som finnes."""
 
     surface = 0
-    """Gruppenummeret til flaten linjen deler eller ligger i."""
+    """Gruppenummeret til flaten linjen deler."""
     new_class: dict[str, str] | None = None
-    """Egenskapene den nye flaten får. None gir den de samme som flaten den kommer fra."""
+    """Egenskapene den nye flaten får. None gir den de samme som flaten den tar mest av."""
 
 
 def line_values(line: list[QgsPointXY]) -> list[Decimal]:

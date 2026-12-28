@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
-from .island import add_island
+from .island import add_surface
 from .merge import merge_surfaces
 from .properties import set_properties
 from .redraw import redraw_boundary
@@ -92,10 +92,9 @@ def register(registry: Registry) -> None:
     registry.add_tool(
         Tool(
             "ny-flate",
-            "tegn en ny flate inni en annen",
+            "tegn en ny flate over dem som finnes",
             island,
             (
-                Parameter("i", int, "serienummeret til flaten rundt"),
                 Parameter("linje", number, "punktene rundt den nye flaten", count=None, labels=("NORD ØST",)),
             ),
             uses_specification=True,
@@ -172,17 +171,23 @@ def redraw(document: Document, linje: list[Decimal]) -> ToolResult:
 
 def island(
     document: Document,
-    i: int,
     linje: list[Decimal],
     specification: Specification | None,
     klasse: Mapping[str, str] | None = None,
 ) -> ToolResult:
     """Den nye flaten får egenskapene i ``klasse``, som kartvinduet bruker."""
-    result = add_island(document, i, _line(document, linje), _new_boundary(document, i, specification))
+    result = add_surface(
+        document,
+        _line(document, linje),
+        lambda surface: _new_boundary(document, surface.serial, specification),
+    )
+    messages = [f"Ny flate {result.surface}", f"Nye grenser: {_list(result.boundaries)}"]
+    if result.kept:
+        messages.append(f"Urørte flater innenfor linjen: {_list(result.kept)}")
     return ToolResult(
         _with_class(result.document, result.surface, klasse),
-        (f"Ny flate {result.surface} i flate {i}", f"Nye grenser: {result.boundary}"),
-        (result.surface, result.boundary),
+        tuple(messages),
+        (result.surface, *result.boundaries),
     )
 
 

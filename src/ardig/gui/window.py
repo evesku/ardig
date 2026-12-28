@@ -127,7 +127,7 @@ class Window(QMainWindow):
         self._redraw.setToolTip("Tegn en ny grense over den gamle. Den kan gå forbi punkter der flere grenser møtes")
         self._island = bar.addAction("Ny flate", self._island_changed)
         self._island.setCheckable(True)
-        self._island.setToolTip("Tegn en ny flate inni en som finnes")
+        self._island.setToolTip("Tegn en ny flate. Den kan gå over flere som finnes")
         self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
@@ -609,21 +609,34 @@ class Window(QMainWindow):
         self._island_tool.start()
 
     def _show_island(self, result: ToolResult | None) -> None:
-        """Arealet av den nye flaten og flaten rundt mens den tegnes."""
+        """Arealet av den nye flaten, og hva som er igjen av de andre, mens den tegnes."""
         if result is None:
             self._show_surface(self._pointer)
             return
-        document = result.document
-        parts = self._parts(document, self._island_tool.surface)
-        around, island = (surface_area(document, part) for part in parts)
-        self._surface.show_island(around, island, self._remarks_for(document, parts))
-        self.statusBar().showMessage(f"Høyreklikk eller Enter lager en flate på {area_text(island)}")
+        document, old = result.document, self.session.document
+        *_, new, _ = document.groups  # den nye flaten står sist, foran .SLUTT
+        changed = [
+            (index, group)
+            for index, (before, group) in enumerate(zip(old.groups[:-1], document.groups))
+            if group is not before and index in self._layers.areas
+        ]
+        changes = [
+            (group.serial, object_value(group, "ARTYPE") or "", self._layers.areas[index], surface_area(document, group))
+            for index, group in changed
+        ]
+        changes = [change for change in changes if change[2] != change[3]]
+        extra = [group for group in document.groups[len(old.groups) - 1 : -1] if group.name == "FLATE"]
+        area = surface_area(document, new)
+        remarks = self._remarks_for(document, [*(group for _, group in changed), *extra])
+        self._surface.show_island(area, changes, remarks)
+        given = f", og blir {self._quick.name(self._new_class)}" if self._new_class else ""
+        self.statusBar().showMessage(f"Den nye flaten er på {area_text(area)}{given}. Høyreklikk eller Enter lager den")
 
     def _after_island(self, result: ToolRun) -> None:
         self._show(self.session.previous)
         new = max(self._layers.areas)
         text = f"{result.messages[0]} er på {area_text(self._layers.areas[new])}"
-        self._finish_new(new, text, "Den", result)
+        self._finish_new(new, ". ".join([text, *result.messages[2:]]), "Den", result)
 
     def _finish_new(self, new: int, text: str, which: str, result: ToolRun) -> None:
         """Velg den nye flaten. Verktøyet er fortsatt på, for det er ofte flere som skal tegnes."""
