@@ -406,6 +406,103 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     assert "Flate 6" in shown(window)
 
 
+NAMES = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
+
+
+def values(window, serial) -> str:
+    return " ".join(window.session.document.by_serial[serial].values(name)[0] for name in NAMES)
+
+
+def test_one_key_sets_the_whole_class(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    QTest.keyClick(canvas, key.Key_4)
+    assert values(window, 5) == "30 31 13 44"
+    assert message(window).startswith("Flate 5 er endret: Skog, Barskog, Middels")
+    window.undo()
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+    # Uten en valgt flate gjelder tasten den under pekeren, men ikke etter at pekeren har forlatt kartet.
+    QTest.keyClick(canvas, key.Key_Escape)
+    move_mouse(window, (6600050, 100030))
+    QTest.keyClick(canvas, key.Key_9)
+    assert values(window, 5) == "11 98 98 98" and window._selected is None
+    QgsApplication.sendEvent(canvas, QEvent(QEvent.Type.Leave))
+    QTest.keyClick(canvas, key.Key_1)
+    assert values(window, 5) == "11 98 98 98" and message(window).startswith("Velg en flate først")
+
+    # V gjentar den forrige på begge de valgte flatene.
+    click(window, 6600020, 100180)
+    click(window, 6600050, 100150, Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(canvas, key.Key_V)
+    assert values(window, 6) == values(window, 7) == "11 98 98 98"
+
+
+def test_class_is_fetched_from_the_surface_under_the_pointer(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    QTest.keyClick(canvas, key.Key_V)
+    assert message(window).startswith("Ingen klasse å gjenta")
+    click(window, 6600050, 100030)
+    move_mouse(window, (6600020, 100180))
+    QTest.keyClick(canvas, key.Key_C)
+    assert values(window, 5) == values(window, 6) == "30 31 13 44"
+
+    # Uten andre valgte flater blir klassen bare husket.
+    QTest.keyClick(canvas, key.Key_Escape)
+    move_mouse(window, (6600050, 100150))
+    before = window.session.document
+    QTest.keyClick(canvas, key.Key_C)
+    assert window.session.document is before and message(window) == "Hentet Myr, ikke tresatt, impediment, organiske jordlag"
+    move_mouse(window, (6600050, 100030))
+    QTest.keyClick(canvas, key.Key_V)
+    assert values(window, 5) == "60 39 11 45"
+
+
+def test_class_is_not_set_while_a_tool_is_in_use(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    QTest.keyClick(window.canvas, Qt.Key.Key_4)
+    assert not window.session.can_undo and message(window).startswith("Avslutt verktøyet")
+
+
+def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
+    assert window.open(only_areas)
+    panel = window._quick
+    assert panel.list.item(3).text() == "4  Skog, barskog, middels, jorddekt"
+    click(window, 6600050, 100150)
+    dialog = panel.edit(window._class_of(window._selected), window)
+    dialog.show()
+    dialog.use_button.click()
+    dialog.list.setCurrentRow(1)
+    dialog.clear_button.click()
+    assert not dialog.clear_button.isEnabled()
+    dialog.list.setCurrentRow(3)
+    choice = dialog.editor.choices["ARSKOGBON"]
+    choice.setCurrentIndex(choice.findText("Høy"))
+    choice.activated.emit(choice.currentIndex())
+    dialog.accept()
+    expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
+    assert expected.items() <= panel.classes.items() and 2 not in panel.classes
+    assert panel.list.count() == 8
+
+    again = Window()
+    assert again.open(only_areas) and again._quick.classes == panel.classes
+    again.dispose()
+
+    # Et klikk i listen gir de valgte flatene klassen.
+    click(window, 6600050, 100030)
+    panel.list.itemClicked.emit(panel.list.item(2))
+    assert values(window, 5) == "30 31 14 44"
+
+    dialog = panel.edit(None, window)
+    dialog.reset_button.click()
+    dialog.accept()
+    assert panel.classes == panel.standard and len(panel.classes) == 9
+
+
 def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100150)

@@ -83,6 +83,17 @@ regler:
     type: lovlige_kombinasjoner
     objekttype: ArealressursFlate
     egenskaper: [ARTYPE, ARTRESLAG, ARSKOGBON, ARGRUNNF]
+    # Klassene på tastene 1 til 9 i kartvinduet. Brukeren kan bytte dem ut.
+    hurtigklasser:
+      - [21, 98, 98, 44]  # fulldyrka jord
+      - [22, 98, 98, 44]  # overflatedyrka jord
+      - [23, 39, 98, 44]  # innmarksbeite uten trær
+      - [30, 31, 13, 44]  # barskog, middels bonitet
+      - [30, 32, 13, 44]  # lauvskog, middels bonitet
+      - [30, 33, 13, 44]  # blandingsskog, middels bonitet
+      - [50, 39, 11, 44]  # åpen fastmark
+      - [60, 39, 11, 45]  # myr uten trær
+      - [11, 98, 98, 98]  # bebygd
     lovlige:
       # Bebygd og samferdsel
       - [[11, 12], 98, 98, 98]

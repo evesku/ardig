@@ -17,6 +17,14 @@ Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punkte
 
 Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
+Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
+
+- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem, og blyanten endrer dem.
+- **C** henter klassen fra flaten under pekeren, og gir den til de valgte flatene.
+- **V** gjentar klassen du sist satte eller hentet.
+
+ARDig begynner med klassene under `hurtigklasser` i spesifikasjonen.
+
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
 «Del flate» deler den valgte flaten. Klikk ut en linje fra grense til grense, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Den er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet, og Esc avbryter. Den største delen beholder objektet. Den minste blir valgt, så du kan gi den nye egenskaper med en gang.
@@ -80,6 +88,8 @@ regler:
     egenskaper: [ARTYPE, ARGRUNNF]
     lovlige:
       - [21, [44, 45]]   # en liste betyr at hver av verdiene er lovlig
+    hurtigklasser:       # klassene på tastene 1 til 9 i kartvinduet
+      - [21, 44]
   - id: MINSTEAREAL
     type: minsteareal
     objekttype: ArealressursFlate
