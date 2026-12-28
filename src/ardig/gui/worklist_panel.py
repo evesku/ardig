@@ -29,6 +29,7 @@ class WorklistPanel(QWidget):
         self._footer = QHBoxLayout()
         self._footer.addWidget(self.status, 1)
         layout.addLayout(self._footer)
+        layout.addStretch()
 
     def add_button(self, action, below: bool = False) -> None:
         button = QToolButton()

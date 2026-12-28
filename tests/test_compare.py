@@ -63,6 +63,14 @@ def test_shows_the_image_before_the_newest_and_steps_through_the_years(window, p
     shows(panel, NEWEST)
 
 
+def test_the_image_is_to_the_left_of_the_map(window, panel):
+    shows(panel, OLD)
+    left, right = (part.mapTo(window, QPoint(0, 0)).x() for part in (panel, window.canvas))
+    assert left + panel.width() <= right
+    assert abs(panel.width() - window.canvas.width()) < 10
+    assert not panel.isAncestorOf(window.focusWidget())
+
+
 def test_follows_the_map_and_keeps_the_scale(window, panel):
     shows(panel, OLD)
     window.canvas.zoomScale(1500)

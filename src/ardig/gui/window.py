@@ -46,7 +46,7 @@ from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .merge_tool import MergeTool
 from .move_tool import MoveTool
-from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
+from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, SidePanel, SurfacePanel, Tabs
 from .redraw_tool import RedrawTool
 from .quick_classes import COUNT, Class, QuickClasses
 from .progress import read_progress, write_progress
@@ -62,7 +62,7 @@ from .worklist_panel import WorklistPanel
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
-THEME = "ardig/tema"
+THEME, LEGEND = "ardig/tema", "ardig/tegnforklaring"
 FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
 
@@ -161,8 +161,14 @@ class Window(QMainWindow):
         self._previous = QAction("Forrige merknad", self, triggered=lambda: self._step_remark(False))
         self.addActions([self._next, self._previous])
         buttons = MapButtons(self.canvas)
-        for action in (self._zoom_in, self._zoom_out, self._zoom):
+        self._legend_action = QAction("Tegnforklaring", self, triggered=lambda: self._legend_changed())
+        self._legend_action.setCheckable(True)
+        self._legend_action.setChecked(QgsSettings().value(LEGEND, False, type=bool))
+        for action in (self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
+        self._legend = Legend()
+        self._legend_box = LegendBox(self.canvas, buttons, self._legend)
+        self._legend_box.setVisible(self._legend_action.isChecked())
 
         self._approve = QAction("Godkjenn og gå videre", self, triggered=lambda: self._approve_surface())
         self._approve.setToolTip("Godkjenn flaten i arbeidslisten, eller ruten i skanningen, og gå til den neste")
@@ -229,6 +235,7 @@ class Window(QMainWindow):
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
+            ("tegnforklaring", self._legend_action, ""),
             ("tema", self._theme_action, ""),
             ("hurtigtaster", self._keys_action, ""),
         ):
@@ -266,7 +273,6 @@ class Window(QMainWindow):
         self._outline.setWidth(3)
         self._surface = SurfacePanel()
         self._surface.editor.chosen.connect(self._change_properties)
-        self._legend = Legend()
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
@@ -279,43 +285,52 @@ class Window(QMainWindow):
         self._compare.date_chosen.connect(self._use_photo_date)
         self._compare.hide()
         side = SidePanel()
-        side.add("", self._surface)
-        form = side.add("", self._extensions.form)
+        side.add_fixed(self._surface)
+        self._quick = QuickClasses()
+        self._quick.add_button(self._edit_classes)
+        self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
+        self._show_class_keys()
+        self._quick_section = side.add_fixed(self._quick)
+        self._registration = RegistrationPanel()
+        self._registration_fold = Fold("Registrering", self._registration, inside=False)
+        # Fotodatoen settes på alt som endres, så linjen skal aldri kunne rulles bort.
+        side.add_fixed_fold(self._registration_fold, self._registration)
+        form = side.add(self._extensions.form)
         self._extensions.opened.connect(lambda shown: [widget.setVisible(shown) for widget in form])
         self._extensions.close()
         self._worklist_panel = WorklistPanel()
         for action in (self._back, self._skip, self._approve):
             self._worklist_panel.add_button(action)
         self._worklist_panel.add_button(self._restart, below=True)
-        self._worklist_section = side.add("", self._worklist_panel)
         self._scan_panel = ScanPanel()
         self._scan_panel.add_button(self._scan_action)
         self._scan_panel.add_button(self._restart_scan, below=True)
         self._scan_panel.overview.clicked.connect(lambda n, e: self._center_on(QgsPointXY(e, n)))
         self.canvas.extentsChanged.connect(lambda: self._scan_panel.overview.show_view(self.canvas.extent()))
-        side.add("", self._scan_panel)
-        self._quick = QuickClasses()
-        self._quick.add_button(self._edit_classes)
-        self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
-        self._show_class_keys()
-        self._quick_section = side.add("", self._quick)
-        self._registration = RegistrationPanel()
         self._registration.changed.connect(self._registration_changed)
-        side.add("Registrering", self._registration)
         self._remarks_list = RemarksPanel()
         self._remarks_list.add_button(self._previous)
         self._remarks_list.add_button(self._next)
         self._remarks_list.chosen.connect(self._go_to)
-        side.add("", self._remarks_list)
-        side.add("Tegnforklaring", self._legend)
-        side.add("Bakgrunnskart", self._background)
+        self._tabs = Tabs()
+        self._tabs.add("Arbeidsliste", self._worklist_panel)
+        self._tabs.add("Skanning", self._scan_panel)
+        self._tabs.add("Merknader", self._remarks_list)
+        self._background_fold = Fold("Bakgrunnskart", self._background)
+        # Bare én er åpen om gangen, så resten av panelet beholder plassen.
+        self._registration_fold.opened.connect(self._background_fold.close_content)
+        self._background_fold.opened.connect(self._registration_fold.close_content)
+        self._registration_changed()
+        self._show_background()
+        side.add(self._tabs, 1)
+        side.add(self._background_fold)
         center = QWidget()
         row = QHBoxLayout(center)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         maps = self._maps = QSplitter(Qt.Orientation.Horizontal)
         maps.setChildrenCollapsible(False)
-        for part in (self.canvas, self._compare):
+        for part in (self._compare, self.canvas):
             maps.addWidget(part)
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
@@ -367,12 +382,12 @@ class Window(QMainWindow):
         if progress.get(SCAN):
             self._scan = Scan(session.document)
             self._scan.restore(progress[SCAN])
-        self._scan_panel.fill(self._scan)
+        self._fill_scan()
+        self._tabs.set_available(self._worklist_panel, self._worklist is not None)
         if self._worklist:
             self._worklist.restore(progress.get(WORKLIST))
-            self._worklist_panel.fill(self._worklist)
-        for widget in self._worklist_section:
-            widget.setVisible(self._worklist is not None)
+            self._fill_worklist()
+            self._tabs.show_page(self._worklist_panel)
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -586,6 +601,8 @@ class Window(QMainWindow):
         return ". ".join([*parts, *result.messages])
 
     def _registration_changed(self) -> None:
+        summary = self._registration.summary
+        self._registration_fold.set_summary(summary or "av", bool(summary))
         if self.session:
             self.session.photo_date = self._registration.date
             self.session.registration = self._registration.values
@@ -1005,7 +1022,7 @@ class Window(QMainWindow):
         self._fill_remarks()
         if self._worklist:
             self._worklist.update(document)
-            self._worklist_panel.fill(self._worklist)
+            self._fill_worklist()
         if changed.intersection(self._chosen):
             groups = document.groups
             self._choose([i for i in self._chosen if i < len(groups) and groups[i].name == "FLATE"])
@@ -1059,8 +1076,19 @@ class Window(QMainWindow):
         count = len(self._worklist.approved)
         if self._confirm(f"Vil du fjerne godkjenningen av {count} flater, og begynne på arbeidslisten på nytt?"):
             self._worklist.restart()
-            self._worklist_panel.fill(self._worklist)
+            self._fill_worklist()
             self._save_progress()
+
+    def _fill_worklist(self) -> None:
+        self._worklist_panel.fill(self._worklist)
+        left = len(self._worklist) - len(self._worklist.approved)
+        self._tabs.set_status(self._worklist_panel, f"{left} igjen" if left else "ferdig")
+
+    def _fill_scan(self) -> None:
+        self._scan_panel.fill(self._scan)
+        done = self._scan is not None and self._scan.seen >= self._scan.cells
+        share = f"{int(self._scan.share * 100)} % sett" if self._scan else "ikke startet"
+        self._tabs.set_status(self._scan_panel, "ferdig" if done else share)
 
     def _can_visit(self) -> bool:
         if not self.session:
@@ -1075,7 +1103,8 @@ class Window(QMainWindow):
         return True
 
     def _visit(self, serial: int | None) -> None:
-        self._worklist_panel.fill(self._worklist)
+        self._fill_worklist()
+        self._tabs.show_page(self._worklist_panel)
         if serial is None:
             self.statusBar().showMessage(f"{self._worklist.name}: {self._worklist_panel.status.text()}")
             return
@@ -1156,7 +1185,8 @@ class Window(QMainWindow):
         return Tile(view.center().y(), view.center().x(), view.height(), view.width())
 
     def _show_tile(self, tile: Tile | None) -> None:
-        self._scan_panel.fill(self._scan)
+        self._fill_scan()
+        self._tabs.show_page(self._scan_panel)
         if tile is None:
             self._stop_scanning()
             self.statusBar().showMessage("Hele kartet er sett")
@@ -1178,7 +1208,7 @@ class Window(QMainWindow):
             return
         self._scan.restart()
         self._stop_scanning()
-        self._scan_panel.fill(self._scan)
+        self._fill_scan()
         self._save_progress()
 
     def _confirm(self, question: str) -> bool:
@@ -1191,8 +1221,10 @@ class Window(QMainWindow):
     def _fill_remarks(self) -> None:
         document = self.session.document
         self._remarks_list.fill(document, document.known_problems, self._layers.remarks)
+        self._tabs.set_status(self._remarks_list, str(self._remarks_list.count or "ingen"))
 
     def _step_remark(self, forward: bool) -> None:
+        self._tabs.show_page(self._remarks_list)
         if self.session and self._remarks_list.step(forward) is None:
             self.statusBar().showMessage("Ingen flater har merknader")
 
@@ -1259,6 +1291,8 @@ class Window(QMainWindow):
         self._show_background()
 
     def _show_background(self) -> None:
+        shown = ", ".join(layer.name() for layer in self._background.layers)
+        self._background_fold.set_summary(shown or "ingen", False)
         if not self._layers:
             return
         opacity = self._background.surface_opacity
@@ -1290,6 +1324,11 @@ class Window(QMainWindow):
         values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
         remarks = [problem.message for problem in self._layers.remarks.get(index, ())]
         self._surface.show_surface(group.serial, values, self._layers.areas.get(index), remarks, self._editing)
+
+    def _legend_changed(self) -> None:
+        on = self._legend_action.isChecked()
+        QgsSettings().setValue(LEGEND, on)
+        self._legend_box.setVisible(on)
 
     def _edit_shortcuts(self) -> None:
         ShortcutDialog(self.shortcuts, self._theme, self).exec()
@@ -1323,6 +1362,7 @@ class Window(QMainWindow):
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
+            (self._legend_action, "legend"),
             (self._previous, "previous"),
             (self._next, "next"),
             (self._edit_classes, "edit"),
@@ -1340,6 +1380,8 @@ class Window(QMainWindow):
             # Litt luft mellom ikon og tekst.
             action.setIconText(f" {action.text()}")
         self._scan_panel.overview.set_theme(theme)
+        for fold in (self._registration_fold, self._background_fold):
+            fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
         self._fit_toolbar()
         self.canvas.refresh()
 

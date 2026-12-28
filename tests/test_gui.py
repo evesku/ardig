@@ -6,6 +6,7 @@ import subprocess
 import sys
 import urllib.request
 import weakref
+from datetime import date
 from math import pi, sin
 from pathlib import Path
 
@@ -432,7 +433,8 @@ def test_class_is_not_set_in_the_middle_of_something_else(window, only_areas):
 def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert window.open(only_areas)
     panel = window._quick
-    assert panel.list.item(3).text() == "4  Skog, barskog, middels, jorddekt"
+    assert panel.list.item(3).text() == "4  Barskog"
+    assert panel.list.item(3).toolTip() == "Skog, barskog, middels, jorddekt"
     click(window, 6600050, 100150)
     dialog = panel.edit(window._class_of(window._selected), window)
     dialog.show()
@@ -1247,7 +1249,7 @@ def remarks(window) -> list[str]:
 
 def test_remarks_are_listed_and_can_be_visited(window):
     panel = window._remarks_list
-    assert remarks(window) == ["5", "6", "7"] and panel._title.text() == f"Merknader ({len(remarks(window))})"
+    assert remarks(window) == ["5", "6", "7"] and panel._title.text() == "3 flater"
     groups = window.session.document.groups
     assert {int(serial) for serial in remarks(window)} == {groups[i].serial for i in window._layers.remarks}
     visited = []
@@ -1391,10 +1393,76 @@ def test_approvals_follow_the_file_to_another_machine(window, farm, tmp_path, mo
     assert window.open(other / farm.name) and window._worklist_panel.status.text() == "0 av 3 er godkjent"
 
 
+def tabs(window) -> list[str]:
+    return [button.text().replace("\n", ": ") for button in window._tabs._buttons if button.isVisible()]
+
+
+def test_the_tab_follows_what_the_user_does(window, farm):
+    assert window.open(farm)
+    assert window._worklist_panel.isVisible() and tabs(window)[:2] == ["Arbeidsliste: 3 igjen", "Skanning: ikke startet"]
+    window._approve.trigger()
+    window._approve.trigger()
+    assert tabs(window)[0] == "Arbeidsliste: 2 igjen"
+    window._scan_action.trigger()
+    assert window._scan_panel.isVisible() and not window._worklist_panel.isVisible()
+    window._scan_action.trigger()
+    window._next.trigger()
+    assert window._remarks_list.isVisible() and tabs(window)[2] == f"Merknader: {window._remarks_list.count or 'ingen'}"
+    window._skip.trigger()
+    assert window._worklist_panel.isVisible()
+    window._tabs._buttons[1].click()
+    assert window._scan_panel.isVisible()
+
+
+def test_settings_are_one_line_that_shows_what_applies(window):
+    registration, maps = window._registration_fold, window._background_fold
+    assert (registration.summary, maps.summary) == ("av", "ingen")
+    window._use_photo_date(date(2024, 5, 15))
+    assert registration.summary == "fotodato 15.05.2024" and not window._registration.isVisible()
+    registration.header.click()
+    assert window._registration.isVisible()
+    maps.header.click()
+    assert window._background.isVisible() and not window._registration.isVisible()
+    assert window.open(FILE) and registration.summary == "av"
+
+
+@pytest.mark.parametrize("theme_changes", [0, 1])
+def test_the_side_panel_is_never_wider_than_its_place(window, theme_changes):
+    window._use_photo_date(date(2024, 5, 15))
+    for _ in range(theme_changes):
+        window._switch_theme()
+    for header in (window._registration_fold.header, window._background_fold.header):
+        header.click()
+        QTest.qWait(50)
+        for widget in (window._tabs, window._registration_fold, window._quick):
+            right = widget.mapTo(window, QPoint(widget.width(), 0)).x()
+            assert right <= window.width()
+
+
+def test_the_photo_date_is_visible_in_a_low_window(window):
+    window._use_photo_date(date(2024, 5, 15))
+    window.resize(1000, 600)
+    QTest.qWait(50)
+    header = window._registration_fold.header
+    assert header.visibleRegion().boundingRect().size() == header.size()
+    height = window.height()
+    header.click()
+    QTest.qWait(50)
+    assert window.height() == height and window._registration.use.visibleRegion().boundingRect().height() > 0
+
+
+def test_the_legend_is_shown_on_the_map(window):
+    assert not window._legend.isVisible()
+    window._legend_action.trigger()
+    box = window._legend_box
+    assert window._legend.isVisible() and window.canvas.rect().contains(box.geometry())
+    assert QgsSettings().value("ardig/tegnforklaring", False, type=bool)
+
+
 def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert window.open(farm)
     panel = window._scan_panel
-    assert panel.isVisible() and not panel.overview.isVisible()
+    assert not panel.isVisible()
     window.canvas.zoomScale(700)
     click(window, 6600050, 100150)
     window._scan_action.trigger()
@@ -1420,7 +1488,7 @@ def test_the_whole_map_is_scanned(window, farm, tmp_path):
     window._approve.trigger()
     window._scan_action.trigger()
     assert not window._scan_action.isChecked() and "avsluttet" in message(window)
-    assert window.open(farm) and panel.overview.isVisible() and window._scan.share == share
+    assert window.open(farm) and not panel.overview.isHidden() and window._scan.share == share
     window.canvas.zoomScale(600)
     window._scan_action.trigger()
     window.canvas.zoomScale(500)

@@ -73,6 +73,13 @@ class RegistrationPanel(QWidget):
         """Verdiene som er valgt, for egenskapene som ikke skal beholdes."""
         return {name: value for name, choice in self.choices.items() if (value := choice.currentData())}
 
+    @property
+    def summary(self) -> str:
+        """Hva som settes på det som endres, på én linje. Tomt når alt er av."""
+        parts = [f"fotodato {self.date:%d.%m.%Y}"] if self.date else []
+        parts += [choice.currentText() for choice in self.choices.values() if choice.currentData()]
+        return ", ".join(parts)
+
     def reset(self, specification: Specification | None) -> None:
         """Slå av alt. En ny fil kan være tegnet etter et annet bilde."""
         while item := self._grid.takeAt(0):

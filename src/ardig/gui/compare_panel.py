@@ -230,6 +230,8 @@ class ComparePanel(QWidget):
         self.view.clicked.connect(self._try_again)
         self.choice = Choice()
         self.choice.setToolTip("Flybildene som dekker midten av kartet")
+        # Panelet ligger først i vinduet, men tastene skal gå til kartet når det åpnes.
+        self.choice.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.choice.setMinimumContentsLength(12)
         self.choice.setSizeAdjustPolicy(Choice.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.choice.activated.connect(self._choose)
@@ -237,6 +239,7 @@ class ComparePanel(QWidget):
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
         self.use_date = QPushButton("Bruk fotodatoen")
+        self.use_date.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.use_date.setToolTip("Sett datoen til dette bildet på det du endrer, under «Registrering»")
         self.use_date.clicked.connect(lambda: self.date_chosen.emit(self.shown.date))
 
@@ -248,7 +251,7 @@ class ComparePanel(QWidget):
         below.addWidget(self.status, 1)
         below.addWidget(self.use_date)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(1, 0, 0, 0)
+        layout.setContentsMargins(0, 0, 1, 0)
         layout.setSpacing(0)
         layout.addLayout(self._top)
         layout.addWidget(self.view, 1)
@@ -263,6 +266,7 @@ class ComparePanel(QWidget):
         button = QToolButton()
         button.setDefaultAction(action)
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._top.addWidget(button)
 
     def turn(self, on: bool) -> bool:

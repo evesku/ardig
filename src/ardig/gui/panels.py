@@ -5,15 +5,19 @@ from __future__ import annotations
 from decimal import Decimal
 
 from qgis.core import QgsSymbolLayerUtils
-from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt
-from qgis.PyQt.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import (
+    QButtonGroup,
     QFrame,
     QGridLayout,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QScrollArea,
+    QSizePolicy,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -262,6 +266,27 @@ class FittedList(QListWidget):
         self.setFixedHeight(sum(self.sizeHintForRow(row) for row in range(self.count())) + 4)
 
 
+class ColumnList(FittedList):
+    """En kort liste i to kolonner. Den fylles nedover, som en vanlig liste."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFlow(QListWidget.Flow.TopToBottom)
+        self.setWrapping(True)
+        self.setTextElideMode(Qt.TextElideMode.ElideRight)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self, *_args) -> None:
+        height = max((self.sizeHintForRow(row) for row in range(self.count())), default=0)
+        size = QSize(self.viewport().width() // 2, height)
+        if height and size != self.gridSize():
+            self.setGridSize(size)
+        self.setFixedHeight((self.count() + 1) // 2 * height + 4)
+
+
 class Legend(FittedList):
     def __init__(self):
         super().__init__()
@@ -279,36 +304,233 @@ class Legend(FittedList):
                 self.addItem(item)
 
 
-class SidePanel(QScrollArea):
-    """Seksjoner under hverandre, med overskrift og en tynn strek mellom."""
+class SidePanel(QWidget):
+    """Det som trengs hele tiden står fast øverst. Resten får plassen under, og ruller bare i et lavt vindu."""
 
     def __init__(self):
         super().__init__()
         self.setObjectName("side")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setFixedWidth(WIDTH)
-        self.setWidgetResizable(True)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._fixed = QVBoxLayout()
+        self._fixed.setContentsMargins(20, 16, 20, 10)
+        self._fixed.setSpacing(10)
         body = QWidget()
+        body.setObjectName("sidebody")
         self._layout = QVBoxLayout(body)
-        self._layout.setContentsMargins(20, 16, 20, 14)
-        self._layout.setSpacing(10)
-        self._layout.addStretch(1)
-        self.setWidget(body)
+        self._layout.setContentsMargins(20, 0, 20, 10)
+        self._layout.setSpacing(8)
+        scroll = self._scroll = QScrollArea()
+        scroll.setWidget(body)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(1, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addLayout(self._fixed)
+        layout.addWidget(scroll, 1)
 
-    def add(self, title: str, content: QWidget) -> list[QWidget]:
-        """Legg til en seksjon nederst. Svaret er alt som må skjules når seksjonen skal bort."""
-        end = self._layout.count() - 1
-        widgets = [content]
-        if title:
-            widgets.insert(0, _label("heading", title))
-        if end:
-            rule = _label("rule")
-            rule.setFixedHeight(1)
-            widgets.insert(0, rule)
-        for offset, widget in enumerate(widgets):
-            self._layout.insertWidget(end + offset, widget)
+    def add_fixed(self, content: QWidget) -> list[QWidget]:
+        """Legg til noe som alltid vises. Svaret er alt som må skjules når det skal bort."""
+        widgets = [_rule(), content] if self._fixed.count() else [content]
+        for widget in widgets:
+            self._fixed.addWidget(widget)
         return widgets
+
+    def add_fixed_fold(self, fold: Fold, content: QWidget) -> None:
+        """La linjen alltid vises, mens innholdet åpnes under det faste, der det kan rulles."""
+        self.add_fixed(fold)
+        self._layout.addWidget(content)
+        fold.opened.connect(lambda: self._scroll.verticalScrollBar().setValue(0))
+
+    def add(self, content: QWidget, stretch: int = 0) -> list[QWidget]:
+        """Legg til noe under det faste. Med ``stretch`` får det plassen som er til overs."""
+        rule = _rule()
+        self._layout.addWidget(rule)
+        self._layout.addWidget(content, stretch)
+        if isinstance(content, Fold):
+            # Innholdet får plassen sin først når Qt har regnet ut høyden.
+            content.opened.connect(lambda: QTimer.singleShot(0, lambda: self._scroll.ensureWidgetVisible(content, 0, 10)))
+        return [rule, content]
+
+
+def _rule() -> QLabel:
+    rule = _label("rule")
+    rule.setFixedHeight(1)
+    return rule
+
+
+class Tabs(QWidget):
+    """Paneler på samme plass, for bare ett er i bruk om gangen. Fanene viser hvor mye som gjenstår i hvert."""
+
+    def __init__(self):
+        super().__init__()
+        self._buttons: list[QToolButton] = []
+        self._names: list[str] = []
+        self._pages = QStackedWidget()
+        self._pages.currentChanged.connect(self._fit)
+        self._group = QButtonGroup(self)
+        self._row = QHBoxLayout()
+        self._row.setSpacing(4)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addLayout(self._row)
+        layout.addWidget(self._pages, 1)
+
+    def add(self, name: str, page: QWidget) -> None:
+        button = QToolButton()
+        button.setObjectName("tab")
+        button.setCheckable(True)
+        button.setText(f"{name}\n")
+        button.setAccessibleName(name)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        button.clicked.connect(lambda: self.show_page(page))
+        self._group.addButton(button)
+        self._row.addWidget(button, 1)
+        self._buttons.append(button)
+        self._names.append(name)
+        self._pages.addWidget(page)
+        self._fit()
+        self._buttons[self._pages.currentIndex()].setChecked(True)
+
+    def _fit(self, *_args) -> None:
+        """Bare siden som vises skal bestemme hvor mye plass som trengs."""
+        for number in range(self._pages.count()):
+            shown = number == self._pages.currentIndex()
+            policy = QSizePolicy.Policy.Preferred if shown else QSizePolicy.Policy.Ignored
+            self._pages.widget(number).setSizePolicy(QSizePolicy.Policy.Ignored, policy)
+
+    @property
+    def current(self) -> QWidget:
+        return self._pages.currentWidget()
+
+    def show_page(self, page: QWidget) -> None:
+        self._pages.setCurrentWidget(page)
+        self._buttons[self._pages.currentIndex()].setChecked(True)
+
+    def set_status(self, page: QWidget, status: str) -> None:
+        number = self._pages.indexOf(page)
+        self._buttons[number].setText(f"{self._names[number]}\n{status}")
+
+    def set_available(self, page: QWidget, on: bool) -> None:
+        """Skjul en fane som ikke gjelder for filen."""
+        self._buttons[self._pages.indexOf(page)].setVisible(on)
+        if not on and self.current is page:
+            others = [self._pages.widget(i) for i in range(self._pages.count()) if self._pages.widget(i) is not page]
+            self.show_page(others[0])
+
+
+class Fold(QWidget):
+    """Innstillinger på én linje, som viser hva som gjelder nå. Et klikk åpner dem."""
+
+    opened = pyqtSignal()
+
+    def __init__(self, title: str, content: QWidget, inside: bool = True):
+        """Med ``inside=False`` ligger innholdet et annet sted, og linjen bare viser og skjuler det."""
+        super().__init__()
+        self._content = content
+        self.header = QToolButton()
+        self.header.setObjectName("fold")
+        self.header.setCheckable(True)
+        self.header.setAccessibleName(title)
+        self.header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.header.setFixedHeight(32)
+        self.header.toggled.connect(self._toggled)
+        self._title = title
+        self._summary = ElidedLabel()
+        self._arrow = QLabel()
+        name = _label("heading", title)
+        row = QHBoxLayout(self.header)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        row.addWidget(name)
+        row.addWidget(self._summary, 1)
+        row.addWidget(self._arrow)
+        for label in (name, self._summary, self._arrow):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        layout.addWidget(self.header)
+        if inside:
+            layout.addWidget(content)
+        content.hide()
+
+    def set_summary(self, text: str, active: bool) -> None:
+        """Hva som er valgt. ``active`` framhever det, så det ikke blir glemt."""
+        self._summary.setObjectName("active" if active else "muted")
+        self._summary.setText(text)
+        self._summary.setToolTip(text)
+        self.header.setToolTip(f"{self._title}: {text}")
+        self._summary.style().unpolish(self._summary)
+        self._summary.style().polish(self._summary)
+
+    @property
+    def summary(self) -> str:
+        return self._summary.text()
+
+    def set_icons(self, closed: QIcon, opened: QIcon) -> None:
+        self._icons = (closed, opened)
+        self._show_arrow()
+
+    def close_content(self) -> None:
+        self.header.setChecked(False)
+
+    def _toggled(self, on: bool) -> None:
+        self._content.setVisible(on)
+        self._show_arrow()
+        if on:
+            self.opened.emit()
+
+    def _show_arrow(self) -> None:
+        self._arrow.setPixmap(self._icons[self.header.isChecked()].pixmap(QSize(16, 16)))
+
+
+class ElidedLabel(QLabel):
+    """Høyrestilt tekst som forkortes når den ikke får plass."""
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(20, super().minimumSizeHint().height())
+
+    def paintEvent(self, event) -> None:
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
+        painter.end()
+
+
+class LegendBox(QFrame):
+    """Tegnforklaringen oppå kartet, ved siden av knappene."""
+
+    def __init__(self, canvas, buttons: QWidget, legend: Legend):
+        super().__init__(canvas)
+        self.setObjectName("legendbox")
+        self._buttons, self._legend = buttons, legend
+        legend.setFixedWidth(190)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.addWidget(_label("heading", "Tegnforklaring"))
+        layout.addWidget(legend)
+        for widget in (canvas, buttons, legend):
+            widget.installEventFilter(self)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self._place()
+        return False
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._place()
+
+    def _place(self) -> None:
+        self.adjustSize()
+        beside = self._buttons.geometry()
+        self.move(beside.left() - self.width() - 8, beside.bottom() - self.height() + 1)
 
 
 class MapButtons(QFrame):

@@ -10,7 +10,7 @@ from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetIte
 from ..sosi import Document
 from ..topology import Problem
 
-HEIGHT = 150
+HEIGHT = 70
 INDEX = Qt.ItemDataRole.UserRole
 
 
@@ -26,7 +26,7 @@ class RemarksPanel(QWidget):
         self._buttons.setSpacing(2)
         self._buttons.addWidget(self._title, 1)
         self.list = QListWidget()
-        self.list.setFixedHeight(HEIGHT)
+        self.list.setMinimumHeight(HEIGHT)
         self.list.setUniformItemSizes(True)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.currentItemChanged.connect(self._choose)
@@ -35,12 +35,17 @@ class RemarksPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addLayout(self._buttons)
-        layout.addWidget(self.list)
+        layout.addWidget(self.list, 1)
+        layout.addStretch()
         self._indexes: list[int] = []
         self._texts: list[str] = []
         self._current: int | None = None
         """Gruppenummeret brukeren sist var på, også når merknaden er rettet."""
         self.clear()
+
+    @property
+    def count(self) -> int:
+        return len(self._indexes)
 
     def add_button(self, action) -> None:
         button = QToolButton()
@@ -107,7 +112,7 @@ class RemarksPanel(QWidget):
             self.list.addItem(item)
         self.list.blockSignals(False)
         self.list.setVisible(bool(indexes))
-        self._title.setText(f"Merknader ({len(indexes)})" if indexes else "Ingen merknader")
+        self._title.setText(("1 flate" if len(indexes) == 1 else f"{len(indexes)} flater") if indexes else "Ingen merknader")
         self.list.verticalScrollBar().setValue(place)
         self._mark(self._current)
 

@@ -24,12 +24,13 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..rules import AllowedCombinations, Specification
-from .panels import PROPERTIES, FittedList, swatch
+from .panels import PROPERTIES, ColumnList, swatch
 from .properties_panel import PropertyEditor
 from .style import AREA_TYPES
 
 SETTING = "ardig/hurtigklasser"
 COUNT = 9
+SMALL = QSize(14, 14)
 NUMBER = Qt.ItemDataRole.UserRole
 
 Class = tuple[str, ...]
@@ -38,12 +39,29 @@ Class = tuple[str, ...]
 
 def class_name(rule: AllowedCombinations, codes: Mapping[str, Mapping[str, str]], values: Class) -> str:
     """Navnene på verdiene. Koder som betyr at egenskapen ikke gjelder, er utelatt."""
-    names = []
-    for name, value in zip(rule.properties, values):
-        if name in PROPERTIES and value not in PROPERTIES[name][1]:
-            continue
-        names.append(codes.get(name, {}).get(value, value))
+    names = list(filter(None, (_value_name(name, value, codes) for name, value in zip(rule.properties, values))))
     return ", ".join([*names[:1], *map(str.lower, names[1:])])
+
+
+def short_names(rule: AllowedCombinations, codes: Mapping[str, Mapping[str, str]], classes: Sequence[Class]) -> list[str]:
+    """Det som skiller klassene fra hverandre: arealtypen, eller treslaget når flere har samme arealtype."""
+    names = []
+    for values in classes:
+        alike = [other for other in classes if other[0] == values[0]]
+        differs = [i for i in range(1, len(values)) if len({other[i] for other in alike}) > 1]
+        shown = {name: values[i] for i, name in enumerate(rule.properties) if i in differs}
+        if "ARTRESLAG" not in shown:
+            shown = {rule.properties[0]: values[0]} | shown
+        text = ", ".join(filter(None, (_value_name(name, value, codes) for name, value in shown.items())))
+        names.append(text.removesuffix(" jord"))
+    return [name if names.count(name) == 1 else class_name(rule, codes, c) for name, c in zip(names, classes)]
+
+
+def _value_name(name: str, value: str, codes: Mapping[str, Mapping[str, str]]) -> str:
+    """Navnet på verdien, eller tomt for en kode som betyr at egenskapen ikke gjelder."""
+    if name in PROPERTIES and value not in PROPERTIES[name][1]:
+        return ""
+    return codes.get(name, {}).get(value, value)
 
 
 class QuickClasses(QWidget):
@@ -63,8 +81,9 @@ class QuickClasses(QWidget):
         self._header = QHBoxLayout()
         self._header.setSpacing(2)
         self._header.addWidget(title, 1)
-        self.list = FittedList()
-        self.list.setIconSize(QSize(22, 16))
+        self.list = ColumnList()
+        self.list.setObjectName("quick")
+        self.list.setIconSize(SMALL)
         self.list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -133,8 +152,10 @@ class QuickClasses(QWidget):
 
     def _fill(self) -> None:
         self.list.clear()
-        for number, values in sorted(self.classes.items()):
-            item = _item(self.rule, values, self.name(values), self.devicePixelRatioF())
+        classes = sorted(self.classes.items())
+        names = short_names(self.rule, self._codes, [values for _, values in classes]) if classes else []
+        for (number, values), name in zip(classes, names):
+            item = _item(self.rule, values, name, self.devicePixelRatioF(), SMALL)
             key = self._keys.get(number, "")
             item.setText(f"{key}  {item.text()}" if key else item.text())
             item.setToolTip(self.name(values))
@@ -228,11 +249,11 @@ class QuickClassDialog(QDialog):
         self._fill(self.list.currentRow())
 
 
-def _item(rule: AllowedCombinations, values: Class | None, text: str, ratio: float) -> QListWidgetItem:
+def _item(rule: AllowedCombinations, values: Class | None, text: str, ratio: float, size: QSize = QSize(22, 16)) -> QListWidgetItem:
     item = QListWidgetItem(text)
     code = dict(zip(rule.properties, values or ())).get("ARTYPE")
     if code in AREA_TYPES:
-        item.setData(Qt.ItemDataRole.DecorationRole, swatch(code, ratio))
+        item.setData(Qt.ItemDataRole.DecorationRole, swatch(code, ratio, size))
     return item
 
 
