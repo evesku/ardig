@@ -396,6 +396,124 @@ def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):
     assert window._surface.editor.isVisible()
 
 
+def draw(window, *places):
+    """Klikk ut en linje. Høyreklikk må gjøres etterpå."""
+    for place in places:
+        move_mouse(window, place)
+        QTest.mouseClick(window.canvas.viewport(), LEFT, pos=pixel(window, *place))
+
+
+def right_click(window):
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=QPoint(20, 20))
+    QgsApplication.processEvents()
+
+
+def test_surface_is_split_along_a_drawn_line(window, only_areas):
+    assert window.open(only_areas)
+    assert not window._split.isEnabled()
+    click(window, 6600050, 100030)
+    before = areas(window)
+    window._split.trigger()
+    # Like ved grensen, så endene må festes til den.
+    draw(window, (6600029.5, 100000.5))
+    move_mouse(window, (6600029.5, 100101))
+    assert window._split_tool.valid
+    assert {"Areal etter deling", "Del 1", "Del 2"} <= set(shown(window))
+    assert message(window).startswith("Delene blir 7,") and window.session.document.to_bytes() == only_areas.read_bytes()
+    draw(window, (6600029.5, 100101))
+    right_click(window)
+
+    assert message(window).startswith("Flate 5 er delt i 7,")
+    after = areas(window)
+    assert set(after) - set(before) == {12}
+    assert after[5] + after[12] == pytest.approx(before[5], abs=0.1)
+    assert after[5] > after[12] and after[7] == before[7]
+    # Den minste delen er valgt, så den kan få ny arealtype med en gang.
+    assert not window._split.isChecked() and window.canvas.mapTool() is window._tool
+    assert "Flate 12" in shown(window)
+    choose(window, "ARTYPE", "Bebygd")
+    assert window.session.document.by_serial[12].values("ARTYPE") == ["11"]
+    assert window.session.document.by_serial[5].values("ARTYPE") == ["21"]
+    line = window.session.document.by_serial[11]
+    assert line.values("ARAVGRTYPE") == ["4206"]
+
+    # Den nye grensen kan flyttes som andre grenser.
+    drag(window, (6600100, 100100), (6600100, 100120))
+    assert "Berørte flater" in message(window)
+    for _ in range(3):
+        window.undo()
+    assert areas(window) == before
+    assert window._layers.curves.featureCount() == 4
+    assert window._selected is None
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    for _ in range(3):
+        window.redo()
+    assert set(areas(window)) == {5, 6, 7, 12}
+    assert window._layers.surface_at(QgsPointXY(100050, 6600010)) is not None
+
+
+@pytest.mark.parametrize("width", [1000, 1239, 1280])
+def test_every_button_fits_in_the_toolbar(window, width):
+    window.resize(width, 700)
+    QgsApplication.processEvents()
+    bar = window._bar
+    assert all(bar.widgetForAction(action).isVisible() for action in bar.actions())
+
+
+def test_marks_follow_split_surfaces(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100010)
+    window._split.trigger()
+    draw(window, (6600002, 99990), (6600002, 100110))
+    assert "er under minstearealet på 0,5 daa" in " ".join(shown(window))
+    QTest.keyClick(window.canvas, Qt.Key.Key_Return)
+    marked = {f["serie"] for f in window._layers.marked.getFeatures()}
+    assert marked == {7, 12}
+    window.undo()
+    assert {f["serie"] for f in window._layers.marked.getFeatures()} == {7}
+
+
+def test_line_that_does_not_cross_is_refused_and_can_be_changed(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    draw(window, (6600030, 99990), (6600030, 100050))
+    assert not window._split_tool.valid
+    right_click(window)
+    assert message(window) == "Ikke delt. Linjen må slutte på grensen eller utenfor flaten"
+    assert not window.session.can_undo and window._split_tool.drawing
+    QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
+    assert len(window._split_tool._points) == 1
+    window.undo()  # angrer punktet på linjen, ikke noe i dokumentet
+    assert not window._split_tool.drawing
+
+    draw(window, (6600030, 99990))
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert not window._split_tool.drawing and window._split.isChecked()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert not window._split.isChecked() and window.canvas.mapTool() is window._tool
+    assert window._selected is not None
+
+
+def test_double_click_ends_the_line(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    draw(window, (6600030, 99990), (6600030, 100110))
+    QTest.mouseDClick(window.canvas.viewport(), LEFT, pos=pixel(window, 6600030, 100110))
+    assert len(areas(window)) == 4
+
+
+def test_opening_a_file_while_drawing(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    window._split.trigger()
+    draw(window, (6600030, 99990))
+    assert window.open(FILE)
+    assert not window._split.isChecked() and not window._split.isEnabled()
+    assert window.canvas.mapTool() is window._tool
+
+
 def color_at(window, n, e) -> tuple[int, int, int]:
     window.canvas.refresh()
     window.canvas.waitWhileRendering()

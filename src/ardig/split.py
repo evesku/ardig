@@ -1,0 +1,528 @@
+"""Deling av en flate langs en linje.
+
+Linjen klippes mot grensen til flaten. Kurvene den treffer deles der, og alle
+flater som viser til en delt kurve får med seg den nye delen i ..REF. Slik er
+grensene fortsatt felles. Så følges kantene rundt hver del, og øyene fordeles.
+
+Den største delen beholder objektet, med serienummer og identifikasjon. De
+andre delene blir nye objekter med de samme egenskapene, men uten IDENT.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from fractions import Fraction
+from functools import cmp_to_key
+
+from .rules import NewBoundary
+from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group, quote
+from .topology import CURVES, NE, _on_segment, _Ring, _side, _touch, ring_coordinates
+
+
+@dataclass(frozen=True)
+class SplitResult:
+    document: Document
+    surfaces: tuple[int, ...]
+    """Serienumrene til delene. Den første er flaten som ble delt."""
+    boundaries: tuple[int, ...]
+    """Serienumrene til de nye grensene langs linjen."""
+
+
+@dataclass(frozen=True)
+class _Cut:
+    """Et sted en kurve skal deles: på punkt ``index``, eller i linjestykket etter det."""
+
+    index: int
+    place: NE
+    along: int = 0
+    """Hvor langt ut i linjestykket stedet er. 0 betyr på selve punktet."""
+
+
+def split_surface(
+    document: Document, serial: int, line: Sequence[NE], boundary: NewBoundary | None = None
+) -> SplitResult:
+    """Del flaten langs linjen. Linjen må gå helt over, fra grense til grense.
+
+    Uten ``boundary`` får den nye grensen de samme egenskapene som en av grensene
+    rundt flaten. Resultatet er ikke kontrollert, det gjør ``ardig.evaluation``.
+    """
+    surface = document.by_serial.get(serial)
+    if surface is None or surface.name != "FLATE":
+        raise SosiError(f"Flate {serial} finnes ikke")
+    line = _without_repeats(line)
+    if len(line) < 2:
+        raise SosiError("Linjen må ha minst to ulike punkt")
+    if _crosses_itself(line):
+        raise SosiError("Linjen krysser seg selv")
+
+    rings = [_Ring(ring_coordinates(document, refs)) for refs in surface.rings]
+    if not rings:
+        raise SosiError(f"{surface} mangler avgrensning")
+    curves = {abs(ref): document.by_serial[abs(ref)] for refs in surface.rings for ref in refs}
+    pieces, inserted = _pieces(line, rings, curves)
+    if not pieces:
+        raise SosiError("Linjen går ikke over flaten")
+
+    editor = _Editor(document)
+    nodes = {place for piece in pieces for place in (piece[0], piece[-1])}
+    for number, curve in curves.items():
+        cuts = {_Cut(i, ne) for i, ne in enumerate(curve.coordinates[1:-1], 1) if ne in nodes}
+        cuts |= {cut for place, cut in inserted.get(number, ()) if place in nodes}
+        if cuts:
+            editor.cut(number, sorted(cuts, key=lambda cut: (cut.index, cut.along)))
+
+    properties = _boundary_properties(document, surface, boundary, curves.values())
+    new = [editor.add_curve(piece, properties) for piece in pieces]
+    parts = _trace(
+        [editor.refs(refs) for refs in surface.rings], rings, new, editor.coordinates
+    )
+    parts.sort(key=lambda part: part.area, reverse=True)
+    surfaces = editor.split_surface(surface, parts)
+    return SplitResult(editor.finish(), tuple(surfaces), tuple(new))
+
+
+# Klippe linjen mot grensen
+
+
+def _pieces(
+    line: list[NE], rings: list[_Ring], curves: Mapping[int, Group]
+) -> tuple[list[list[NE]], dict[int, list[tuple[NE, _Cut]]]]:
+    """Delene av linjen som ligger inne i flaten, og stedene de treffer midt i et linjestykke."""
+    hits: list[tuple[int, Fraction, NE]] = []  # linjestykke, hvor langt ut i det, sted
+    inserted: dict[int, list[tuple[NE, _Cut]]] = {}
+    for i, (a, b) in enumerate(zip(line, line[1:])):
+        length = _dot(a, b, b)
+        low = min(a[0], b[0]) - 1, min(a[1], b[1]) - 1
+        high = max(a[0], b[0]) + 1, max(a[1], b[1]) + 1
+        for number, curve in curves.items():
+            points = curve.coordinates
+            for j, (c, d) in enumerate(zip(points, points[1:])):
+                if (
+                    (c[0] < low[0] and d[0] < low[0])
+                    or (c[0] > high[0] and d[0] > high[0])
+                    or (c[1] < low[1] and d[1] < low[1])
+                    or (c[1] > high[1] and d[1] > high[1])
+                    or c == d
+                ):
+                    continue
+                found: list[NE] = [p for p in (c, d) if _on_segment(p, a, b)]
+                if not found:
+                    # Punkt på linjen kan være avrundet til like ved grensen.
+                    found = [p for p in (a, b) if _near_segment(p, c, d)]
+                if not found and _touch(a, b, c, d):
+                    found = [_crossing(a, b, c, d)]
+                for place in found:
+                    hits.append((i, Fraction(_dot(a, b, place), length), place))
+                    if place not in (c, d):
+                        cut = _Cut(j, place, _dot(c, d, place))
+                        inserted.setdefault(number, []).append((place, cut))
+
+    # Linjen med treffene satt inn, og delt i dem.
+    path: list[NE] = []
+    for i, a in enumerate(line):
+        path += [a, *(place for _, _, place in sorted(hit for hit in hits if hit[0] == i))]
+    places = {place for _, _, place in hits}
+    pieces: list[list[NE]] = []
+    current = path[:1]
+    for p in path[1:]:
+        if p != current[-1]:
+            current.append(p)
+        if p in places:
+            if len(current) > 1 and _inside(current, rings):
+                if current[0] not in places:
+                    raise SosiError("Linjen må starte på grensen eller utenfor flaten")
+                pieces.append(current)
+            current = [p]
+    if len(current) > 1 and _inside(current, rings):
+        raise SosiError("Linjen må slutte på grensen eller utenfor flaten")
+    return pieces, inserted
+
+
+def _inside(piece: list[NE], rings: list[_Ring]) -> bool:
+    (a_n, a_e), (b_n, b_e) = piece[:2]
+    middle = Fraction(a_n + b_n, 2), Fraction(a_e + b_e, 2)
+    outer, *holes = rings
+    return outer.locate(middle) > 0 and all(hole.locate(middle) < 0 for hole in holes)
+
+
+def _crossing(a: NE, b: NE, c: NE, d: NE) -> NE:
+    """Krysningspunktet mellom to linjestykker, avrundet til filens enhet."""
+    first, second = _cross(c, d, a), _cross(c, d, b)
+    t = Fraction(first, first - second)
+    return round(a[0] + t * (b[0] - a[0])), round(a[1] + t * (b[1] - a[1]))
+
+
+def _near_segment(p: NE, a: NE, b: NE) -> bool:
+    """Om punktet er høyst én enhet fra linjestykket."""
+    along, length = _dot(a, b, p), _dot(a, b, b)
+    return 0 < along < length and _cross(a, b, p) ** 2 <= length
+
+
+def _without_repeats(points: Sequence[NE]) -> list[NE]:
+    return [p for i, p in enumerate(points) if i == 0 or p != points[i - 1]]
+
+
+def _crosses_itself(line: list[NE]) -> bool:
+    segments = list(zip(line, line[1:]))
+    for i, (a, b) in enumerate(segments):
+        if i and (_on_segment(b, *segments[i - 1]) or _on_segment(segments[i - 1][0], a, b)):
+            return True  # linjen snur og går tilbake
+        if any(_touch(a, b, c, d) for c, d in segments[: max(i - 1, 0)]):
+            return True
+    return False
+
+
+def _cross(a: NE, b: NE, p: NE) -> int:
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def _dot(a: NE, b: NE, p: NE) -> int:
+    return (b[0] - a[0]) * (p[0] - a[0]) + (b[1] - a[1]) * (p[1] - a[1])
+
+
+# Finne delene
+
+
+@dataclass(frozen=True)
+class _Part:
+    rings: tuple[tuple[int, ...], ...]
+    """Referansene, ytre avgrensning først."""
+    area: int
+    """Det dobbelte arealet uten øyer, i filens enheter."""
+    outer: _Ring
+    holes: tuple[_Ring, ...]
+
+    def contains(self, p: tuple) -> bool:
+        return self.outer.locate(p) > 0 and all(hole.locate(p) < 0 for hole in self.holes)
+
+
+def _trace(refs: list[tuple[int, ...]], rings: list[_Ring], new: list[int], coordinates) -> list[_Part]:
+    """Følg kantene rundt hver del, med flaten på samme side hele veien."""
+    # Flaten skal ligge til venstre: ytre avgrensning mot klokken og øyer med klokken.
+    directions = [_double_area(ring.points) > 0 for ring in rings]
+    edges = [
+        edge
+        for i, ring in enumerate(refs)
+        for edge in (ring if directions[i] == (i == 0) else _reversed(ring))
+    ]
+    edges += [ref for serial in new for ref in (serial, -serial)]
+    points = {edge: _without_repeats(coordinates(edge)) for edge in edges}
+    leaving: dict[NE, list[int]] = {}
+    for edge in edges:
+        leaving.setdefault(points[edge][0], []).append(edge)
+
+    cycles: list[list[int]] = []
+    unused = dict.fromkeys(edges)
+    while unused:
+        edge = next(iter(unused))
+        path: list[int] = []
+        while edge in unused:
+            del unused[edge]
+            path.append(edge)
+            node = points[edge][-1]
+            # En ring som møter seg selv i et knutepunkt er flere ringer.
+            for i, earlier in enumerate(path):
+                if points[earlier][0] == node:
+                    cycles.append(path[i:])
+                    del path[i:]
+                    break
+            edge = _next_edge(points[edge][-2], node, leaving[node], points)
+        if path:
+            raise SosiError("Kantene rundt flaten henger ikke sammen")
+
+    outers: list[tuple[list[int], int, _Ring]] = []
+    holes: list[tuple[list[int], int, _Ring]] = []
+    for cycle in cycles:
+        ring = _joined(points[edge] for edge in cycle)
+        area = _double_area(ring)
+        if area == 0 or len({abs(edge) for edge in cycle}) < len(cycle):
+            raise SosiError("Linjen deler ikke flaten")
+        (outers if area > 0 else holes).append((cycle, area, _Ring(ring)))
+    if len(outers) < 2:
+        raise SosiError("Linjen deler ikke flaten")
+
+    inside: list[list[tuple[list[int], int, _Ring]]] = [[] for _ in outers]
+    for hole in holes:
+        owner = next((i for i, outer in enumerate(outers) if _ring_inside(hole[2], outer[2])), None)
+        if owner is None:
+            raise SosiError("En øy havnet utenfor delene")
+        inside[owner].append(hole)
+
+    # Behold retningene flaten hadde fra før.
+    turn_outer = not directions[0]
+    turn_hole = directions[1] if len(directions) > 1 else False
+    return [
+        _Part(
+            rings=(
+                _reversed(cycle) if turn_outer else tuple(cycle),
+                *(_reversed(hole) if turn_hole else tuple(hole) for hole, _, _ in own),
+            ),
+            area=area + sum(hole_area for _, hole_area, _ in own),
+            outer=ring,
+            holes=tuple(hole_ring for _, _, hole_ring in own),
+        )
+        for (cycle, area, ring), own in zip(outers, inside)
+    ]
+
+
+def _next_edge(previous: NE, node: NE, leaving: list[int], points: Mapping[int, list[NE]]) -> int:
+    """Den første kanten med klokken, regnet fra kanten vi kom fra."""
+
+    def rank(edge: int) -> int:
+        to = points[edge][1]
+        side = _turn(node, previous, to)
+        if side:
+            return 0 if side < 0 else 2
+        return 1 if _dot(node, previous, to) < 0 else 3
+
+    def compare(first: int, second: int) -> int:
+        return rank(first) - rank(second) or _turn(node, points[first][1], points[second][1])
+
+    return min(leaving, key=cmp_to_key(compare))
+
+
+def _turn(origin: NE, a: NE, b: NE) -> int:
+    """1 når b ligger mot klokken fra a, -1 med klokken. Nord er opp og øst til høyre."""
+    return -_side(origin, a, b)
+
+
+def _double_area(ring: list[NE]) -> int:
+    """Det dobbelte arealet, positivt når ringen går mot klokken."""
+    return sum(a[1] * b[0] - b[1] * a[0] for a, b in zip(ring, ring[1:]))
+
+
+def _ring_inside(inner: _Ring, outer: _Ring) -> bool:
+    # Punkt på grensen avgjør ikke, for øyer kan berøre avgrensningen.
+    for p in inner.points:
+        if side := outer.locate(p):
+            return side > 0
+    return True
+
+
+def _joined(lines: Iterable[list[NE]]) -> list[NE]:
+    ring: list[NE] = []
+    for line in lines:
+        ring += line[1:] if ring else line
+    return ring
+
+
+def _reversed(refs: Iterable[int]) -> tuple[int, ...]:
+    return tuple(-ref for ref in reversed(tuple(refs)))
+
+
+def _interior_point(part: _Part) -> NE:
+    """Et punkt godt inne i delen, midt på det bredeste stedet av noen snitt."""
+    norths = sorted({p[0] for p in part.outer.points})
+    low, high = norths[0], norths[-1]
+    few = [low + (high - low) * i // 8 for i in (4, 3, 5, 2, 6, 1, 7)]
+    every = [(a + b) // 2 for a, b in zip(norths, norths[1:])]
+    for levels in (few, every):
+        widest, best = 0, None
+        for n in levels:
+            crossings = sorted(
+                a[1] + Fraction((n - a[0]) * (b[1] - a[1]), b[0] - a[0])
+                for ring in (part.outer, *part.holes)
+                for a, b in zip(ring.points, ring.points[1:])
+                if (a[0] > n) != (b[0] > n)
+            )
+            for left, right in zip(crossings[::2], crossings[1::2]):
+                place = n, round((left + right) / 2)
+                if right - left > widest and part.contains(place):
+                    widest, best = right - left, place
+        if best:
+            return best
+    raise SosiError("En av delene er for smal til å få et representasjonspunkt")
+
+
+# Skrive SOSI-tekst
+
+
+class _Editor:
+    """Samler nye og endrede grupper, og lager dokumentet til slutt."""
+
+    def __init__(self, document: Document):
+        self._document = document
+        self._eol = "\r\n" if "\r\n" in document.head.text else "\n"
+        self._texts: dict[int, str] = {}
+        self._added: dict[int, str] = {}
+        self._coordinates: dict[int, Sequence[NE]] = {}
+        self._parts: dict[int, tuple[int, ...]] = {}
+        self._next = max(document.by_serial, default=0) + 1
+
+    def coordinates(self, ref: int) -> Sequence[NE]:
+        serial = abs(ref)
+        points = self._coordinates.get(serial) or self._document.by_serial[serial].coordinates
+        return points if ref > 0 else points[::-1]
+
+    def refs(self, refs: Iterable[int]) -> tuple[int, ...]:
+        """Referansene, med alle delene av kurver som er delt."""
+        return tuple(part for ref in refs for part in self._expand(ref))
+
+    def _expand(self, ref: int) -> tuple[int, ...]:
+        parts = self._parts.get(abs(ref), (abs(ref),))
+        return parts if ref > 0 else _reversed(parts)
+
+    def cut(self, serial: int, cuts: list[_Cut]) -> None:
+        """Del en kurve. Den første delen beholder objektet."""
+        curve = self._document.by_serial[serial]
+        names = {token.name for token in curve.tokens if token.kind == "name"}
+        if names & COORDINATE_NAMES.keys() != {"NØ"}:
+            raise SosiError(f"{curve} har høyder, og kan ikke deles ennå")
+        properties = _properties(curve)
+        serials = [serial, *(self._new_serial() for _ in cuts)]
+        rest = curve
+        # Bakfra, så numrene på punktene foran gjelder hele tiden.
+        for cut, number in reversed(list(zip(cuts, serials[1:]))):
+            text = rest.text
+            stop, after, has_kp = _around(rest, cut.index)
+            node = f"..NØ{self._eol}{cut.place[0]} {cut.place[1]} ...KP 1{self._eol}"
+            resume = "" if text.startswith("..", after) else f"..NØ{self._eol}"
+            tail = f".{curve.name} {number}:{self._eol}{properties}{node}{resume}{text[after:]}"
+            self._added[number] = tail
+            self._coordinates[number] = parse_group(tail).coordinates
+            if cut.along:
+                head = text[:after] + ("" if text[:after].endswith("\n") else self._eol) + node
+            else:
+                head = text[:stop] + ("" if has_kp else " ...KP 1") + text[stop:after]
+            rest = parse_group(head)
+        self._texts[self._document.groups.index(curve)] = rest.text
+        self._coordinates[serial] = rest.coordinates
+        self._parts[serial] = tuple(serials)
+
+    def _new_serial(self) -> int:
+        self._next += 1
+        return self._next - 1
+
+    def add_curve(self, points: Sequence[NE], properties: str) -> int:
+        serial, eol = self._new_serial(), self._eol
+        rows = [f"{n} {e}" for n, e in points]
+        rows[0] += " ...KP 1"
+        rows[-1] += " ...KP 1"
+        if len(rows) > 2:
+            rows[1:-1] = ["..NØ", *rows[1:-1]]
+        rows[-1:] = ["..NØ", rows[-1]]
+        self._added[serial] = f".KURVE {serial}:{eol}{properties}..NØ{eol}{eol.join(rows)}{eol}"
+        self._coordinates[serial] = points
+        return serial
+
+    def split_surface(self, surface: Group, parts: list[_Part]) -> list[int]:
+        """Første del erstatter flaten, og resten legges til."""
+        if len(surface.points) != 1:
+            raise SosiError(f"{surface} må ha ett representasjonspunkt for å kunne deles")
+        if len([t for t in surface.tokens if t.kind == "name" and t.name == "REF"]) != 1:
+            raise SosiError(f"{surface} har flere ..REF, og kan ikke deles")
+        refs, point = surface.value_tokens("REF"), surface.points[0]
+        serials = []
+        for number, part in enumerate(parts):
+            place = point.ne if part.contains(point.ne) else _interior_point(part)
+            changes = [
+                (refs[0].start, refs[-1].end, self._ref_text(part.rings)),
+                (point.n_token.start, point.n_token.end, str(place[0])),
+                (point.e_token.start, point.e_token.end, str(place[1])),
+            ]
+            if number == 0:
+                serials.append(surface.serial)
+                self._texts[self._document.groups.index(surface)] = _splice(surface.text, changes)
+            else:
+                serial = self._new_serial()
+                serials.append(serial)
+                body = _splice(
+                    surface.text, [*changes, *_identity(surface)], surface.tokens[2].start, surface.tokens[-1].end
+                )
+                self._added[serial] = f".FLATE {serial}:{self._eol}{body}{self._eol}"
+        return serials
+
+    def _ref_text(self, rings: tuple[tuple[int, ...], ...]) -> str:
+        words = [f":{ref}" for ref in rings[0]]
+        for ring in rings[1:]:
+            hole = [f":{ref}" for ref in ring]
+            hole[0] = "(" + hole[0]
+            hole[-1] += ")"
+            words += hole
+        lines = [""]
+        for word in words:
+            if len(lines[-1]) + len(word) > 70:
+                lines.append("")
+            lines[-1] += f" {word}" if lines[-1] else word
+        return self._eol.join(lines)
+
+    def finish(self) -> Document:
+        """Rett ..REF i de andre flatene, og lag dokumentet."""
+        users = {i for serial in self._parts for i in self._document.surfaces_by_curve.get(serial, ())}
+        for index in users - self._texts.keys():
+            surface = self._document.groups[index]
+            changes = [
+                (token.start, token.end, re.sub(r":(-?\d+)", self._expand_text, token.text))
+                for token in surface.value_tokens("REF")
+            ]
+            self._texts[index] = _splice(surface.text, changes)
+        return self._document.rewrite(self._texts, [self._added[number] for number in sorted(self._added)])
+
+    def _expand_text(self, match: re.Match) -> str:
+        ref = int(match[1])
+        return " ".join(f":{part}" for part in self._expand(ref)) if abs(ref) in self._parts else match[0]
+
+
+def _around(curve: Group, index: int) -> tuple[int, int, bool]:
+    """Slutten på et punkt med egenskapene sine, starten på det neste, og om punktet har KP."""
+    point = curve.points[index]
+    stop, line, attribute = point.e_token.end, point.e_token.line, False
+    for token in curve.tokens:
+        if token.start < stop:
+            continue
+        if token.level > 2:
+            attribute = True
+        elif token.kind == "name" or not attribute or token.line != line:
+            return stop, token.start, point.kp is not None
+        stop, line = token.end, token.line
+    return stop, len(curve.text), point.kp is not None
+
+
+def _properties(group: Group) -> str:
+    """Teksten med egenskapene, uten IDENT og frem til koordinatene."""
+    start = group.tokens[2].start
+    end = next(t.start for t in group.tokens if t.kind == "name" and t.name in COORDINATE_NAMES)
+    return _splice(group.text, _identity(group), start, end)
+
+
+def _splice(
+    text: str, changes: Iterable[tuple[int, int, str]], start: int = 0, end: int | None = None
+) -> str:
+    """Teksten mellom start og slutt, med endringene satt inn."""
+    end = len(text) if end is None else end
+    parts, position = [], start
+    for first, last, new in sorted(changes):
+        if first < start or first >= end:
+            continue
+        parts += [text[position:first], new]
+        position = last
+    return "".join([*parts, text[position:end]])
+
+
+def _identity(group: Group) -> Iterator[tuple[int, int, str]]:
+    """Fjerner ..IDENT. To objekter kan ikke ha samme identifikasjon."""
+    starts = [t for t in group.tokens if t.kind == "name" and t.level <= 2]
+    for token, following in zip(starts, [*starts[1:], None]):
+        if token.name == "IDENT":
+            yield token.start, following.start if following else len(group.text), ""
+
+
+def _boundary_properties(
+    document: Document, surface: Group, boundary: NewBoundary | None, curves: Iterable[Group]
+) -> str:
+    eol = "\r\n" if "\r\n" in document.head.text else "\n"
+    if boundary is None:
+        kind = next((c for c in curves if c.values("OBJTYPE")), None)
+        return _properties(kind) if kind else ""
+    rows = []
+    for name, value in boundary.properties.items():
+        if isinstance(value, Mapping):
+            rows += [f"..{name}", *(f"...{part} {quote(v)}" for part, v in value.items())]
+        else:
+            rows.append(f"..{name} {quote(value)}")
+    for name in boundary.from_surface:
+        if values := surface.values(name):
+            rows.append(f"..{name} {' '.join(values)}")
+    return "".join(row + eol for row in rows)

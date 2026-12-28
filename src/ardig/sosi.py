@@ -308,25 +308,45 @@ class Document:
                 parts += [old.text[position:token.start], new_text]
                 position = token.end
             parts.append(old.text[position:])
-            prefix, parsed = _parse_groups("".join(parts), old.tokens[0].line)
-            if prefix or len(parsed) != 1:
-                raise SosiError(f"{old}: endringen bryter opp gruppen")
-            new = parsed[0]
-            if (new.name, new.serial, new.values("REF")) != (old.name, old.serial, old.values("REF")):
+            new = _same_group(old, "".join(parts))
+            if new.values("REF") != old.values("REF"):
                 raise SosiError(f"{old}: endringen gjelder mer enn verdier")
             groups[index] = new
+        result = self._changed(groups, changes)
+        if "surfaces_by_curve" in self.__dict__:
+            result.surfaces_by_curve = self.surfaces_by_curve
+        return result
 
+    def rewrite(self, texts: Mapping[int, str], added: Iterable[str] = ()) -> Document:
+        """Bytt ut hele teksten til grupper, og legg til nye grupper rett før .SLUTT.
+
+        Navn og serienummer på gruppene som finnes kan ikke endres. De beholder
+        også gruppenummeret sitt.
+        """
+        groups = list(self.groups)
+        for index, text in texts.items():
+            groups[index] = _same_group(groups[index], text)
+        first = len(groups) - 1
+        new = [parse_group(text) for text in added]
+        groups[first:first] = new
+        if any(not group.text.endswith("\n") for group in groups[first - 1 : -1]):
+            raise SosiError("En gruppe må slutte med linjeskift")
+        serials = {group.serial for group in new}
+        if None in serials or len(serials) < len(new) or serials & self.by_serial.keys():
+            raise SosiError("Nye grupper må ha egne serienumre")
+        return self._changed(groups, {*texts, *range(first, first + len(new))})
+
+    def _changed(self, groups: list[Group], changed: Iterable[int]) -> Document:
+        """Et dokument der bare gruppene med disse numrene er nye."""
         result = object.__new__(Document)
         result.encoding = self.encoding
         result._prefix = self._prefix
         result.groups = tuple(groups)
         result.by_serial = self.by_serial | {
-            groups[i].serial: groups[i] for i in changes if groups[i].serial is not None
+            groups[i].serial: groups[i] for i in changed if groups[i].serial is not None
         }
-        result._places = self._places.after_change(result.groups, changes)
+        result._places = self._places.after_change(result.groups, changed)
         result.known_problems = {}
-        if "surfaces_by_curve" in self.__dict__:
-            result.surfaces_by_curve = self.surfaces_by_curve
         return result
 
 
@@ -402,3 +422,22 @@ def _parse_groups(text: str, line: int = 1) -> tuple[str, tuple[Group, ...]]:
             Group(tokens[0].name, int(serial[1]) if serial else None, tuple(tokens), text[base:end])
         )
     return text[: found[0][0]] if found else text, tuple(groups)
+
+
+def parse_group(text: str, line: int = 1) -> Group:
+    """Les teksten til én gruppe."""
+    prefix, groups = _parse_groups(text, line)
+    if prefix or len(groups) != 1:
+        raise SosiError("Teksten er ikke nøyaktig én gruppe")
+    return groups[0]
+
+
+def _same_group(old: Group, text: str) -> Group:
+    """Den nye utgaven av en gruppe. Navn og serienummer må være som før."""
+    try:
+        new = parse_group(text, old.tokens[0].line)
+    except SosiError as error:
+        raise SosiError(f"{old}: endringen bryter opp gruppen. {error}") from None
+    if (new.name, new.serial) != (old.name, old.serial):
+        raise SosiError(f"{old}: endringen gjelder mer enn verdier")
+    return new

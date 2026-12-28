@@ -44,12 +44,22 @@ class SpecSource(Protocol):
 
 
 @dataclass(frozen=True)
+class NewBoundary:
+    """Egenskapene en ny grense skal ha når en flate deles."""
+
+    properties: Mapping[str, str | Mapping[str, str]]
+    from_surface: tuple[str, ...] = ()
+    """Egenskaper som kopieres fra flaten som deles."""
+
+
+@dataclass(frozen=True)
 class Specification:
     name: str
     version: str
     rules: tuple[Rule, ...]
     codes: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     """Navnene på kodene for hver egenskap, til visning."""
+    new_boundary: NewBoundary | None = None
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -111,7 +121,7 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, {"kilde", "koder"})
+    fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, {"kilde", "koder", "ny_grense"})
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
 
@@ -127,7 +137,26 @@ def parse_specification(
             raise SpecError(f"Regel {rule_id} er definert flere ganger")
         rules.append(rule_types[kind](rule_id, object_type, rest))
     codes = _codes(fields.get("koder", {}))
-    return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules), codes)
+    return Specification(str(fields["navn"]), str(fields["versjon"]), tuple(rules), codes, _new_boundary(fields.get("ny_grense")))
+
+
+def _new_boundary(data: Any) -> NewBoundary | None:
+    if data is None:
+        return None
+    fields = _fields(data, "ny_grense", {"egenskaper"}, {"fra_flaten"})
+    properties, copied = fields["egenskaper"], fields.get("fra_flaten", [])
+    if not isinstance(properties, dict) or not isinstance(copied, list):
+        raise SpecError("ny_grense må ha egenskaper med verdier, og fra_flaten må være en liste")
+
+    def values(part: dict, inner: bool = False) -> dict:
+        return {
+            str(name).upper(): values(value, True)
+            if isinstance(value, dict) and not inner
+            else _code(value, f"ny_grense: {name}")
+            for name, value in part.items()
+        }
+
+    return NewBoundary(values(properties), tuple(str(name).upper() for name in copied))
 
 
 def _codes(data: Any) -> dict[str, dict[str, str]]:

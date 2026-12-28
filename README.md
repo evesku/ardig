@@ -2,7 +2,7 @@
 
 ARDig skal bli et selvstendig, modulært digitaliseringsprogram basert på QGIS, med SOSI som primært dataformat.
 
-Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelser og et enkelt kartvindu. Kjernen leser en SOSI-fil, flytter punkt på grenser, endrer egenskaper og skriver filen tilbake.
+Foreløpig finnes SOSI-kjernen, de første kontrollreglene, et API for utvidelser og et enkelt kartvindu. Kjernen leser en SOSI-fil, flytter punkt på grenser, deler flater, endrer egenskaper og skriver filen tilbake.
 
 ## Kartvinduet
 
@@ -14,6 +14,8 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Knappen «Hurtigtaster» øverst til høyre viser hurtigtastene, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
 Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
+
+«Del flate» deler den valgte flaten. Klikk ut en linje fra grense til grense, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Den er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet, og Esc avbryter. Den største delen beholder objektet. Den minste blir valgt, så du kan gi den nye egenskaper med en gang.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
@@ -80,6 +82,20 @@ Minstearealene er veiledende, så en flate under grensen blir vist som et funn o
 ardig-sosi endre dinfil.sos ny.sos --objekt 5 --sett ARTYPE=23 ARTRESLAG=39 --spesifikasjon fkb-ar5
 ```
 
+`del` deler en flate langs en linje. Linjen må gå fra grense til grense, og punktene oppgis som nord og øst:
+
+```
+ardig-sosi del dinfil.sos ny.sos --flate 5 --linje 6600030 99990 6600030 100110 --spesifikasjon fkb-ar5
+```
+
+- Kurvene linjen treffer deles der, og naboflatene viser til begge delene. Øyer følger med den delen de ligger i.
+- Krysser linjen flaten flere steder, kan den bli til mer enn to deler.
+- Den nye flaten får alle egenskapene til den gamle, men ikke `IDENT`. Det samme gjelder den nye delen av en delt kurve.
+- Den nye grensen får egenskapene under `ny_grense` i spesifikasjonen. Uten spesifikasjon kopieres de fra en av grensene rundt flaten.
+- Krysningspunktet avrundes til enheten i filen, så en grense kan flyttes med opptil én enhet der den deles.
+
+For FKB-AR5 kopieres datoene og opphavet til den nye grensen fra flaten. De må rettes til datoen for flybildet etterpå.
+
 ## Utvidelser
 
 En utvidelse er en Python-modul med funksjonen `register(registry)`. Den kan legge til:
@@ -88,7 +104,7 @@ En utvidelse er en Python-modul med funksjonen `register(registry)`. Den kan leg
 - **Kontroller** som ser på ett objekt om gangen, for eksempel arealet til en flate.
 - **Regeltyper** og **spesifikasjoner** i YAML.
 
-ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt` og `endre` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
+ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre` og `del` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
 
 [Eksempelet](examples/ardig-smaflater/ardig_smaflater.py) har én kontroll og ett verktøy. Prøv det uten å installere det:
 
@@ -101,9 +117,10 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 
 ## Begrensninger
 
-- Kartvinduet kan flytte punkt og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
+- Kartvinduet kan flytte punkt, dele flater og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
-- Verktøy kan endre objekter som finnes, men kjernen har ennå ingen funksjon for å legge til eller fjerne objekter.
+- Kjernen kan legge til objekter, men ikke fjerne dem. Flater kan derfor ikke slås sammen ennå.
+- En øy kan ikke tegnes inni en flate ennå, og kurver med høyder (`..NØH`) kan ikke deles.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.
 - Samme koordinat regnes som samme sted, også når kurvene hører til ulike temaer.

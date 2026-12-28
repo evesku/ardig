@@ -103,7 +103,7 @@ class MoveTool(QgsMapTool):
             self.moved.emit(result)
 
     def _key_pressed(self, event) -> None:
-        if event.key() != Qt.Key.Key_Escape:
+        if event.key() != Qt.Key.Key_Escape or not self.isActive():
             return
         if self._grabbed:
             self.cancel()
