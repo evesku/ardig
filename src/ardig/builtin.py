@@ -5,6 +5,7 @@ De meldes inn på samme måte som i en utvidelse, og er en mal for nye.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
@@ -133,12 +134,17 @@ def edit(document: Document, objekt: int | list[int], sett: list[str]) -> ToolRe
 
 
 def split(
-    document: Document, flate: int, linje: list[Decimal], specification: Specification | None
+    document: Document,
+    flate: int,
+    linje: list[Decimal],
+    specification: Specification | None,
+    klasse: Mapping[str, str] | None = None,
 ) -> ToolResult:
+    """Den minste delen får egenskapene i ``klasse``, som kartvinduet bruker."""
     line = _line(document, linje)
     result = split_surface(document, flate, line, _new_boundary(document, flate, specification))
     return ToolResult(
-        result.document,
+        _with_class(result.document, result.surfaces[-1], klasse),
         (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
         (*result.surfaces, *result.boundaries),
     )
@@ -165,14 +171,23 @@ def redraw(document: Document, linje: list[Decimal]) -> ToolResult:
 
 
 def island(
-    document: Document, i: int, linje: list[Decimal], specification: Specification | None
+    document: Document,
+    i: int,
+    linje: list[Decimal],
+    specification: Specification | None,
+    klasse: Mapping[str, str] | None = None,
 ) -> ToolResult:
+    """Den nye flaten får egenskapene i ``klasse``, som kartvinduet bruker."""
     result = add_island(document, i, _line(document, linje), _new_boundary(document, i, specification))
     return ToolResult(
-        result.document,
+        _with_class(result.document, result.surface, klasse),
         (f"Ny flate {result.surface} i flate {i}", f"Nye grenser: {result.boundary}"),
         (result.surface, result.boundary),
     )
+
+
+def _with_class(document: Document, serial: int, values: Mapping[str, str] | None) -> Document:
+    return set_properties(document, serial, values).document if values else document
 
 
 def _new_boundary(

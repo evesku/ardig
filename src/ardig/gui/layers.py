@@ -118,6 +118,9 @@ class DocumentLayers:
                     new_types |= {kind} - self.area_types if layer is self.surfaces else set()
             if added:
                 self._add(layer, document, added)
+                if layer is self.surfaces:
+                    drawn_types = {object_value(document.groups[index], "ARTYPE") or "" for index in added}
+                    new_types |= drawn_types - self.area_types
             if changed or removed or added:
                 layer.dataProvider().changeGeometryValues(changed)
                 if layer is self.surfaces:
@@ -167,6 +170,31 @@ class DocumentLayers:
         for feature in self.surfaces.getFeatures(request):
             if feature.geometry().contains(point):
                 return self._surface_groups[feature.id()]
+        return None
+
+    def surface_along(self, line: list[QgsPointXY]) -> int | None:
+        """Gruppenummeret til flaten den største delen av linjen ligger i."""
+        path = QgsGeometry.fromPolylineXY(line)
+        request = QgsFeatureRequest(path.boundingBox()).setNoAttributes()
+        inside = {
+            self._surface_groups[feature.id()]: feature.geometry().intersection(path).length()
+            for feature in self.surfaces.getFeatures(request)
+        }
+        longest = max(inside, key=inside.__getitem__, default=None)
+        return longest if longest is not None and inside[longest] > 0 else None
+
+    def nearest_boundary(self, point: QgsPointXY, reach: float) -> QgsPointXY | None:
+        """Nærmeste punkt på en grense, ellers nærmeste sted på et linjestykke."""
+        vertices, places = [], []
+        for curve in self.curves_near(point, reach).values():
+            vertex, *_, distance = curve.closestVertex(point)
+            vertices.append((distance, vertex))
+            distance, place, *_ = curve.closestSegmentWithContext(point)
+            places.append((distance, place))
+        for found in (vertices, places):
+            distance, place = min(found, key=lambda item: item[0], default=(-1, point))
+            if 0 <= distance < reach**2:
+                return QgsPointXY(place)
         return None
 
     def curves_near(self, point: QgsPointXY, reach: float) -> dict[int, QgsGeometry]:

@@ -27,11 +27,18 @@ ARDig begynner med klassene under `hurtigklasser` i spesifikasjonen.
 
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
-«Del flate» deler den valgte flaten. Klikk ut en linje fra grense til grense, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Den er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet, og Esc avbryter. Den største delen beholder objektet. Den minste blir valgt, så du kan gi den nye egenskaper med en gang.
+«Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.
 
-«Ny flate» lager en flate inni en som finnes, for eksempel et tun på et jorde. Klikk ut hjørnene, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen lukkes av seg selv. Den er rød når den går utenfor flaten eller krysser en grense, og panelet viser arealet mens du tegner. Skal den nye flaten ligge inntil en grense, bruker du «Del flate». Den nye flaten starter med egenskapene til flaten rundt, og blir valgt så du kan endre dem.
+«Ny flate» lager en flate inni en som finnes, for eksempel et tun på et jorde. Klikk ut hjørnene, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen lukkes av seg selv. Den er rød når den går utenfor flaten eller krysser en grense, og panelet viser arealet mens du tegner. Skal den nye flaten ligge inntil en grense, bruker du «Del flate».
 
-«Slå sammen» utvider den valgte flaten med en naboflate. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Den valgte flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
+Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter hverandre. Du kan gi de nye flatene klasse på to måter:
+
+- **Klassen først:** Trykk 1 til 9, C eller V før eller mens du tegner. Alle flatene du tegner etterpå får klassen, til du velger en annen, trykker samme tast igjen eller avslutter verktøyet. Klassen står nederst til høyre i vinduet, og minstearealet vurderes etter den mens du tegner.
+- **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den kommer fra.
+
+«Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
+
+De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
@@ -45,9 +52,10 @@ Arbeidslisten «Jordbruksarealer» i panelet tar deg gjennom alle flatene med fu
 
 - **Mellomrom** godkjenner flaten og går til den neste. Det første trykket går til den første flaten.
 - **Shift+Mellomrom** angrer den siste godkjenningen, og går tilbake til flaten.
-- Knappene i panelet gjør det samme. Der kan du også hoppe over en flate, eller begynne på nytt.
+- **X** hopper over flaten uten å godkjenne den.
+- Knappene i panelet gjør det samme. Der kan du også begynne på nytt.
 
-Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, og «Tegn om» er på til du trykker Esc. Har du valgt en naboflate også, blir den godkjent samtidig. En flate som blir skog går ut av listen, og en ny flate med jordbruksareal kommer inn. ARDig husker hvor langt du er kommet til neste gang du åpner filen, eller filen du har lagret endringene i. Det ligger i en liten fil ved siden av SOSI-filen, `dinfil.sos.ardig.json`. Ta den med når du flytter filen til en annen maskin, så fortsetter du der du slapp. Kan ARDig ikke skrive i mappen, ligger det i en egen mappe på maskinen. Hvilke flater listen har, står under `arbeidsliste` i spesifikasjonen.
+Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, også når «Tegn om» er på. Tegneverktøyet du bruker er på til du trykker Esc. Har du valgt en naboflate også, blir den godkjent samtidig. En flate som blir skog går ut av listen, og en ny flate med jordbruksareal kommer inn. ARDig husker hvor langt du er kommet til neste gang du åpner filen, eller filen du har lagret endringene i. Det ligger i en liten fil ved siden av SOSI-filen, `dinfil.sos.ardig.json`. Ta den med når du flytter filen til en annen maskin, så fortsetter du der du slapp. Kan ARDig ikke skrive i mappen, ligger det i en egen mappe på maskinen. Hvilke flater listen har, står under `arbeidsliste` i spesifikasjonen.
 
 «Skanning» tar deg over hele kartet, rute for rute:
 
