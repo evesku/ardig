@@ -143,6 +143,14 @@ class SurfacePanel(QWidget):
         self._fill(rows)
         self._show_remarks(remarks)
 
+    def show_rejected(self, reason: str) -> None:
+        """Ingen arealer, for punktet kan ikke slippes her."""
+        for widget in (self._hint, self._swatch, self._area):
+            widget.hide()
+        self._title("Ikke lov her", "")
+        self._fill([])
+        self._show_remarks([reason])
+
     def _title(self, kind: str, serial: str) -> None:
         self._kind.setText(kind)
         self._serial.setText(serial)

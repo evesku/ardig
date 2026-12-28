@@ -243,6 +243,13 @@ def test_panel_compares_areas_while_dragging(window):
     assert "Areal etter flytting" not in shown(window)
 
 
+def test_panel_follows_a_rejected_and_a_cancelled_move(window):
+    drag(window, (6600060, 100099), (6600060, 100090), (6600060, 100150), release=False)
+    assert shown(window)[0] == "Ikke lov her"
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert shown(window)[0] in ("Myr", "Skog")
+
+
 def test_theme_is_remembered(window):
     light = window.canvas.canvasColor()
     window._theme_action.trigger()

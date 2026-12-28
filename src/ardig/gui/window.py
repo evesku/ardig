@@ -143,7 +143,8 @@ class Window(QMainWindow):
         self._remarks_changed()
         self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
-        self._tool.message.connect(self.statusBar().showMessage)
+        self._tool.message.connect(self._tool_message)
+        self._tool.rejected.connect(self._surface.show_rejected)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -227,6 +228,11 @@ class Window(QMainWindow):
         action()
         self._show(before)
         self.statusBar().showMessage(message)
+
+    def _tool_message(self, text: str) -> None:
+        self.statusBar().showMessage(text)
+        if not self._tool.dragging:
+            self._show_surface(self._pointer)
 
     def _after_move(self, result) -> None:
         text = self._describe(result)

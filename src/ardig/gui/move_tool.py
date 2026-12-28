@@ -25,6 +25,8 @@ class MoveTool(QgsMapTool):
 
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
+    rejected = pyqtSignal(str)
+    """Årsaken til at punktet ikke kan slippes der pekeren er nå."""
 
     def __init__(
         self,
@@ -137,6 +139,7 @@ class MoveTool(QgsMapTool):
         except (EditRejected, SosiError) as error:
             color = REJECTED
             self.message.emit(f"Ikke lov her. {_reason(error)}")
+            self.rejected.emit(_reason(error))
         else:
             color = ALLOWED
             self.message.emit(self._describe(result))
