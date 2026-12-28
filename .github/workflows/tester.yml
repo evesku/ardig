@@ -1,0 +1,99 @@
+name: Tester
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tester-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  QT_QPA_PLATFORM: offscreen
+
+jobs:
+  kjerne:
+    name: Kjernen, ${{ matrix.system }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, windows-2025]
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[test]"
+      - run: pytest
+
+  vindu:
+    name: Kartvinduet, ${{ matrix.system }}, QGIS ${{ matrix.qgis }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, windows-2025]
+        # 3.44 bruker Qt 5, og 4.4 bruker Qt 6.
+        qgis: ["3.44", "4.4"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-name: qgis
+          create-args: >-
+            --channel conda-forge
+            qgis=${{ matrix.qgis }}
+            python=3.13
+            pytest
+            pytest-xdist
+            pyyaml
+          init-shell: bash
+      - name: Finn QGIS
+        shell: bash -el {0}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            prefix="$(cygpath -w "$CONDA_PREFIX")\\Library"
+            modules="$prefix\\python"
+          else
+            prefix="$CONDA_PREFIX"
+            modules="$prefix/share/qgis/python"
+          fi
+          echo "QGIS_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
+          echo "PYTHONPATH=$modules" >> "$GITHUB_ENV"
+      # Uten QGIS hoppes testene av kartvinduet over, så da må jobben stoppe her.
+      - name: Sjekk at QGIS virker
+        shell: bash -el {0}
+        run: python -c "import qgis.gui; from qgis.core import Qgis; print(Qgis.version())"
+      - shell: bash -el {0}
+        run: python -m pytest -n 4 --durations 5
+
+  vindu-eldst:
+    name: Kartvinduet, ubuntu-24.04, QGIS 3.34
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3-qgis python3-gdal python3-pytest python3-pytest-xdist python3-yaml
+      - name: Sjekk at QGIS virker
+        run: /usr/bin/python3 -c "import qgis.gui; from qgis.core import Qgis; print(Qgis.version())"
+      - run: /usr/bin/python3 -m pytest -n 4 --durations 5
