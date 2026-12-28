@@ -21,7 +21,7 @@ from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
 
-from ardig.gui import backup, background, nib  # noqa: E402
+from ardig.gui import background, backup, nib, progress  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
@@ -45,6 +45,7 @@ def application(tmp_path_factory):
 def backups(tmp_path, monkeypatch) -> Path:
     folder = tmp_path / "kopier"
     monkeypatch.setattr(backup, "backup_folder", lambda: folder)
+    monkeypatch.setattr(progress, "progress_folder", lambda: tmp_path / "fremdrift")
     return folder
 
 
@@ -805,9 +806,6 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
     window._redraw.trigger()
-    # Et klikk utenfor grensene begynner ingen linje.
-    draw(window, (6600050, 100050))
-    assert not window._redraw_tool.drawing and message(window) == "Begynn på en grense"
     # Enden festes til grensen, men ikke punktene mellom.
     draw(window, (6600000.5, 100100.5), (6600050, 100101.5), (6600080, 100120))
     move_mouse(window, (6600099.5, 100100.5))
@@ -815,8 +813,11 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert "Areal etter endring" in shown(window)
     assert "Flate 5: fra 10,03 daa til " in message(window) and message(window).startswith("Høyreklikk eller Enter")
     assert not window.session.can_undo
+    tool = window._redraw_tool
+    assert tool._new.numberOfVertices() == 6 and tool._old.numberOfVertices() == 6
     draw(window, (6600099.5, 100100.5))
     right_click(window)
+    assert tool._new.numberOfVertices() == tool._old.numberOfVertices() == 0
 
     curve = window.session.document.by_serial[1]
     assert len(curve.coordinates) == 4 and (6000, 9900) not in curve.coordinates
@@ -839,6 +840,20 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert not window._redraw.isChecked() and window.canvas.mapTool() is window._tool
 
 
+def test_boundary_is_crossed_and_the_right_click_ends_the_line(window, only_areas):
+    """To klikk og et høyreklikk, uten å treffe grensen."""
+    assert window.open(only_areas)
+    window._redraw.trigger()
+    draw(window, (6600020, 100090), (6600040, 100115))
+    end = (6600080, 100090)
+    move_mouse(window, end)
+    assert window._redraw_tool.valid
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=pixel(window, *end))
+    assert "Tegnet om kurve 1" in message(window) and not window._redraw_tool.drawing
+    points = window.session.document.by_serial[1].coordinates
+    assert len(points) == 5 and (3000, 10200) not in points and (6000, 9900) not in points
+
+
 def test_new_boundary_over_another_is_refused(window, only_areas):
     assert window.open(only_areas)
     window._redraw.trigger()
@@ -852,8 +867,9 @@ def test_new_boundary_over_another_is_refused(window, only_areas):
     window.undo()
     window.undo()
     draw(window, (6600050, 100120))
-    right_click(window)
-    assert message(window).endswith("avslutt på grensen du begynte på")
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=pixel(window, 6600060, 100120))
+    assert message(window) == "Ikke tegnet om. Linjen må krysse eller berøre grensen to steder"
+    assert len(window._redraw_tool._points) == 2
     window._split.setEnabled(True)
     click(window, 6600050, 100121)
     window._stop_tool()
@@ -1194,6 +1210,133 @@ def test_remarks_are_listed_and_can_be_visited(window):
     window._next.trigger()
     assert not window._merge.isChecked()
     assert window.shortcuts.current()["neste_merknad"] == "F8"
+
+
+@pytest.fixture
+def farm(tmp_path) -> Path:
+    """Tre jorder og et skogholt ved siden av hverandre, fra vest mot øst."""
+    kinds = {11: "21 98 98 44", 12: "22 98 98 44", 13: "30 31 13 44", 14: "23 39 98 44"}
+    names = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
+    text = FILE.read_text("utf-8").split(".KURVE 1:")[0].replace("6600100 100200", "6600100 100400")
+    for number in range(5):
+        east = number * 10000
+        text += f".KURVE {number + 1}:\n..OBJTYPE ArealressursGrense\n..NØ\n0 {east} ...KP 1\n10000 {east} ...KP 1\n"
+    for number in range(4):
+        for row, north in enumerate((0, 10000)):
+            ends = f"{north} {number * 10000} ...KP 1\n{north} {number * 10000 + 10000} ...KP 1\n"
+            text += f".KURVE {21 + 10 * row + number}:\n..OBJTYPE ArealressursGrense\n..NØ\n{ends}"
+    for number, (serial, codes) in enumerate(kinds.items()):
+        values = "".join(f"..{name} {code}\n" for name, code in zip(names, codes.split()))
+        refs = f":{number + 1} :{31 + number} :-{number + 2} :-{21 + number}"
+        text += f".FLATE {serial}:\n..OBJTYPE ArealressursFlate\n{values}..REF {refs}\n..NØ\n5000 {number * 10000 + 5000}\n"
+    path = tmp_path / "gard.sos"
+    path.write_text(text + ".SLUTT\n", encoding="utf-8")
+    return path
+
+
+def test_farmland_is_approved_one_by_one(window, farm):
+    assert window.open(farm)
+    panel, space = window._worklist_panel, lambda: QTest.keyClick(window.canvas, Qt.Key.Key_Space)
+
+    def at():
+        return None if window._selected is None else window.session.document.groups[window._selected].serial
+
+    assert panel.isVisible() and panel._title.text() == "Jordbruksarealer"
+    assert panel.status.text() == "0 av 3 er godkjent" and at() is None
+    window._approve.trigger()
+    assert at() == 11 and panel.status.text() == "0 av 3 er godkjent"
+    # Målestokken beholdes når den neste får plass.
+    scale = window.canvas.scale()
+    space()
+    assert at() == 12 and panel.status.text() == "1 av 3 er godkjent" and window.canvas.scale() == scale
+    assert window.canvas.extent().center().x() == pytest.approx(100150, abs=1)
+    # Skogen er ikke med, og «Tegn om» er fortsatt på.
+    window._redraw.trigger()
+    window._approve.trigger()
+    assert at() == 14 and window._redraw.isChecked() and window.canvas.mapTool() is window._redraw_tool
+    draw(window, (6600050, 100350))
+    window._approve.trigger()
+    assert at() == 14 and "Gjør ferdig det du tegner" in message(window)
+    window._redraw_tool.cancel()
+    window._back.trigger()
+    assert at() == 12 and panel.status.text() == "1 av 3 er godkjent"
+    window._stop_tool()
+
+    # En flate som ikke er jordbruksareal lenger, går ut av listen.
+    window._use_quick_class(4)
+    assert panel.status.text() == "1 av 2 er godkjent"
+    window._approve.trigger()
+    assert at() == 14
+    window._approve.trigger()
+    assert panel.status.text() == "Alle 2 er godkjent" and message(window) == "Jordbruksarealer: Alle 2 er godkjent"
+
+
+def test_approvals_are_kept_until_next_time(window, farm, tmp_path, monkeypatch):
+    assert window.open(farm)
+    window._approve.trigger()
+    window._approve.trigger()
+    window._use_quick_class(2)
+    saved = tmp_path / "ny.sos"
+    assert window.save_to(saved)
+    window._approve.trigger()
+    status = window._worklist_panel.status
+    for path in (farm, saved):
+        assert window.open(path)
+        assert status.text() == "2 av 3 er godkjent"
+        window._skip.trigger()
+        assert window.session.document.groups[window._selected].serial == 14
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    window._restart.trigger()
+    assert window.open(saved) and status.text() == "0 av 3 er godkjent"
+    # Testfilen har ingen AR5-flater når objekttypen er en annen.
+    farm.write_text(farm.read_text("utf-8").replace("ArealressursFlate", "Annet"), encoding="utf-8")
+    assert window.open(farm)
+    assert not window._worklist_panel.isVisible() and not window._skip.isEnabled()
+    window._approve.trigger()
+    assert message(window).startswith("Filen har ingen arbeidsliste")
+
+
+def test_the_whole_map_is_scanned(window, farm, tmp_path):
+    assert window.open(farm)
+    panel = window._scan_panel
+    assert panel.isVisible() and not panel.overview.isVisible()
+    window.canvas.zoomScale(700)
+    click(window, 6600050, 100150)
+    window._scan_action.trigger()
+    # Ingen flate er valgt lenger, for den kan ligge utenfor ruten.
+    assert panel.overview.isVisible() and window._chosen == [] and message(window).startswith("Skanner i 1:700. 0 %")
+    first = window.canvas.extent()
+    assert first.xMinimum() <= 100001 and first.yMaximum() >= 6600099
+    QTest.keyClick(window.canvas, Qt.Key.Key_Space)
+    share = window._scan.share
+    assert 0 < share < 1 and window.canvas.extent().center() != first.center()
+
+    # Et nærmere blikk endrer ikke målestokken for den neste ruten, og å zoome ut gjør ikke alt sett.
+    window.canvas.zoomScale(5000)
+    window._approve.trigger()
+    assert window._scan.share < 1 and window.canvas.scale() == pytest.approx(700, rel=0.01)
+    window._back.trigger()
+    assert window._scan.share == share
+    window._back.trigger()
+    assert window._scan.share == 0 and window.canvas.extent().center().x() == pytest.approx(first.center().x(), abs=0.5)
+    window._back.trigger()
+    assert message(window) == "Dette er den første ruten"
+
+    window._approve.trigger()
+    window._scan_action.trigger()
+    assert not window._scan_action.isChecked() and "avsluttet" in message(window)
+    assert window.open(farm) and panel.overview.isVisible() and window._scan.share == share
+    window.canvas.zoomScale(600)
+    window._scan_action.trigger()
+    window.canvas.zoomScale(500)
+    window._scan_action.trigger()
+    assert window._scan_action.isChecked() and message(window).startswith("Skanner i 1:500")
+    for _ in range(100):
+        if window._scan_action.isChecked():
+            window._approve.trigger()
+    assert message(window) == panel.status.text() == "Hele kartet er sett"
+    QTest.mouseClick(panel.overview, LEFT, pos=panel.overview.rect().center())
+    assert window.canvas.extent().center().x() == pytest.approx(100200, abs=5)
 
 
 def test_the_list_follows_changes(window, only_areas):

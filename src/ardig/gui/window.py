@@ -28,10 +28,12 @@ from qgis.PyQt.QtWidgets import (
 
 from ..evaluation import FAILURES, ToolRun, affected_groups
 from ..extensions import ExtensionError, Registry, ToolResult, load_registry
-from ..session import Session
 from ..rules import AllowedCombinations, Specification, object_value
+from ..scan import Scan, Tile
+from ..session import Session
 from ..sosi import Document, Group, SosiError
 from ..topology import surface_area
+from ..worklist import Worklist
 from .background import BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
 from .extension_tools import ExtensionTools
@@ -42,13 +44,16 @@ from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .quick_classes import COUNT, Class, QuickClasses
+from .progress import read_progress, write_progress
 from .registration_panel import RegistrationPanel
 from .remarks_panel import RemarksPanel
+from .scan_panel import ScanPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, LABEL_CANDIDATES, VERTEX_SCALE, area_text, curve_renderer
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
+from .worklist_panel import WorklistPanel
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
@@ -58,7 +63,11 @@ FILE_ROOM = 80
 
 
 CLOSEST = 1000
-"""Nærmeste målestokk når kartet går til en merknad."""
+"""Nærmeste målestokk når kartet går til en flate."""
+FIT, SMALLEST = 1.3, 0.2
+"""Plassen rundt en flate i arbeidslisten, og hvor lite av kartet den kan fylle før det zoomer inn."""
+WORKLIST, SCAN = "arbeidsliste", "skanning"
+"""Navnene i filen med fremdriften."""
 
 
 @contextmanager
@@ -113,7 +122,7 @@ class Window(QMainWindow):
         self._merge.setToolTip("Klikk på en flate, og så på naboen som skal bli en del av den")
         self._redraw = bar.addAction("Tegn om", self._redraw_changed)
         self._redraw.setCheckable(True)
-        self._redraw.setToolTip("Tegn en del av en grense på nytt, fra et sted på den til et annet")
+        self._redraw.setToolTip("Tegn en ny grense over den gamle. Den kan gå forbi punkter der flere grenser møtes")
         self._island = bar.addAction("Ny flate", self._island_changed)
         self._island.setCheckable(True)
         self._island.setToolTip("Tegn en ny flate inni en som finnes")
@@ -146,6 +155,22 @@ class Window(QMainWindow):
         buttons = MapButtons(self.canvas)
         for action in (self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
+
+        self._approve = QAction("Godkjenn og gå videre", self, triggered=lambda: self._approve_surface())
+        self._approve.setToolTip("Godkjenn flaten i arbeidslisten, eller ruten i skanningen, og gå til den neste")
+        self._approve.setAutoRepeat(False)
+        self._back = QAction("Angre godkjenning", self, triggered=lambda: self._step_back())
+        self._back.setToolTip("Angre den siste godkjenningen, og gå tilbake")
+        self._skip = QAction("Hopp over", self, triggered=lambda: self._skip_surface())
+        self._skip.setToolTip("Gå til den neste flaten i arbeidslisten uten å godkjenne")
+        self._restart = QAction("Begynn på nytt", self, triggered=lambda: self._restart_worklist())
+        self._restart.setToolTip("Begynn på arbeidslisten på nytt")
+        self._scan_action = QAction("Skann kartet", self, triggered=lambda: self._scan_changed())
+        self._scan_action.setCheckable(True)
+        self._scan_action.setToolTip("Gå gjennom hele kartet rute for rute, i målestokken det har nå")
+        self._restart_scan = QAction("Begynn på nytt", self, triggered=lambda: self._restart_scanning())
+        self._restart_scan.setToolTip("Begynn på skanningen på nytt")
+        self.addActions([self._approve, self._back, self._skip, self._scan_action])
 
         self._class_actions = {
             number: QAction(f"Hurtigklasse {number}", self, triggered=partial(self._use_quick_class, number))
@@ -180,6 +205,10 @@ class Window(QMainWindow):
             *((f"klasse_{number}", action, str(number)) for number, action in self._class_actions.items()),
             ("hent_klasse", self._fetch_class, "C"),
             ("gjenta_klasse", self._repeat_class, "V"),
+            ("godkjenn", self._approve, "Space"),
+            ("angre_godkjenning", self._back, "Shift+Space"),
+            ("hopp_over", self._skip, ""),
+            ("skann", self._scan_action, "R"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
@@ -198,6 +227,12 @@ class Window(QMainWindow):
         self._extensions.left.connect(self._stop_tool)
         self._extensions.add_requested.connect(self._add_extension)
 
+        self._worklist: Worklist | None = None
+        self._scan: Scan | None = None
+        self._scan_scale = 0.0
+        """Målestokken for rutene i skanningen."""
+        self._saved_to: list[Path] = []
+        """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self._chosen: list[int] = []
         """Gruppenumrene til flatene som er valgt."""
         self._last_class: Class | None = None
@@ -220,6 +255,17 @@ class Window(QMainWindow):
         form = side.add("", self._extensions.form)
         self._extensions.opened.connect(lambda shown: [widget.setVisible(shown) for widget in form])
         self._extensions.close()
+        self._worklist_panel = WorklistPanel()
+        for action in (self._back, self._skip, self._approve):
+            self._worklist_panel.add_button(action)
+        self._worklist_panel.add_button(self._restart, below=True)
+        self._worklist_section = side.add("", self._worklist_panel)
+        self._scan_panel = ScanPanel()
+        self._scan_panel.add_button(self._scan_action)
+        self._scan_panel.add_button(self._restart_scan, below=True)
+        self._scan_panel.overview.clicked.connect(lambda n, e: self._center_on(QgsPointXY(e, n)))
+        self.canvas.extentsChanged.connect(lambda: self._scan_panel.overview.show_view(self.canvas.extent()))
+        side.add("", self._scan_panel)
         self._quick = QuickClasses()
         self._quick.add_button(self._edit_classes)
         self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
@@ -279,6 +325,19 @@ class Window(QMainWindow):
         self._quick.open(session.specification)
         for widget in self._quick_section:
             widget.setVisible(self._quick.rule is not None)
+        definition = session.specification.worklist if session.specification else None
+        self._worklist = Worklist(definition, session.document) if definition else None
+        self._saved_to = [Path(path)]
+        progress = read_progress(Path(path))
+        if progress.get(SCAN):
+            self._scan = Scan(session.document)
+            self._scan.restore(progress[SCAN])
+        self._scan_panel.fill(self._scan)
+        if self._worklist:
+            self._worklist.restore(progress.get(WORKLIST))
+            self._worklist_panel.fill(self._worklist)
+        for widget in self._worklist_section:
+            widget.setVisible(self._worklist is not None)
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -381,6 +440,9 @@ class Window(QMainWindow):
             return False
         self._refresh_actions()
         self.statusBar().showMessage(f"Lagret {path}")
+        if path not in self._saved_to:
+            self._saved_to.append(path)
+        self._save_progress()
         return True
 
     def _choose_file(self) -> None:
@@ -817,11 +879,181 @@ class Window(QMainWindow):
         self._finder.update(document, changed)
         self._legend.fill(self._layers.area_types)
         self._fill_remarks()
+        if self._worklist:
+            self._worklist.update(document)
+            self._worklist_panel.fill(self._worklist)
         if changed.intersection(self._chosen):
             groups = document.groups
             self._choose([i for i in self._chosen if i < len(groups) and groups[i].name == "FLATE"])
         self._show_surface(self._pointer)
         self._refresh_actions()
+
+    # Arbeidsliste og skanning
+
+    def _approve_surface(self) -> None:
+        if not self._can_visit():
+            return
+        if self._scanning:
+            # Er kartet flyttet litt, er det også sett. Er det zoomet ut, vises det for smått til det.
+            close = self.canvas.scale() <= self._scan_scale * 1.01
+            self._scan.approve(*([self._tile_in_view()] if close else []))
+            self._show_tile(self._next_tile())
+            self._save_progress()
+            return
+        chosen = [self.session.document.groups[index].serial for index in self._chosen]
+        if self._worklist.current is None and chosen and chosen[-1] in self._worklist:
+            self._worklist.visit(chosen[-1])
+        # Det som er valgt ved siden av flaten, er også sett på.
+        self._visit(self._worklist.approve(self._worklist.current, *chosen))
+        self._save_progress()
+
+    def _skip_surface(self) -> None:
+        self._stop_scanning()
+        if self._can_visit():
+            self._visit(self._worklist.skip())
+
+    def _step_back(self) -> None:
+        if not self._can_visit():
+            return
+        if self._scanning:
+            if tile := self._scan.back():
+                self._show_tile(tile)
+                self._save_progress()
+            else:
+                self.statusBar().showMessage("Dette er den første ruten")
+            return
+        serial = self._worklist.back()
+        if serial is None:
+            self.statusBar().showMessage("Ingen godkjenning å angre")
+            return
+        self._visit(serial)
+        self._save_progress()
+
+    def _restart_worklist(self) -> None:
+        if not self._worklist:
+            return
+        count = len(self._worklist.approved)
+        if self._confirm(f"Vil du fjerne godkjenningen av {count} flater, og begynne på arbeidslisten på nytt?"):
+            self._worklist.restart()
+            self._worklist_panel.fill(self._worklist)
+            self._save_progress()
+
+    def _can_visit(self) -> bool:
+        if not self.session:
+            return False
+        if not self._worklist and not self._scanning:
+            self.statusBar().showMessage("Filen har ingen arbeidsliste. Trykk på «Skann kartet» for å gå gjennom hele")
+            return False
+        tools = (self._split_tool, self._redraw_tool, self._island_tool)
+        if self._tool.dragging or any(tool.drawing for tool in tools):
+            self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
+            return False
+        return True
+
+    def _visit(self, serial: int | None) -> None:
+        self._worklist_panel.fill(self._worklist)
+        if serial is None:
+            self.statusBar().showMessage(f"{self._worklist.name}: {self._worklist_panel.status.text()}")
+            return
+        # «Tegn om» er fortsatt på, så grensen til den neste kan rettes med en gang.
+        if self.canvas.mapTool() is not self._redraw_tool:
+            self._stop_tool()
+        index = self._worklist.index(serial)
+        self._select(index)
+        self._show_place(index)
+        self._show_surface(self._pointer)
+        self.statusBar().showMessage(f"Flate {serial}. {self._worklist_panel.status.text()}")
+
+    def _show_place(self, index: int) -> None:
+        """Vis flaten i den målestokken brukeren har, hvis den får plass og ikke blir for liten."""
+        extent = self._layers.outline(index).boundingBox()
+        if extent.isNull():
+            return
+        extent.scale(FIT)
+        view = self.canvas.extent()
+        filled = max(extent.width() / view.width(), extent.height() / view.height())
+        if SMALLEST <= filled <= 1 or (filled < SMALLEST and self.canvas.scale() <= CLOSEST * 1.01):
+            self.canvas.setCenter(extent.center())
+        else:
+            self.canvas.setExtent(extent)
+            if self.canvas.scale() < CLOSEST:
+                self.canvas.zoomScale(CLOSEST)
+        self.canvas.refresh()
+
+    def _save_progress(self) -> None:
+        parts = {WORKLIST: self._worklist, SCAN: self._scan}
+        data = {name: part.state() for name, part in parts.items() if part}
+        if not data:
+            return
+        try:
+            write_progress(self._saved_to, data)
+        except OSError as error:
+            self.statusBar().showMessage(f"Fremdriften ble ikke lagret: {error}")
+
+    @property
+    def _scanning(self) -> bool:
+        return self._scan_action.isChecked()
+
+    def _scan_changed(self) -> None:
+        """Start, bytt målestokk, eller avslutt når kartet er i målestokken det skannes i."""
+        changed = abs(self.canvas.scale() / self._scan_scale - 1) > 0.01 if self._scan_scale else True
+        if not self._scanning and not changed:
+            self._stop_scanning()
+            self.statusBar().showMessage("Skanningen er avsluttet. ARDig husker hva du har sett")
+            return
+        self._scan_action.setChecked(True)
+        if not self._can_visit():
+            self._scan_action.setChecked(self._scan_scale > 0)
+            return
+        self._scan = self._scan or Scan(self.session.document)
+        self._scan_scale = self.canvas.scale()
+        self._show_tile(self._next_tile())
+
+    def _stop_scanning(self) -> None:
+        self._scan_action.setChecked(False)
+        self._scan_scale = 0.0
+
+    def _next_tile(self) -> Tile | None:
+        # Er kartet zoomet for å se nærmere på noe, har rutene likevel målestokken fra starten.
+        self.canvas.zoomScale(self._scan_scale)
+        view = self._tile_in_view()
+        return self._scan.move(view.height, view.width)
+
+    def _tile_in_view(self) -> Tile:
+        view = self.canvas.extent()
+        return Tile(view.center().y(), view.center().x(), view.height(), view.width())
+
+    def _show_tile(self, tile: Tile | None) -> None:
+        self._scan_panel.fill(self._scan)
+        if tile is None:
+            self._stop_scanning()
+            self.statusBar().showMessage("Hele kartet er sett")
+            return
+        if self.canvas.mapTool() is not self._redraw_tool:
+            self._stop_tool()
+        # Ellers ville hurtigklassene gjelde en flate som ikke vises lenger.
+        self._select(None)
+        self.canvas.zoomScale(self._scan_scale)
+        self._center_on(QgsPointXY(tile.east, tile.north))
+        scale = f"{self._scan_scale:,.0f}".replace(",", " ")
+        self.statusBar().showMessage(f"Skanner i 1:{scale}. {self._scan_panel.status.text()}")
+
+    def _center_on(self, place: QgsPointXY) -> None:
+        self.canvas.setCenter(place)
+        self.canvas.refresh()
+
+    def _restart_scanning(self) -> None:
+        if not self._scan or not self._confirm("Vil du fjerne det du har sett, og begynne på skanningen på nytt?"):
+            return
+        self._scan.restart()
+        self._stop_scanning()
+        self._scan_panel.fill(self._scan)
+        self._save_progress()
+
+    def _confirm(self, question: str) -> bool:
+        buttons = QMessageBox.StandardButton
+        chosen = buttons.Yes | buttons.Cancel
+        return QMessageBox.question(self, "Begynn på nytt", question, chosen, buttons.Cancel) == buttons.Yes
 
     # Merknader
 
@@ -858,6 +1090,10 @@ class Window(QMainWindow):
         self._redo.setEnabled(session is not None and session.can_redo)
         for action in (self._split, self._merge):
             action.setEnabled(self._selected is not None)
+        for action in (self._skip, self._restart):
+            action.setEnabled(self._worklist is not None)
+        for action in (self._approve, self._back, self._scan_action, self._restart_scan):
+            action.setEnabled(session is not None)
         for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
@@ -956,6 +1192,12 @@ class Window(QMainWindow):
             (self._previous, "previous"),
             (self._next, "next"),
             (self._edit_classes, "edit"),
+            (self._approve, "check"),
+            (self._back, "back"),
+            (self._skip, "skip"),
+            (self._restart, "restart"),
+            (self._scan_action, "scan"),
+            (self._restart_scan, "restart"),
             (self._extensions_action, "extension"),
             (self._keys_action, "keyboard"),
             (self._theme_action, "sun" if theme is DARK else "moon"),
@@ -963,6 +1205,7 @@ class Window(QMainWindow):
             action.setIcon(icon(name, theme))
             # Litt luft mellom ikon og tekst.
             action.setIconText(f" {action.text()}")
+        self._scan_panel.overview.set_theme(theme)
         self._fit_toolbar()
         self.canvas.refresh()
 
@@ -990,7 +1233,8 @@ class Window(QMainWindow):
         self._show_surface(None)
         self._remarks_list.clear()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
-        self.session = self._layers = self._finder = self._tool = None
+        self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
+        self._stop_scanning()
         self._split_tool = self._merge_tool = self._redraw_tool = self._island_tool = None
         gc.unfreeze()
 

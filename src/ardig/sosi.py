@@ -157,6 +157,12 @@ class Group:
     def coordinates(self) -> tuple[tuple[int, int], ...]:
         return tuple(point.ne for point in self.points)
 
+    @cached_property
+    def box(self) -> tuple[tuple[int, int], tuple[int, int]]:
+        """Det sørvestre og det nordøstre hjørnet av rektangelet rundt punktene."""
+        norths, easts = zip(*self.coordinates)
+        return (min(norths), min(easts)), (max(norths), max(easts))
+
     def _point(self, tokens: list[Token]) -> Point:
         try:
             return Point(int(tokens[0].text), int(tokens[1].text), tokens[0], tokens[1])

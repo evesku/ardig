@@ -98,30 +98,13 @@ def _pieces(
     inserted: dict[int, list[tuple[NE, _Cut]]] = {}
     for i, (a, b) in enumerate(zip(line, line[1:])):
         length = _dot(a, b, b)
-        low = min(a[0], b[0]) - 1, min(a[1], b[1]) - 1
-        high = max(a[0], b[0]) + 1, max(a[1], b[1]) + 1
         for number, curve in curves.items():
             points = curve.coordinates
-            for j, (c, d) in enumerate(zip(points, points[1:])):
-                if (
-                    (c[0] < low[0] and d[0] < low[0])
-                    or (c[0] > high[0] and d[0] > high[0])
-                    or (c[1] < low[1] and d[1] < low[1])
-                    or (c[1] > high[1] and d[1] > high[1])
-                    or c == d
-                ):
-                    continue
-                found: list[NE] = [p for p in (c, d) if _on_segment(p, a, b)]
-                if not found:
-                    # Punkt på linjen kan være avrundet til like ved grensen.
-                    found = [p for p in (a, b) if _near_segment(p, c, d)]
-                if not found and _touch(a, b, c, d):
-                    found = [_crossing(a, b, c, d)]
-                for place in found:
-                    hits.append((i, Fraction(_dot(a, b, place), length), place))
-                    if place not in (c, d):
-                        cut = _Cut(j, place, _dot(c, d, place))
-                        inserted.setdefault(number, []).append((place, cut))
+            for j, place in _touching(a, b, points):
+                hits.append((i, Fraction(_dot(a, b, place), length), place))
+                if place not in (points[j], points[j + 1]):
+                    cut = _Cut(j, place, _dot(points[j], points[j + 1], place))
+                    inserted.setdefault(number, []).append((place, cut))
 
     # Linjen med treffene satt inn, og delt i dem.
     path: list[NE] = []
@@ -142,6 +125,46 @@ def _pieces(
     if len(current) > 1 and _inside(current, rings):
         raise SosiError("Linjen må slutte på grensen eller utenfor flaten")
     return pieces, inserted
+
+
+def _touching(a: NE, b: NE, points: Sequence[NE]) -> Iterator[tuple[int, NE]]:
+    """Stedene linjestykket møter en kurve, med nummeret på linjestykket i kurven."""
+    low = min(a[0], b[0]) - 1, min(a[1], b[1]) - 1
+    high = max(a[0], b[0]) + 1, max(a[1], b[1]) + 1
+    for j, (c, d) in enumerate(zip(points, points[1:])):
+        if (
+            (c[0] < low[0] and d[0] < low[0])
+            or (c[0] > high[0] and d[0] > high[0])
+            or (c[1] < low[1] and d[1] < low[1])
+            or (c[1] > high[1] and d[1] > high[1])
+            or c == d
+        ):
+            continue
+        found: list[NE] = [p for p in (c, d) if _on_segment(p, a, b)]
+        if not found:
+            # Punkt på linjen kan være avrundet til like ved grensen.
+            found = [p for p in (a, b) if _near_segment(p, c, d)]
+        if not found and _touch(a, b, c, d):
+            found = [_crossing(a, b, c, d)]
+        for place in found:
+            yield j, place
+
+
+def _meetings(
+    line: Sequence[NE], points: Sequence[NE]
+) -> Iterator[tuple[tuple[int, Fraction], tuple[int, int, NE]]]:
+    """Stedene en linje møter en kurve.
+
+    Hvert sted er oppgitt på linjen, og på kurven som punkt eller linjestykke,
+    hvor langt ut i linjestykket det er, og koordinatene.
+    """
+    for i, (a, b) in enumerate(zip(line, line[1:])):
+        for j, place in _touching(a, b, points):
+            at = i, Fraction(_dot(a, b, place), _dot(a, b, b))
+            if place == points[j + 1]:
+                yield at, (j + 1, 0, place)
+            else:
+                yield at, (j, _dot(points[j], points[j + 1], place), place)
 
 
 def _inside(piece: list[NE], rings: list[_Ring]) -> bool:
