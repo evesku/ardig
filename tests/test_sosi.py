@@ -238,6 +238,23 @@ def test_island_may_touch_the_boundary_in_a_node():
     assert result.surfaces == (5, 6, 7)
 
 
+@pytest.mark.parametrize(
+    ("corners", "codes"),
+    [
+        ("8000 15000\n10000 17000\n8000 18000", []),
+        ("8000 15000\n10000 15000\n12000 16000\n10000 17000\n8000 18000", ["ØY"]),
+    ],
+)
+def test_every_part_of_an_island_is_checked(corners, codes):
+    """Øya starter inne i flaten. Den andre utgaven går ut mellom to felles knutepunkt."""
+    first = corners.split("\n")[0]
+    text = FILE.read_text(encoding="utf-8")
+    old = text[text.index("4000 14000") : text.index(".FLATE 5")]
+    text = text.replace(old, f"{corners}\n{first}\n")
+    text = text.replace("10000 20000\n..NØ\n", "10000 20000\n10000 17000\n10000 15000\n..NØ\n")
+    assert [p.code for p in check(Document(text)) if p.group == ".FLATE 6"] == codes
+
+
 def test_locate_matches_a_plain_ray_cast():
     rng = random.Random(1)
     for _ in range(20):

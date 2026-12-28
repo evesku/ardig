@@ -1,9 +1,11 @@
 """Kartvinduet, styrt med mus og tastatur. Hoppes over uten QGIS."""
 
+import gc
 import os
 import subprocess
 import sys
 import urllib.request
+import weakref
 from pathlib import Path
 
 import pytest
@@ -13,7 +15,7 @@ pytest.importorskip("qgis.gui")
 
 from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
-from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt, QThreadPool  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
@@ -45,6 +47,11 @@ def backups(tmp_path, monkeypatch) -> Path:
     return folder
 
 
+def delete_now() -> None:
+    """Uten en hendelsesløkke venter Qt med det som er slettet med ``deleteLater``."""
+    QgsApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 @pytest.fixture
 def window(application, backups):
     QgsSettings().remove("ardig")
@@ -55,8 +62,11 @@ def window(application, backups):
     application.processEvents()
     yield window
     window.dispose()
-    window.deleteLater()
+    # QGIS 3.34 henger hvis kartet slettes før en avbrutt tegning er ferdig.
+    QThreadPool.globalInstance().waitForDone()
     application.processEvents()
+    window.deleteLater()
+    delete_now()
 
 
 @pytest.fixture(scope="session")
@@ -1369,3 +1379,13 @@ def test_starts_from_an_unpacked_folder(tmp_path):
     env = {**os.environ, "PYTHONPATH": paths, "QGIS_CUSTOM_CONFIG_PATH": str(tmp_path)}
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
+
+
+def test_opening_another_file_releases_the_first(window):
+    first = weakref.ref(window.session.document)
+    assert window.open(FILE)
+    delete_now()
+    gc.unfreeze()
+    gc.collect()
+    assert first() is None
+    assert gc.isenabled()

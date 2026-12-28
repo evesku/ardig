@@ -67,10 +67,10 @@ class DocumentLayers:
         return [self.marked, self.curves, self.surfaces]
 
     def _add(self, layer: QgsVectorLayer, document: Document, indexes: list[int]) -> None:
-        features = []
+        features, fields = [], layer.fields()
         for index in indexes:
             group = document.groups[index]
-            feature = QgsFeature(layer.fields())
+            feature = QgsFeature(fields)
             feature.setAttributes([group.serial, object_value(group, "ARTYPE") or "", self._area(document, index)])
             geometry = self._geometry(document, index)
             if geometry is None:

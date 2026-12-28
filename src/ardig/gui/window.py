@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import gc
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsSettings
@@ -55,6 +56,16 @@ FILE_ROOM = 80
 
 CLOSEST = 1000
 """Nærmeste målestokk når kartet går til en merknad."""
+
+
+@contextmanager
+def _without_cleanup() -> Iterator[None]:
+    """Pythons minneopprydding leter gjennom alt som er lest hver gang den kjører, og finner ingenting."""
+    gc.disable()
+    try:
+        yield
+    finally:
+        gc.enable()
 
 
 class Window(QMainWindow):
@@ -219,6 +230,7 @@ class Window(QMainWindow):
 
     # Fil
 
+    @_without_cleanup()
     def open(self, path: Path, content: bytes | None = None) -> bool:
         """Åpne filen. ``content`` er innholdet fra en sikkerhetskopi."""
         try:
