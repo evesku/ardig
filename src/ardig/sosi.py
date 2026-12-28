@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
 ENCODINGS = {
     "UTF-8": "utf-8",
@@ -57,8 +58,10 @@ def quote(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-@dataclass(frozen=True)
-class Token:
+# Token og Point lages i hundretusener når en fil leses. NamedTuple er mye raskere enn dataclass.
+
+
+class Token(NamedTuple):
     kind: str
     text: str
     start: int
@@ -79,8 +82,7 @@ class Token:
         return self.text.lstrip(".").upper()
 
 
-@dataclass(frozen=True)
-class Point:
+class Point(NamedTuple):
     """Ett koordinatpunkt, i filens egne heltall (før ENHET og ORIGO-NØ)."""
 
     n: int
@@ -405,27 +407,25 @@ class _Places:
 
 def _tokens(text: str, line: int = 1) -> Iterator[tuple[int, Token]]:
     """Symbolene i teksten, hver med startplassen til gruppen den står i."""
-    position = 1 if text.startswith("\ufeff") else 0
     base = 0
-    while position < len(text):
-        match = _TOKEN.match(text, position)
-        assert match and match.lastgroup
+    for match in _TOKEN.finditer(text, 1 if text.startswith("\ufeff") else 0):
         kind = match.lastgroup
-        if kind == "bad":
+        if kind == "space":
+            line += match[0].count("\n")
+        elif kind == "bad":
             raise SosiError(f"Linje {line}: tekst uten avsluttende anførselstegn")
-        if kind not in ("space", "comment"):
-            if kind == "name" and not match[0].startswith(".."):
+        elif kind != "comment":
+            word, position = match[0], match.start()
+            if kind == "name" and not word.startswith(".."):
                 base = position
-            yield base, Token(kind, match[0], position - base, line)
-        line += match[0].count("\n")
-        position = match.end()
+            yield base, Token(kind, word, position - base, line)
 
 
 def _parse_groups(text: str, line: int = 1) -> tuple[str, tuple[Group, ...]]:
     """Del teksten i det som står før første gruppe, og gruppene."""
     found: list[tuple[int, list[Token]]] = []
     for base, token in _tokens(text, line):
-        if token.level == 1:
+        if token.kind == "name" and token.level == 1:
             found.append((base, [token]))
         elif found:
             found[-1][1].append(token)

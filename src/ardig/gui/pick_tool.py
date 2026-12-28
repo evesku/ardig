@@ -54,9 +54,10 @@ class PickTool(QgsMapTool):
         self._kind, self._line, self._pressed = None, [], None
 
     def dispose(self) -> None:
-        """Fjern det verktøyet har tegnet i kartet."""
+        """Fjern verktøyet og det som er tegnet. Ellers eier kartet det, og dokumentet blir i minnet."""
         self.clear()
         self.canvas().keyPressed.disconnect(self._key_pressed)
+        self.deleteLater()
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

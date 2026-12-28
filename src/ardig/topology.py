@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from functools import cached_property
 from itertools import islice, repeat
-from operator import eq
+from operator import eq, itemgetter
 
 from .sosi import Document, Group, SosiError, Token
 
@@ -148,12 +148,14 @@ def _check_surface(document: Document, surface: Group, moved: _Moved | None = No
         return
 
     outer, *holes = map(_Ring, rings)
-    to_check = [[p for p in hole.points if moved is None or moved.near(p)] for hole in holes]
-    # En øy kan berøre avgrensningen i et knutepunkt, så hele øya må kontrolleres.
-    if any(outer.locate(p) < 0 for hole in to_check for p in hole):
+
+    def to_check(hole: _Ring, other: _Ring) -> Iterable[NE]:
+        return other.one_per_side(hole.points) if moved is None else filter(moved.near, hole.points)
+
+    if any(outer.locate(p) < 0 for hole in holes for p in to_check(hole, outer)):
         yield Problem("ØY", name, "en øy ligger utenfor flaten")
     if any(
-        any(other.locate(p) > 0 for p in to_check[i])
+        any(other.locate(p) > 0 for p in to_check(holes[i], other))
         for i in range(len(holes))
         for j, other in enumerate(holes)
         if i != j
@@ -284,13 +286,17 @@ class _Ring:
     """En lukket ring, delt i bånd langs nord slik at oppslag går raskt.
 
     Et punkt trenger bare å sammenlignes med linjestykkene i sitt eget bånd.
+    De første oppslagene går gjennom hele ringen, for det er raskere enn å lage båndene.
     """
+
+    LOOKUPS_BEFORE_BANDS = 3
 
     def __init__(self, points: list[NE]):
         self.points = points
         norths, easts = zip(*points)
         self._low, self._high = (min(norths), min(easts)), (max(norths), max(easts))
         self._height = (self._high[0] - self._low[0]) // len(points) + 1
+        self._lookups = 0
 
     @cached_property
     def _bands(self) -> dict[int, list[tuple[NE, NE]]]:
@@ -303,12 +309,37 @@ class _Ring:
     def _band(self, n: int) -> int:
         return (n - self._low[0]) // self._height
 
+    def _segments_at(self, n: int) -> Iterable[tuple[NE, NE]]:
+        """Linjestykkene som kan nå denne nordkoordinaten."""
+        self._lookups += 1
+        if self._lookups > self.LOOKUPS_BEFORE_BANDS:
+            return self._bands.get(self._band(n), ())
+        pairs = zip(self.points, islice(self.points, 1, None))
+        return [(a, b) for a, b in pairs if (a[0] >= n or b[0] >= n) and (a[0] <= n or b[0] <= n)]
+
+    @cached_property
+    def _corners(self) -> frozenset[NE]:
+        return frozenset(self.points)
+
+    def one_per_side(self, points: list[NE]) -> Iterator[NE]:
+        """Ett punkt fra hver del av en annen ring, delt der ringene møtes.
+
+        Ringer uten kryssinger møtes bare i felles punkt, så hele delen ligger
+        på samme side av denne ringen.
+        """
+        before = True
+        for p in points:
+            meets = p in self._corners
+            if before and not meets:
+                yield p
+            before = meets
+
     def locate(self, p: NE) -> int:
         """1 når punktet er inne i ringen, 0 på selve grensen og -1 utenfor."""
         if any(not low <= x <= high for low, x, high in zip(self._low, p, self._high)):
             return -1
         inside = False
-        for a, b in self._bands.get(self._band(p[0]), ()):
+        for a, b in self._segments_at(p[0]):
             if _on_segment(p, a, b):
                 return 0
             if (a[0] > p[0]) != (b[0] > p[0]):
@@ -355,16 +386,25 @@ def _first_crossing(rings: list[list[NE]], ends: frozenset[NE] | None = None) ->
                     return contact
         return None
 
-    segments.sort(key=lambda s: min(s[0][1], s[1][1]))
-    active: list[Segment] = []
-    for segment in segments:
-        left = min(segment[0][1], segment[1][1])
-        active = [s for s in active if max(s[0][1], s[1][1]) >= left]
+    # Hvert linjestykke med rektangelet rundt, sortert mot øst.
+    spans = sorted((_span(segment) for segment in segments), key=itemgetter(0))
+    active: list[tuple[int, int, int, int, Segment]] = []
+    for span in spans:
+        west, _, south, north, segment = span
+        active = [other for other in active if other[1] >= west]
         for other in active:
-            if contact := _illegal_contact(segment, other):
+            if other[2] <= north and other[3] >= south and (contact := _illegal_contact(segment, other[4])):
                 return contact
-        active.append(segment)
+        active.append(span)
     return None
+
+
+def _span(segment: Segment) -> tuple[int, int, int, int, Segment]:
+    """Vest, øst, sør og nord for linjestykket, og linjestykket selv."""
+    (a_n, a_e), (b_n, b_e) = segment[:2]
+    west, east = (a_e, b_e) if a_e < b_e else (b_e, a_e)
+    south, north = (a_n, b_n) if a_n < b_n else (b_n, a_n)
+    return west, east, south, north, segment
 
 
 def _illegal_contact(first: Segment, second: Segment) -> NE | None:

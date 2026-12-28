@@ -90,10 +90,11 @@ class MergeTool(QgsMapTool):
         super().deactivate()
 
     def dispose(self) -> None:
-        """Fjern det verktøyet har tegnet i kartet."""
+        """Fjern verktøyet og det som er tegnet. Ellers eier kartet det, og dokumentet blir i minnet."""
         self.cancel()
         self.canvas().keyPressed.disconnect(self._key_pressed)
         self.canvas().scene().removeItem(self._band)
+        self.deleteLater()
 
     def _key_pressed(self, event) -> None:
         if self.isActive() and event.key() == Qt.Key.Key_Escape:

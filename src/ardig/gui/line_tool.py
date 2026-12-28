@@ -145,11 +145,12 @@ class LineTool(QgsMapTool):
         super().deactivate()
 
     def dispose(self) -> None:
-        """Fjern det verktøyet har tegnet i kartet."""
+        """Fjern verktøyet og det som er tegnet. Ellers eier kartet det, og dokumentet blir i minnet."""
         self.cancel()
         self.canvas().keyPressed.disconnect(self._key_pressed)
         for item in (self._marker, self._band):
             self.canvas().scene().removeItem(item)
+        self.deleteLater()
 
     def _key_pressed(self, event) -> None:
         if not self.isActive():
