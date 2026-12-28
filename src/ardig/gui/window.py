@@ -31,6 +31,7 @@ from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
+from .shortcuts import ShortcutDialog, Shortcuts
 from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
@@ -64,14 +65,10 @@ class Window(QMainWindow):
         bar.setIconSize(QSize(20, 20))
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._open = bar.addAction("Åpne", self._choose_file)
-        self._open.setShortcut(QKeySequence.StandardKey.Open)
         self._save = bar.addAction("Lagre som", self.save)
-        self._save.setShortcut(QKeySequence.StandardKey.Save)
         bar.addSeparator()
         self._undo = bar.addAction("Angre", self.undo)
-        self._undo.setShortcut(QKeySequence.StandardKey.Undo)
         self._redo = bar.addAction("Gjør om", self.redo)
-        self._redo.setShortcut(QKeySequence.StandardKey.Redo)
         bar.addWidget(_spacer())
         self._file = QLabel()
         self._file.setObjectName("file")
@@ -88,8 +85,10 @@ class Window(QMainWindow):
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
         bar.addSeparator()
+        self._keys_action = bar.addAction("Hurtigtaster", self._edit_shortcuts)
         self._theme_action = bar.addAction("Bytt mellom lyst og mørkt", self._switch_theme)
-        bar.widgetForAction(self._theme_action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        for action in (self._keys_action, self._theme_action):
+            bar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
         self._zoom_in = QAction("Zoom inn", self, triggered=lambda: self.canvas.zoomIn())
         self._zoom_out = QAction("Zoom ut", self, triggered=lambda: self.canvas.zoomOut())
@@ -97,6 +96,25 @@ class Window(QMainWindow):
         buttons = MapButtons(self.canvas)
         for action in (self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
+
+        redo = QKeySequence(QKeySequence.StandardKey.Redo).toString()  # Ctrl+Y på Windows
+        self.shortcuts = Shortcuts()
+        for key, action, default in (
+            ("apne", self._open, "Ctrl+O"),
+            ("lagre", self._save, "Ctrl+S"),
+            ("angre", self._undo, "Ctrl+Z"),
+            ("gjor_om", self._redo, redo),
+            ("arealtall", self._labels, "A"),
+            ("punkter", self._vertices, "P"),
+            ("merknader", self._remarks, "M"),
+            ("zoom_inn", self._zoom_in, "Ctrl++"),
+            ("zoom_ut", self._zoom_out, "Ctrl+-"),
+            ("vis_alt", self._zoom, "Ctrl+0"),
+            ("tema", self._theme_action, ""),
+            ("hurtigtaster", self._keys_action, ""),
+        ):
+            self.shortcuts.add(key, action, default)
+        self.shortcuts.apply()
 
         self._selected: int | None = None
         """Gruppenummeret til den valgte flaten."""
@@ -389,6 +407,9 @@ class Window(QMainWindow):
         remarks = [problem.message for problem in self._layers.remarks.get(index, ())]
         self._surface.show_surface(group.serial, values, self._layers.areas.get(index), remarks, self._editing)
 
+    def _edit_shortcuts(self) -> None:
+        ShortcutDialog(self.shortcuts, self._theme, self).exec()
+
     def _switch_theme(self) -> None:
         theme = LIGHT if self._theme is DARK else DARK
         QgsSettings().setValue(THEME, theme.name)
@@ -410,6 +431,7 @@ class Window(QMainWindow):
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
+            (self._keys_action, "keyboard"),
             (self._theme_action, "sun" if theme is DARK else "moon"),
         ):
             action.setIcon(icon(name, theme))

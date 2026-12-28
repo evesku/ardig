@@ -19,6 +19,7 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
 from ardig.gui import background, nib  # noqa: E402
+from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
@@ -424,6 +425,78 @@ def test_vertices_can_be_hidden_and_still_dragged(window):
     assert window.session.can_undo
     window._vertices.trigger()
     assert color_at(window, 6600060, 100080) == white
+
+
+def press(edit, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
+    edit.setFocus()
+    QTest.keyClick(edit, key, modifier)
+
+
+def test_shortcuts_run_the_actions(window):
+    QTest.keyClick(window, Qt.Key.Key_P)
+    assert not window._vertices.isChecked()
+    assert window._vertices.toolTip().endswith("(P)")
+    drag(window, (6600060, 100099), (6600060, 100080))
+    QTest.keyClick(window, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert not window.session.can_undo
+
+
+def test_shortcuts_can_be_changed_and_are_remembered(window):
+    dialog = ShortcutDialog(window.shortcuts, window._theme, window)
+    dialog.show()
+    press(dialog.edits["punkter"], Qt.Key.Key_G)
+    press(dialog.edits["punkter"], Qt.Key.Key_F8)  # det siste trykket gjelder
+    assert dialog.chosen()["punkter"] == "F8"
+    dialog.save_button.click()
+    assert not dialog.isVisible()
+    QTest.keyClick(window, Qt.Key.Key_P)
+    assert window._vertices.isChecked()
+    QTest.keyClick(window, Qt.Key.Key_F8)
+    assert not window._vertices.isChecked()
+
+    again = Window()
+    assert again._vertices.shortcut().toString() == "F8"
+    assert again._labels.shortcut().toString() == "A"
+    again.dispose()
+
+
+def test_key_field_takes_combinations(application):
+    edit, mod = KeyEdit(), Qt.KeyboardModifier
+    for key, held, expected in (
+        (Qt.Key.Key_D, mod.ControlModifier | mod.ShiftModifier, "Ctrl+Shift+D"),
+        (Qt.Key.Key_D, mod.ShiftModifier, "Shift+D"),
+        (Qt.Key.Key_F5, mod.ShiftModifier, "Shift+F5"),
+        (Qt.Key.Key_Plus, mod.ControlModifier | mod.KeypadModifier, "Ctrl++"),
+        (Qt.Key.Key_Control, mod.ControlModifier, "Ctrl++"),  # bare Ctrl endrer ingenting
+    ):
+        QTest.keyClick(edit, key, held)
+        assert edit.keySequence().toString() == expected
+
+
+def test_a_shortcut_cannot_be_used_twice(window):
+    dialog = ShortcutDialog(window.shortcuts, window._theme, window)
+    dialog.show()
+    press(dialog.edits["punkter"], Qt.Key.Key_M)
+    assert dialog.problem.text() == "M er valgt for både Punkter og Merknader."
+    dialog.accept()
+    assert dialog.isVisible() and not dialog.save_button.isEnabled()
+    press(dialog.edits["punkter"], Qt.Key.Key_Escape)
+    assert dialog.problem.text().startswith("Esc kan ikke velges")
+    dialog.reset_button.click()
+    assert dialog.save_button.isEnabled() and dialog.chosen()["punkter"] == "P"
+    dialog.reject()
+    assert window._vertices.shortcut().toString() == "P"
+
+
+def test_saved_shortcuts_survive_missing_extensions_and_new_defaults(window):
+    settings = QgsSettings()
+    settings.setValue(SETTING, '{"utvidelse": "F9", "punkter": "A"}')
+    current = window.shortcuts.current()
+    assert current["punkter"] == "A" and current["arealtall"] == ""
+    window.shortcuts.save(current)
+    assert '"utvidelse": "F9"' in settings.value(SETTING)
+    settings.setValue(SETTING, "ikke json")
+    assert window.shortcuts.current()["punkter"] == "P"
 
 
 def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
