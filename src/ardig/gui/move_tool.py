@@ -25,6 +25,8 @@ class MoveTool(QgsMapTool):
 
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
+    clicked = pyqtSignal(object)
+    """Stedet i kartet når det klikkes uten å dra. None når Esc trykkes."""
     rejected = pyqtSignal(str)
     """Årsaken til at punktet ikke kan slippes der pekeren er nå."""
 
@@ -81,12 +83,15 @@ class MoveTool(QgsMapTool):
             self._panning = False
             if event.pixelPoint() != self._start:
                 self.canvas().panActionEnd(event.pixelPoint())
+            else:
+                self.clicked.emit(event.mapPoint())
             return
         if not self._grabbed:
             return
         # Et klikk uten bevegelse skal ikke flytte punktet til pekeren.
         if event.pixelPoint() == self._start:
             self.cancel()
+            self.clicked.emit(event.mapPoint())
             return
         values = self._values(event)
         self.cancel()
@@ -98,9 +103,13 @@ class MoveTool(QgsMapTool):
             self.moved.emit(result)
 
     def _key_pressed(self, event) -> None:
-        if event.key() == Qt.Key.Key_Escape and self._grabbed:
+        if event.key() != Qt.Key.Key_Escape:
+            return
+        if self._grabbed:
             self.cancel()
             self.message.emit("Flyttingen er avbrutt")
+        else:
+            self.clicked.emit(None)
 
     def deactivate(self) -> None:
         self.cancel()

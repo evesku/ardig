@@ -19,9 +19,11 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from .properties_panel import PropertyEditor
 from .style import AREA_TYPES, area_text, surface_symbol
 
 WIDTH = 320
+HEIGHT, EDITOR_HEIGHT = 204, 304
 PROPERTIES = {
     "ARTRESLAG": ("Treslag", {"31": "Barskog", "32": "Lauvskog", "33": "Blandingsskog", "39": "Ikke tresatt"}),
     "ARSKOGBON": (
@@ -67,17 +69,22 @@ def _label(name: str, text: str = "") -> QLabel:
 
 
 class SurfacePanel(QWidget):
-    """Flaten under pekeren. Mens en grense dras, vises arealet før og etter."""
+    """Flaten under pekeren, eller den som er valgt. Mens en grense dras, vises arealet før og etter.
+
+    ``editor`` erstatter radene med egenskaper når en flate er valgt.
+    """
 
     def __init__(self):
         super().__init__()
         # Fast høyde, ellers hopper resten av panelet når pekeren flyttes.
-        self.setFixedHeight(204)
+        self.setFixedHeight(HEIGHT)
+        self.editor = PropertyEditor()
+        self.editor.hide()
         self._swatch = QLabel()
         self._kind = _label("kind")
         self._serial = _label("muted")
         self._area = _label("area")
-        self._hint = _label("hint", "Pek på en flate i kartet for å se areal og egenskaper.")
+        self._hint = _label("hint", "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre.")
         self._hint.setWordWrap(True)
         self._remark = _label("remark")
         self._remark.setWordWrap(True)
@@ -102,6 +109,7 @@ class SurfacePanel(QWidget):
         layout.addLayout(grid)
         layout.addWidget(self._area)
         layout.addLayout(rows)
+        layout.addWidget(self.editor)
         layout.addWidget(self._remark)
         layout.addStretch(1)
         self.clear()
@@ -110,9 +118,21 @@ class SurfacePanel(QWidget):
         for widget in (self._swatch, self._kind, self._serial, self._area, self._remark):
             widget.hide()
         self._fill([])
+        self.editor.hide()
         self._hint.show()
 
-    def show_surface(self, serial: int, values: dict[str, str], area: Decimal | None, remarks: list[str]) -> None:
+    def set_editing(self, on: bool) -> None:
+        """Gi plass til nedtrekkslistene så lenge en flate er valgt."""
+        self.setFixedHeight(EDITOR_HEIGHT if on else HEIGHT)
+
+    def show_surface(
+        self,
+        serial: int,
+        values: dict[str, str],
+        area: Decimal | None,
+        remarks: list[str],
+        editing: bool = False,
+    ) -> None:
         code = values.get("ARTYPE") or ""
         self._hint.hide()
         self._swatch.setPixmap(swatch(code, self.devicePixelRatioF()))
@@ -120,13 +140,13 @@ class SurfacePanel(QWidget):
         self._title(AREA_TYPES.get(code, (code or "Ukjent arealtype", ""))[0], f"Flate {serial}")
         self._area.setText(area_text(area) if area is not None else "Uten areal")
         self._area.show()
-        self._fill(
-            [
-                (label, names[values[key]])
-                for key, (label, names) in PROPERTIES.items()
-                if values.get(key) in names
-            ]
-        )
+        rows = [
+            (label, names[values[key]])
+            for key, (label, names) in PROPERTIES.items()
+            if values.get(key) in names
+        ]
+        self._fill([] if editing else rows)
+        self.editor.setVisible(editing)
         self._show_remarks(remarks)
 
     def show_change(self, changes: list[tuple[int, str, Decimal, Decimal]], remarks: list[str]) -> None:
@@ -134,6 +154,7 @@ class SurfacePanel(QWidget):
         self._hint.hide()
         self._swatch.hide()
         self._area.hide()
+        self.editor.hide()
         self._title("Areal etter flytting", "")
         rows = []
         for _, code, before, after in changes[:4]:
@@ -145,7 +166,7 @@ class SurfacePanel(QWidget):
 
     def show_rejected(self, reason: str) -> None:
         """Ingen arealer, for punktet kan ikke slippes her."""
-        for widget in (self._hint, self._swatch, self._area):
+        for widget in (self._hint, self._swatch, self._area, self.editor):
             widget.hide()
         self._title("Ikke lov her", "")
         self._fill([])
