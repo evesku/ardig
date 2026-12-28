@@ -23,7 +23,7 @@ Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet
 
 «Slå sammen» utvider den valgte flaten med en naboflate. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Den valgte flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
-Slå på «Bruk fotodato» i panelet og velg datoen til flybildet, så settes den på alt du endrer etterpå. Den er av når du åpner en fil, og da blir datoene stående.
+Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
@@ -141,6 +141,14 @@ ardig-sosi ny-flate dinfil.sos ny.sos --i 5 --linje 6600020 100020 6600020 10004
 - Linjen må ligge helt inne i flaten, uten å berøre grensen.
 - Øyer innenfor linjen kommer med i den nye flaten.
 - Egenskapene til den nye flaten og grensen settes som i `del`.
+
+`--registrering` setter faste verdier på de samme objektene som fotodatoen:
+
+```
+ardig-sosi flytt dinfil.sos ny.sos --kurve 1 --punkt 3 --til 6600060 100090 --spesifikasjon fkb-ar5 --fotodato 20250614 --registrering OPPHAV=komm
+```
+
+Egenskapene står under `registrering` i spesifikasjonen, og verdiene de kan ha står under `koder`. For FKB-AR5 er det `OPPHAV` og `KLASSIFISERINGSMETODE`, med kodene fra [kodelistene i Geonorge](https://register.geonorge.no/sosi-kodelister/fkb/ar5/5.0). Grenser har ikke klassifiseringsmetode.
 
 ## Utvidelser
 

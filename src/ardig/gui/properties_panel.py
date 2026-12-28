@@ -17,7 +17,7 @@ from ..rules import AllowedCombinations
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
 
 
-class _Choice(QComboBox):
+class Choice(QComboBox):
     def wheelEvent(self, event) -> None:
         # Hjulet skal rulle panelet, ikke endre egenskaper.
         event.ignore()
@@ -33,7 +33,7 @@ class PropertyEditor(QWidget):
         self._codes: Mapping[str, Mapping[str, str]] = {}
         self._old: list[str] = []
         self._values: list[str | None] = []
-        self.choices: dict[str, _Choice] = {}
+        self.choices: dict[str, Choice] = {}
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setVerticalSpacing(6)
@@ -54,7 +54,7 @@ class PropertyEditor(QWidget):
         for row, name in enumerate(rule.properties):
             label = QLabel(TITLES.get(name, name.capitalize()))
             label.setObjectName("muted")
-            choice = _Choice()
+            choice = Choice()
             choice.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             choice.activated.connect(lambda _index, row=row: self._activated(row))
             label.setBuddy(choice)

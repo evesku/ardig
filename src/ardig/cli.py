@@ -89,6 +89,21 @@ def _add_tool(commands, tool: Tool, specifications: str) -> None:
         metavar="ÅÅÅÅMMDD",
         help="sett datoen til flybildet på det som endres. Krever --spesifikasjon",
     )
+    command.add_argument(
+        "--registrering",
+        type=_pair,
+        nargs="+",
+        default=[],
+        metavar="NAVN=VERDI",
+        help="sett for eksempel OPPHAV på det som endres. Krever --spesifikasjon",
+    )
+
+
+def _pair(text: str) -> tuple[str, str]:
+    name, equals, value = text.partition("=")
+    if not name or not equals or not value:
+        raise argparse.ArgumentTypeError(f"{text} må skrives som NAVN=VERDI")
+    return name.upper(), value
 
 
 def _date(text: str) -> date:
@@ -107,7 +122,12 @@ def _run(args: argparse.Namespace, registry: Registry) -> int:
     if args.ut.exists():
         raise SosiError(f"{args.ut} finnes fra før og blir ikke overskrevet")
     values = {p.name: getattr(args, f"value {p.name}") for p in tool.parameters}
-    result = run_tool(registry, tool.name, document, values, specification, args.fotodato)
+    registration = dict(args.registrering)
+    if len(registration) < len(args.registrering):
+        raise SosiError("Samme egenskap er oppgitt flere ganger i --registrering")
+    result = run_tool(
+        registry, tool.name, document, values, specification, args.fotodato, registration
+    )
     if result.new.rules:
         print("Endringen bryter reglene, og ingen fil er skrevet:", file=sys.stderr)
         for problem in result.new.rules:

@@ -14,7 +14,7 @@ from datetime import date
 from typing import Any
 
 from .extensions import ExtensionError, Registry, ToolResult
-from .properties import set_photo_date
+from .properties import registration_values, set_registration
 from .rules import Specification
 from .sosi import REMOVED, Document, SosiError
 from .topology import EditRejected, Problem, check_surface
@@ -101,6 +101,7 @@ def run_tool(
     values: Mapping[str, Any],
     specification: Specification | None = None,
     photo_date: date | None = None,
+    registration: Mapping[str, str] | None = None,
 ) -> ToolRun:
     """Kjør et verktøy og kontroller det som ble påvirket.
 
@@ -108,14 +109,14 @@ def run_tool(
     funn følger med i svaret, så den som kaller kan bestemme.
 
     Med ``photo_date`` får objektene som er registrert på nytt denne datoen, i
-    egenskapene spesifikasjonen nevner.
+    egenskapene spesifikasjonen nevner. ``registration`` er verdier for
+    egenskapene under ``registrering``, og settes på de samme objektene.
     """
-    if photo_date and not (specification and specification.photo_dates):
-        raise SosiError("Fotodato krever en spesifikasjon som sier hvilke datoer som skal settes")
+    values_to_set = registration_values(specification, photo_date, registration or {})
     result = sketch_tool(registry, name, document, values, specification)
     after = result.document
-    if photo_date:
-        after = set_photo_date(document, after, result.registered, specification.photo_dates, photo_date)
+    if values_to_set:
+        after = set_registration(document, after, result.registered, values_to_set)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)
