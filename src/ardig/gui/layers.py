@@ -7,25 +7,33 @@ bare objektene som ble påvirket på nytt.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from decimal import Decimal
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsFeature,
+    QgsFeatureRequest,
     QgsGeometry,
     QgsLineString,
+    QgsPointXY,
     QgsPolygon,
+    QgsRectangle,
     QgsVectorLayer,
 )
 
 from ..rules import object_value
 from ..sosi import Document, SosiError
-from ..topology import CURVES, ring_coordinates
-from .style import curve_renderer, surface_renderer
+from ..topology import CURVES, ring_coordinates, surface_area
+from .style import area_label, area_labeling, curve_renderer, surface_renderer
+
+AREA_FIELD = 2
 
 
 class DocumentLayers:
     def __init__(self, document: Document):
         self._features: dict[int, tuple[QgsVectorLayer, int]] = {}
+        self.areas: dict[int, Decimal] = {}
+        """Areal i kvadratmeter for hvert gruppenummer som er en hel flate."""
         self._scale = float(document.unit)
         self._origin = tuple(map(float, document.origin))
         self.surfaces = _layer("Flater", "Polygon", document)
@@ -34,7 +42,9 @@ class DocumentLayers:
             object_value(group, "ARTYPE") or "" for group in document.groups if group.name == "FLATE"
         }
         self.surfaces.setRenderer(surface_renderer(self.area_types))
+        self.surfaces.setLabeling(area_labeling("areal"))
         self.curves.setRenderer(curve_renderer())
+        self._surface_groups: dict[int, int] = {}
         self.hidden = 0
         """Antall flater som ikke kan tegnes, for eksempel fordi de har buer."""
         for layer, names in ((self.surfaces, {"FLATE"}), (self.curves, CURVES)):
@@ -46,7 +56,7 @@ class DocumentLayers:
             if group.name not in names:
                 continue
             feature = QgsFeature(layer.fields())
-            feature.setAttributes([group.serial, object_value(group, "ARTYPE") or ""])
+            feature.setAttributes([group.serial, object_value(group, "ARTYPE") or "", self._area(document, index)])
             geometry = self._geometry(document, index)
             if geometry is None:
                 self.hidden += group.name == "FLATE"
@@ -59,19 +69,45 @@ class DocumentLayers:
             raise RuntimeError("Kartlaget kunne ikke fylles")
         for index, feature in zip(indexes, added):
             self._features[index] = (layer, feature.id())
+        self._surface_groups |= {
+            feature.id(): index for index, feature in zip(indexes, added) if layer is self.surfaces
+        }
+        layer.dataProvider().createSpatialIndex()
         layer.updateExtents()
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
         for layer in (self.surfaces, self.curves):
-            changed = {}
+            changed, areas = {}, {}
             for index in groups:
                 target, feature = self._features.get(index, (None, 0))
                 if target is layer:
                     changed[feature] = self._geometry(document, index) or QgsGeometry()
+                    areas[feature] = {AREA_FIELD: self._area(document, index)}
             if changed:
                 layer.dataProvider().changeGeometryValues(changed)
+                if layer is self.surfaces:
+                    layer.dataProvider().changeAttributeValues(areas)
                 layer.updateExtents()
                 layer.triggerRepaint()
+
+    def surface_at(self, point: QgsPointXY) -> int | None:
+        """Gruppenummeret til flaten på dette stedet i kartet."""
+        request = QgsFeatureRequest(QgsRectangle(point, point)).setNoAttributes()
+        for feature in self.surfaces.getFeatures(request):
+            if feature.geometry().contains(point):
+                return self._surface_groups[feature.id()]
+        return None
+
+    def _area(self, document: Document, index: int) -> str:
+        """Oppdater arealet til gruppen, og gi teksten som vises i kartet."""
+        self.areas.pop(index, None)
+        if document.groups[index].name != "FLATE":
+            return ""
+        try:
+            self.areas[index] = surface_area(document, index)
+        except SosiError:
+            return ""
+        return area_label(self.areas[index])
 
     def _geometry(self, document: Document, index: int) -> QgsGeometry | None:
         group = document.groups[index]
@@ -95,7 +131,7 @@ class DocumentLayers:
 
 
 def _layer(name: str, geometry: str, document: Document) -> QgsVectorLayer:
-    layer = QgsVectorLayer(f"{geometry}?field=serie:integer&field=artype:string", name, "memory")
+    layer = QgsVectorLayer(f"{geometry}?field=serie:integer&field=artype:string&field=areal:string", name, "memory")
     layer.setCrs(reference_system(document))
     return layer
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 
 from qgis.core import Qgis, QgsPointXY
@@ -9,6 +10,7 @@ from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, 
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
+from ..evaluation import ToolRun
 from ..session import Session
 from ..sosi import SosiError
 from ..topology import CURVES, EditRejected
@@ -24,9 +26,15 @@ class MoveTool(QgsMapTool):
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
 
-    def __init__(self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder):
+    def __init__(
+        self,
+        canvas: QgsMapCanvas,
+        session: Session,
+        finder: VertexFinder,
+        describe: Callable[[ToolRun], str],
+    ):
         super().__init__(canvas)
-        self._session, self._finder = session, finder
+        self._session, self._finder, self._describe = session, finder, describe
         self._grabbed: tuple[int, int] | None = None
         self._panning = False
         self._start: QPoint | None = None
@@ -127,7 +135,7 @@ class MoveTool(QgsMapTool):
             self.message.emit(f"Ikke lov her. {_reason(error)}")
         else:
             color = ALLOWED
-            self.message.emit(". ".join(result.messages))
+            self.message.emit(self._describe(result))
         self._draw(event.mapPoint(), color)
 
     def _values(self, event: QgsMapMouseEvent) -> dict:

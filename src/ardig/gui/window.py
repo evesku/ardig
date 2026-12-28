@@ -5,7 +5,7 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-from qgis.core import QgsProject, QgsSymbolLayerUtils
+from qgis.core import QgsPointXY, QgsProject, QgsSettings, QgsSymbolLayerUtils
 from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QColor, QKeySequence
@@ -19,16 +19,20 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox,
 )
 
-from ..evaluation import affected_groups
+from ..evaluation import ToolRun, affected_groups
 from ..extensions import load_registry
 from ..session import Session
+from ..rules import object_value
 from ..sosi import Document, SosiError
+from ..topology import surface_area
+from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
-from .style import AREA_TYPES, surface_symbol
+from .style import AREA_TYPES, area_text, surface_symbol
 from .vertices import VertexFinder
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
+LABELS = "ardig/arealtall"
 
 
 class Window(QMainWindow):
@@ -38,11 +42,15 @@ class Window(QMainWindow):
         self._layers: DocumentLayers | None = None
         self._finder: VertexFinder | None = None
         self._tool: MoveTool | None = None
+        self._pointer: QgsPointXY | None = None
         self._registry, errors = load_registry()
 
         self.canvas = QgsMapCanvas(self)
         self.canvas.setCanvasColor(QColor(255, 255, 255))
         self.canvas.enableAntiAliasing(True)
+        # Bakgrunnskartet skal ikke hentes på nytt når en grense flyttes.
+        self.canvas.setCachingEnabled(True)
+        self.canvas.setParallelRenderingEnabled(True)
         self.setCentralWidget(self.canvas)
         self.resize(1200, 800)
 
@@ -59,6 +67,9 @@ class Window(QMainWindow):
         self._redo.setShortcut(QKeySequence.StandardKey.Redo)
         bar.addSeparator()
         self._zoom = bar.addAction("Vis alt", self._zoom_to_all)
+        self._labels = bar.addAction("Arealtall", self._labels_changed)
+        self._labels.setCheckable(True)
+        self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
 
         self._legend = QListWidget()
         self._legend.setIconSize(QSize(28, 18))
@@ -66,6 +77,16 @@ class Window(QMainWindow):
         self._dock.setWidget(self._legend)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self._dock)
 
+        self._background = BackgroundPanel(self.canvas)
+        self._background.changed.connect(self._show_background)
+        self._background.message.connect(self.statusBar().showMessage)
+        background = QDockWidget("Bakgrunnskart", self)
+        background.setWidget(self._background)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, background)
+
+        self._here = QLabel()
+        self.statusBar().addPermanentWidget(self._here)
+        self.canvas.xyCoordinates.connect(self._show_surface)
         self._scale = QLabel()
         self.statusBar().addPermanentWidget(self._scale)
         self.canvas.scaleChanged.connect(self._show_scale)
@@ -89,8 +110,9 @@ class Window(QMainWindow):
         self.session, self._layers, self._finder = session, layers, finder
         QgsProject.instance().addMapLayers([layers.surfaces, layers.curves], False)
         self.canvas.setDestinationCrs(reference_system(session.document))
-        self.canvas.setLayers([layers.curves, layers.surfaces])
-        self._tool = MoveTool(self.canvas, session, finder)
+        self._labels_changed()
+        self._show_background()
+        self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
         self._tool.message.connect(self.statusBar().showMessage)
         self.canvas.setMapTool(self._tool)
@@ -101,7 +123,11 @@ class Window(QMainWindow):
         text = f"{layers.surfaces.featureCount()} flater, {len(session.problems)} feil"
         if layers.hidden:
             text += f". {layers.hidden} flater kan ikke vises"
-        self.statusBar().showMessage(f"{text}. Dra i et punkt på en grense for å flytte det")
+        text += ". Dra i et punkt på en grense for å flytte det"
+        self._background.open(reference_system(session.document))
+        if not self.canvas.mapSettings().destinationCrs().isValid():
+            text += ". Bakgrunnskart krever at filen oppgir EUREF89 UTM"
+        self.statusBar().showMessage(text)
         # Uten dette kan Pythons minneopprydding gi rykk når et punkt dras.
         gc.collect()
         gc.freeze()
@@ -172,8 +198,19 @@ class Window(QMainWindow):
         self.statusBar().showMessage(message)
 
     def _after_move(self, result) -> None:
+        text = self._describe(result)
         self._show(self.session.previous)
-        self.statusBar().showMessage(". ".join(result.messages))
+        self.statusBar().showMessage(text)
+
+    def _describe(self, result: ToolRun) -> str:
+        """Arealet før og etter for flatene som får nytt areal, og meldingene fra verktøyet."""
+        parts = []
+        for index in sorted(result.affected or ()):
+            before = self._layers.areas.get(index)
+            if before is not None and (after := surface_area(result.document, index)) != before:
+                serial = result.document.groups[index].serial
+                parts.append(f"Flate {serial}: fra {area_text(before)} til {area_text(after)}")
+        return ". ".join([*parts, *result.messages])
 
     def _show(self, before: Document) -> None:
         document = self.session.document
@@ -182,6 +219,7 @@ class Window(QMainWindow):
             raise RuntimeError("Kartet kan ikke vise nye eller fjernede objekter ennå")
         self._layers.update(document, changed)
         self._finder.update(document, changed)
+        self._show_surface(self._pointer)
         self._refresh_actions()
 
     # Visning
@@ -209,6 +247,36 @@ class Window(QMainWindow):
         self.canvas.setExtent(extent)
         self.canvas.refresh()
 
+    def _labels_changed(self) -> None:
+        on = self._labels.isChecked()
+        QgsSettings().setValue(LABELS, on)
+        if self._layers:
+            self._layers.surfaces.setLabelsEnabled(on)
+            self._layers.surfaces.triggerRepaint()
+
+    def _show_background(self) -> None:
+        if not self._layers:
+            return
+        opacity = self._background.surface_opacity
+        if self._layers.surfaces.opacity() != opacity:
+            self._layers.surfaces.setOpacity(opacity)
+            self._layers.surfaces.triggerRepaint()
+        self.canvas.setLayers([self._layers.curves, self._layers.surfaces, *self._background.layers])
+
+    def _show_surface(self, point: QgsPointXY | None) -> None:
+        """Vis arealtype og areal for flaten under pekeren."""
+        self._pointer = point
+        index = self._layers.surface_at(point) if self._layers and point else None
+        if index is None:
+            self._here.clear()
+            return
+        group = self.session.document.groups[index]
+        code = object_value(group, "ARTYPE") or ""
+        parts = [f"Flate {group.serial}", AREA_TYPES.get(code, (code, ""))[0]]
+        if index in self._layers.areas:
+            parts.append(area_text(self._layers.areas[index]))
+        self._here.setText(", ".join(filter(None, parts)))
+
     def _show_scale(self, scale: float) -> None:
         self._scale.setText(f"1:{scale:,.0f}".replace(",", " "))
 
@@ -221,6 +289,8 @@ class Window(QMainWindow):
         self.canvas.unsetMapTool(self._tool)
         self._tool.dispose()
         self.canvas.setLayers([])
+        self._background.close_layers()
+        self._show_surface(None)
         QgsProject.instance().removeMapLayers([self._layers.surfaces.id(), self._layers.curves.id()])
         self.session = self._layers = self._finder = self._tool = None
         gc.unfreeze()

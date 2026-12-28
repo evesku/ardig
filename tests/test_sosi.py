@@ -12,7 +12,7 @@ import pytest
 
 from ardig.cli import main
 from ardig.sosi import Document, SosiError
-from ardig.topology import EditRejected, _on_segment, _Ring, check, move_point, ring_coordinates
+from ardig.topology import EditRejected, _on_segment, _Ring, check, move_point, ring_coordinates, surface_area
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 
@@ -31,6 +31,14 @@ def variant(old: str, new: str) -> Document:
     text = FILE.read_text(encoding="utf-8")
     assert old in text
     return Document(text.replace(old, new, 1))
+
+
+def test_area_is_exact_and_without_islands(doc):
+    areas = {g.serial: surface_area(doc, i) for i, g in enumerate(doc.groups) if g.name == "FLATE"}
+    assert areas == {5: 10025, 6: 9575, 7: 400}
+    broken = variant("..REF :1 :2", "..REF :1")
+    with pytest.raises(SosiError, match="ikke lukket"):
+        surface_area(broken, 5)
 
 
 # Lesing og skriving

@@ -10,12 +10,14 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qgis.gui")
 
-from qgis.core import QgsApplication, QgsPointXY  # noqa: E402
+from map_server import WMS_COLOR, WMTS_COLOR  # noqa: E402
+from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+from qgis.PyQt.QtWidgets import QComboBox, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
+from ardig.gui import background  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
@@ -24,7 +26,9 @@ LEFT = Qt.MouseButton.LeftButton
 
 
 @pytest.fixture(scope="session")
-def application():
+def application(tmp_path_factory):
+    # Testene skal ikke røre innstillingene til den som kjører dem.
+    os.environ["QGIS_CUSTOM_CONFIG_PATH"] = str(tmp_path_factory.mktemp("qgis"))
     app = QgsApplication([], True)
     app.initQgis()
     yield app
@@ -33,6 +37,7 @@ def application():
 
 @pytest.fixture
 def window(application):
+    QgsSettings().remove("ardig")
     window = Window()
     window.resize(1000, 700)
     window.show()
@@ -42,6 +47,15 @@ def window(application):
     window.dispose()
     window.deleteLater()
     application.processEvents()
+
+
+@pytest.fixture(scope="session")
+def server():
+    script = Path(__file__).parent / "map_server.py"
+    process = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    yield f"http://127.0.0.1:{int(process.stdout.readline())}"
+    process.terminate()
+    process.wait()
 
 
 def pixel(window, n, e) -> QPoint:
@@ -184,6 +198,110 @@ def test_closing_asks_about_unsaved_changes(window, monkeypatch, answer, closes)
     assert window.close() is closes
 
 
+def labels(window) -> dict[int, str]:
+    return {f["serie"]: f["areal"].replace("\N{NO-BREAK SPACE}", " ") for f in window._layers.surfaces.getFeatures()}
+
+
+def test_areas_in_daa_follow_the_geometry(window):
+    assert labels(window) == {5: "10,0 daa", 6: "9,6 daa", 7: "0,40 daa"}
+    drag(window, (6600060, 100099), (6600060, 100080), release=False)
+    assert message(window).startswith("Flate 5: fra 10,03 daa til 9,")
+    assert "Flate 6: fra 9,58 daa til 10," in message(window)
+    QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100080))
+    after = areas(window)
+    assert labels(window)[5] == f"{after[5] / 1000:.1f} daa".replace(".", ",")
+    assert {s: float(window._layers.areas[i]) for i, s in ((5, 5), (6, 6), (7, 7))} == pytest.approx(after)
+    window.undo()
+    assert labels(window)[5] == "10,0 daa"
+
+
+def test_status_shows_the_surface_under_the_pointer(window):
+    move_mouse(window, (6600050, 100030))
+    assert window._here.text() == "Flate 5, Fulldyrka jord, 10,03 daa"
+    move_mouse(window, (6600050, 100150))
+    assert window._here.text() == "Flate 7, Myr, 0,40 daa"  # øya, ikke skogen rundt
+    move_mouse(window, (6600050, 100300))
+    assert window._here.text() == ""
+
+
+def color_at(window, n, e) -> tuple[int, int, int]:
+    window.canvas.refresh()
+    window.canvas.waitWhileRendering()
+    QgsApplication.processEvents()
+    color = window.canvas.grab().toImage().pixelColor(pixel(window, n, e))
+    return color.red(), color.green(), color.blue()
+
+
+def test_area_labels_can_be_hidden(window):
+    assert window._layers.surfaces.labelsEnabled()
+    window._labels.trigger()
+    assert not window._layers.surfaces.labelsEnabled()
+    assert window.open(FILE)
+    assert not window._layers.surfaces.labelsEnabled()
+
+
+def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
+    monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
+    panel = window._background
+    assert panel.layers == [] and window._layers.surfaces.opacity() == 1
+    panel._list.item(0).setCheckState(Qt.CheckState.Checked)
+    assert message(window) == "Viser Kartverket, gråtone"
+    assert window.canvas.layers()[-1].crs().authid() == "EPSG:25833"
+    assert window._layers.surfaces.opacity() == pytest.approx(0.4)
+    assert color_at(window, 6600130, 100100) == WMTS_COLOR
+    panel._opacity.setValue(0)
+    assert color_at(window, 6600080, 100030) == WMTS_COLOR
+
+    # Kartet er på igjen neste gang en fil åpnes.
+    assert window.open(FILE)
+    assert len(panel.layers) == 1
+    panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
+    assert window._layers.surfaces.opacity() == 1
+    assert len(window.canvas.layers()) == 2
+
+
+def test_wms_is_added_from_the_dialog_in_qgis(window, server):
+    settings = QgsSettings()
+    for key in ("qgis/connections-wms/Test/url", "connections/ows/items/wms/connections/items/Test/url"):
+        settings.setValue(key, f"{server}/wms?")  # QGIS 3.34, og nyere
+    panel = window._background
+    panel.choose()
+    dialog = panel.dialog
+    dialog.findChild(QComboBox, "cmbConnections").setCurrentText("Test")
+    dialog.findChild(QPushButton, "btnConnect").click()
+    tree = dialog.findChild(QTreeWidget, "lstLayers")
+    root = tree.topLevelItem(0)
+    tree.setCurrentItem(root.child(0) if root.childCount() else root)
+    dialog.addButtonClicked()
+    assert [layer.name() for layer in panel.layers] == ["Grønt kart"]
+    assert color_at(window, 6600130, 100100) == WMS_COLOR
+    dialog.close()
+
+    again = background.BackgroundPanel(window.canvas)
+    assert [source.name for source, on in again._sources() if on] == ["Grønt kart"]
+    panel._list.setCurrentRow(0)
+    assert not panel._remove.isEnabled()
+    panel._list.setCurrentRow(2)
+    panel._remove.click()
+    assert panel.layers == [] and "Grønt" not in settings.value(background.SOURCES)
+
+
+def test_a_service_that_fails_is_reported(window, server):
+    window._background.add("Borte", f"crs=EPSG:25833&format=image/png&layers=x&styles=&url={server}/borte")
+    assert message(window).startswith("Borte kunne ikke hentes. ")
+    assert window._background.layers == []
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert window.session.can_undo
+
+
+def test_background_needs_a_known_coordinate_system(window, tmp_path):
+    path = tmp_path / "lokalt.sos"
+    path.write_bytes(FILE.read_bytes().replace(b"KOORDSYS 23", b"KOORDSYS 99"))
+    assert window.open(path)
+    assert "Bakgrunnskart krever" in message(window)
+    assert not window._background._add.isEnabled()
+
+
 def test_starts_from_an_unpacked_folder(tmp_path):
     # Som på Windows, der QGIS bytter ut PYTHONPATH og mappen er en annen.
     script = Path(__file__).parent.parent / "src" / "start_ardig.py"
@@ -194,6 +312,6 @@ def test_starts_from_an_unpacked_folder(tmp_path):
         f"sys.argv = ['x', {str(FILE)!r}]; runpy.run_path({str(script)!r}, run_name='__main__')"
     )
     paths = os.pathsep.join(p for p in sys.path if p and Path(p) != script.parent)
-    env = {**os.environ, "PYTHONPATH": paths}
+    env = {**os.environ, "PYTHONPATH": paths, "QGIS_CUSTOM_CONFIG_PATH": str(tmp_path)}
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr

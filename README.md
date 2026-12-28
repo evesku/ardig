@@ -13,6 +13,10 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 
 Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
+Arealet i dekar står på flatene der det er plass, og for flaten under pekeren nederst i vinduet. Mens du drar, ser du arealet før og etter for flatene som endres. Arealet regnes i kartplanet, uten øyer.
+
+Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
+
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
 
 ## Kommandolinjen

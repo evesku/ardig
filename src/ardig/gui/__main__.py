@@ -13,6 +13,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         from qgis.core import QgsApplication
+        from qgis.PyQt import sip
     except ImportError as error:
         print(
             f"Feil: fant ikke QGIS for denne Python-versjonen ({error}).\n"
@@ -21,6 +22,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
+    # Samme innstillinger som QGIS, så lagrede karttilkoblinger og innlogging kan brukes.
+    QgsApplication.setOrganizationName(QgsApplication.QGIS_ORGANIZATION_NAME)
+    QgsApplication.setApplicationName(QgsApplication.QGIS_APPLICATION_NAME)
     application = QgsApplication([], True)
     application.initQgis()
     from .window import Window
@@ -32,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     code = application.exec()
     # Kartet må bort før QGIS avsluttes, ellers kan programmet krasje på vei ut.
     window.dispose()
-    del window
+    sip.delete(window)
     application.exitQgis()
     return code
 

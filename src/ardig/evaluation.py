@@ -36,6 +36,8 @@ class ToolRun:
     """Det som er galt etter verktøyet, og som ikke var galt før."""
     changed: Evaluation
     """Alt som er galt med objektene verktøyet påvirket."""
+    affected: frozenset[int] | None
+    """Numrene på gruppene verktøyet påvirket. None betyr at alle kan være påvirket."""
 
 
 def evaluate(
@@ -107,7 +109,9 @@ def run_tool(
     )
     if difference.geometry:
         raise EditRejected(list(difference.geometry))
-    return ToolRun(after, tuple(result.messages), difference, new)
+    return ToolRun(
+        after, tuple(result.messages), difference, new, None if affected is None else frozenset(affected)
+    )
 
 
 def affected_groups(before: Document, after: Document) -> set[int] | None:

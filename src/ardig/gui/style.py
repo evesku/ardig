@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from qgis.core import (
     Qgis,
     QgsCategorizedSymbolRenderer,
@@ -10,9 +12,14 @@ from qgis.core import (
     QgsLineSymbol,
     QgsMarkerLineSymbolLayer,
     QgsMarkerSymbol,
+    QgsPalLayerSettings,
     QgsRendererCategory,
     QgsRuleBasedRenderer,
+    QgsTextBufferSettings,
+    QgsTextFormat,
+    QgsVectorLayerSimpleLabeling,
 )
+from qgis.PyQt.QtGui import QColor
 
 # Fargene følger presentasjonsreglene for FKB-AR5. 99 har ingen farge der.
 AREA_TYPES = {
@@ -73,3 +80,32 @@ def curve_renderer() -> QgsRuleBasedRenderer:
     vertices = QgsLineSymbol([markers])
     root.appendChild(QgsRuleBasedRenderer.Rule(vertices, 0, VERTEX_SCALE))
     return QgsRuleBasedRenderer(root)
+
+
+def area_text(square_metres: Decimal, decimals: int = 2) -> str:
+    """Arealet i dekar, skrevet på norsk: 1 234,50 daa."""
+    daa = (square_metres / 1000).quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP)
+    return f"{daa:,}".replace(",", "\N{NO-BREAK SPACE}").replace(".", ",") + " daa"
+
+
+def area_label(square_metres: Decimal) -> str:
+    """Kortere tekst til kartet. Små flater trenger to desimaler."""
+    return area_text(square_metres, 1 if square_metres >= 1000 else 2)
+
+
+def area_labeling(field: str) -> QgsVectorLayerSimpleLabeling:
+    """Arealtall som bare tegnes der de får plass inne i flaten."""
+    buffer = QgsTextBufferSettings()
+    buffer.setEnabled(True)
+    buffer.setSize(0.8)
+    buffer.setColor(QColor(255, 255, 255))
+    text = QgsTextFormat()
+    text.setSize(9)
+    text.setColor(QColor(40, 40, 40))
+    text.setBuffer(buffer)
+    settings = QgsPalLayerSettings()
+    settings.fieldName = field
+    settings.placement = Qgis.LabelPlacement.Horizontal
+    settings.fitInPolygonOnly = True
+    settings.setFormat(text)
+    return QgsVectorLayerSimpleLabeling(settings)

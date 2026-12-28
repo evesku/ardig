@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_FLOOR
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from functools import cached_property
 from itertools import islice, repeat
 from operator import eq
@@ -86,6 +86,23 @@ def ring_coordinates(document: Document, refs: tuple[int, ...]) -> list[NE]:
     if ring[0] != ring[-1]:
         raise SosiError("ringen er ikke lukket")
     return ring
+
+
+def surface_area(document: Document, surface: int) -> Decimal:
+    """Arealet i kvadratmeter til flaten med dette gruppenummeret, uten øyene.
+
+    Arealet regnes i kartplanet, så målestokksfaktoren i UTM er ikke trukket fra.
+    Gir SosiError når avgrensningen ikke er hel.
+    """
+    rings = document.groups[surface].rings
+    if not rings:
+        raise SosiError("mangler avgrensning")
+    outer, *holes = (_double_area(ring_coordinates(document, ring)) for ring in rings)
+    return Decimal(outer - sum(holes)) / 2 * document.unit**2
+
+
+def _double_area(ring: list[NE]) -> int:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, islice(ring, 1, None))))
 
 
 def check(document: Document) -> list[Problem]:
