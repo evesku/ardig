@@ -68,6 +68,19 @@ def _label(name: str, text: str = "") -> QLabel:
     return label
 
 
+Changes = list[tuple[int, str, Decimal, Decimal]]
+"""Flatene som endres: nummer, arealtype, areal før og areal etter."""
+
+
+def _change_rows(changes: Changes) -> list[tuple[str, str]]:
+    rows = []
+    for _, code, before, after in changes[:4]:
+        sign = "+" if after >= before else "−"
+        name = AREA_TYPES.get(code, (code, ""))[0]
+        rows.append((name, f"{area_text(after)}  ({sign}{area_text(abs(after - before))})"))
+    return rows
+
+
 class SurfacePanel(QWidget):
     """Flaten under pekeren, eller den som er valgt. Mens en grense dras, vises arealet før og etter.
 
@@ -160,19 +173,13 @@ class SurfacePanel(QWidget):
         self.editor.setVisible(editing)
         self._show_remarks([f"{with_remarks} av dem har merknader"] if with_remarks else [])
 
-    def show_change(self, changes: list[tuple[int, str, Decimal, Decimal]], remarks: list[str]) -> None:
-        """Flatene som endres: nummer, arealtype, areal før og areal etter."""
+    def show_change(self, changes: Changes, remarks: list[str]) -> None:
         self._hint.hide()
         self._swatch.hide()
         self._area.hide()
         self.editor.hide()
         self._title("Areal etter endring", "")
-        rows = []
-        for _, code, before, after in changes[:4]:
-            sign = "+" if after >= before else "−"
-            name = AREA_TYPES.get(code, (code, ""))[0]
-            rows.append((name, f"{area_text(after)}  ({sign}{area_text(abs(after - before))})"))
-        self._fill(rows)
+        self._fill(_change_rows(changes))
         self._show_remarks(remarks)
 
     def show_split(self, areas: list[Decimal], remarks: list[str]) -> None:
@@ -182,9 +189,9 @@ class SurfacePanel(QWidget):
             rows = [*rows[:3], (f"og {len(rows) - 3} til", "")]
         self._show_areas("Areal etter deling", rows, remarks)
 
-    def show_island(self, around: Decimal, island: Decimal, remarks: list[str]) -> None:
-        rows = [("Ny flate", area_text(island)), ("Flaten rundt", area_text(around))]
-        self._show_areas("Areal av ny flate", rows, remarks)
+    def show_island(self, island: Decimal, changes: Changes, remarks: list[str]) -> None:
+        """Den nye flaten, og hva som er igjen av flatene den tar av."""
+        self._show_areas("Areal av ny flate", [("Ny flate", area_text(island)), *_change_rows(changes)], remarks)
 
     def _show_areas(self, title: str, rows: list[tuple[str, str]], remarks: list[str]) -> None:
         for widget in (self._hint, self._swatch, self._area, self.editor):

@@ -966,15 +966,15 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
     window._island.trigger()
-    draw(window, (6600050, 100300))
-    assert not window._island_tool.drawing and message(window) == "Begynn inne i en flate"
     draw(window, (6600010, 100010), (6600010, 100050))
     assert not window._island_tool.valid
-    # Utenfor flaten er linjen rød, og tilbake inne er den lov.
-    move_mouse(window, (6600050, 100130))
-    assert not window._island_tool.valid and "helt inne i flaten" in message(window)
+    # Linjen er rød når den krysser seg selv.
+    draw(window, (6600030, 100030))
+    move_mouse(window, (6600005, 100030))
+    assert not window._island_tool.valid and "krysser seg selv" in message(window)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
     move_mouse(window, (6600050, 100050))
-    assert window._island_tool.valid and {"Areal av ny flate", "Ny flate", "Flaten rundt"} <= set(shown(window))
+    assert window._island_tool.valid and {"Areal av ny flate", "Ny flate", "Fulldyrka jord"} <= set(shown(window))
     assert window.session.document.to_bytes() == only_areas.read_bytes()
     draw(window, (6600050, 100050))
     right_click(window)
@@ -983,7 +983,7 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     assert set(after) - set(before) == {10}
     assert after[10] == pytest.approx(800, abs=15)
     assert after[5] + after[10] == pytest.approx(before[5])
-    assert message(window).startswith("Ny flate 10 i flate 5 er på 0,")
+    assert message(window).startswith("Ny flate 10 er på 0,")
     # Den nye flaten er valgt, så den kan få egenskaper med en gang.
     assert window._island.isChecked()
     choose(window, "ARTYPE", "Bebygd")
@@ -993,6 +993,28 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     window.undo()
     assert areas(window) == before
     assert window.session.document.to_bytes() == only_areas.read_bytes()
+
+
+def test_new_surface_is_drawn_across_several(window, only_areas):
+    canvas, key = window.canvas, Qt.Key
+    assert window.open(only_areas)
+    before = areas(window)
+    QTest.keyClick(canvas, key.Key_F)
+    QTest.keyClick(canvas, key.Key_9)
+    draw(window, (6600070, 100080), (6600070, 100130), (6600090, 100130))
+    move_mouse(window, (6600090, 100080))
+    # Panelet viser hva som er igjen av begge flatene.
+    assert {"Ny flate", "Fulldyrka jord", "Skog"} <= set(shown(window))
+    assert "den nye flaten er på 1," in message(window).lower() and "blir Bebygd" in message(window)
+    draw(window, (6600090, 100080))
+    right_click(window)
+    after = areas(window)
+    new = max(after)
+    assert after[new] == pytest.approx(1000, abs=20) and values(window, new) == "11 98 98 98"
+    assert sum(after.values()) == pytest.approx(sum(before.values()))
+    assert after[5] < before[5] and after[6] < before[6] and after[7] == before[7]
+    window.undo()
+    assert areas(window) == before and window.session.document.to_bytes() == only_areas.read_bytes()
 
 
 EXAMPLE = Path(__file__).parents[1] / "examples" / "ardig-smaflater" / "ardig_smaflater.py"

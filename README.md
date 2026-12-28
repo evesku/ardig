@@ -29,12 +29,12 @@ Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flat
 
 «Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.
 
-«Ny flate» lager en flate inni en som finnes, for eksempel et tun på et jorde. Klikk ut hjørnene, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen lukkes av seg selv. Den er rød når den går utenfor flaten eller krysser en grense, og panelet viser arealet mens du tegner. Skal den nye flaten ligge inntil en grense, bruker du «Del flate».
+«Ny flate» lager en flate over dem som finnes, for eksempel et tun på et jorde eller et byggefelt over både jorde og skog. Klikk ut hjørnene, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen lukkes av seg selv, og festes til grenser du klikker like ved. Panelet viser arealet av den nye flaten, og hva som er igjen av de andre. Flater som ligger helt innenfor linjen er urørt, og du kan slå dem sammen med den nye etterpå. Skal den nye flaten følge en grense som finnes, bruker du «Del flate».
 
 Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter hverandre. Du kan gi de nye flatene klasse på to måter:
 
 - **Klassen først:** Trykk 1 til 9, C eller V før eller mens du tegner. Alle flatene du tegner etterpå får klassen, til du velger en annen, trykker samme tast igjen eller avslutter verktøyet. Klassen står nederst til høyre i vinduet, og minstearealet vurderes etter den mens du tegner.
-- **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den kommer fra.
+- **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den tar mest av.
 
 «Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
@@ -183,15 +183,16 @@ ardig-sosi tegn-om dinfil.sos ny.sos --linje 6600030 100102 6600050 100120 66001
 - Linjen kan ikke gå forbi en hel flate. Slå den sammen med naboen først.
 - Et representasjonspunkt som havner utenfor flaten sin, blir flyttet inn i den.
 
-`ny-flate` lager en ny flate inni en annen. Punktene er hjørnene i den nye flaten, og linjen lukkes av seg selv:
+`ny-flate` lager en ny flate over dem som finnes. Punktene er hjørnene i den nye flaten, og linjen lukkes av seg selv:
 
 ```
-ardig-sosi ny-flate dinfil.sos ny.sos --i 5 --linje 6600020 100020 6600020 100040 6600040 100040 --spesifikasjon fkb-ar5
+ardig-sosi ny-flate dinfil.sos ny.sos --linje 6600020 100020 6600020 100040 6600040 100040 --spesifikasjon fkb-ar5
 ```
 
-- Linjen må ligge helt inne i flaten, uten å berøre grensen.
-- Øyer innenfor linjen kommer med i den nye flaten.
-- Egenskapene til den nye flaten og grensen settes som i `del`.
+- Linjen kan gå over flere flater. Hver av dem deles, og grensene mellom dem fjernes innenfor linjen. Er noe igjen på flere sider av den nye flaten, blir den største delen den gamle flaten, og de andre nye flater.
+- Flater som ligger helt innenfor linjen er urørt, og blir øyer i den nye flaten.
+- Det som stikker utenfor alle flatene blir ikke med.
+- Den nye flaten får egenskapene til flaten den tar mest av, men uten `IDENT`.
 
 `--registrering` setter faste verdier på de samme objektene som fotodatoen:
 

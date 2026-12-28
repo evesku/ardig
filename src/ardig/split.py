@@ -448,14 +448,15 @@ class _Editor:
     def split_surface(self, surface: Group, parts: list[_Part]) -> list[int]:
         """Første del erstatter flaten, og resten legges til."""
         self.set_boundary(surface, parts[0])
-        serials = [surface.serial]
-        for part in parts[1:]:
-            serial = self._new_serial()
-            serials.append(serial)
-            changes = [*self._boundary_changes(surface, part), *_identity(surface)]
-            body = _splice(surface.text, changes, surface.tokens[2].start, surface.tokens[-1].end)
-            self._added[serial] = f".FLATE {serial}:{self._eol}{body}{self._eol}"
-        return serials
+        return [surface.serial, *(self.add_surface(surface, part) for part in parts[1:])]
+
+    def add_surface(self, like: Group, part: _Part) -> int:
+        """En ny flate med de samme egenskapene som en annen, men uten IDENT."""
+        serial = self._new_serial()
+        changes = [*self._boundary_changes(like, part), *_identity(like)]
+        body = _splice(like.text, changes, like.tokens[2].start, like.tokens[-1].end)
+        self._added[serial] = f".FLATE {serial}:{self._eol}{body}{self._eol}"
+        return serial
 
     def set_boundary(self, surface: Group, part: _Part) -> None:
         """Gi en flate ny avgrensning. Resten av objektet er som før."""
@@ -464,7 +465,8 @@ class _Editor:
         )
 
     def remove(self, serial: int) -> None:
-        self._removed.add(self._document.groups.index(self._document.by_serial[serial]))
+        if self._added.pop(serial, None) is None:
+            self._removed.add(self._document.groups.index(self._document.by_serial[serial]))
 
     def _boundary_changes(self, surface: Group, part: _Part) -> list[tuple[int, int, str]]:
         if len(surface.points) != 1:
