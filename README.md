@@ -42,7 +42,7 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, og hurtigklassene. Under ligger arbeidslisten, skanningen og merknadene i hver sin fane, som viser hvor mye som gjenstår. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen og merknadene i hver sin fane, som viser hvor mye som gjenstår. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 

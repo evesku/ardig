@@ -1439,6 +1439,18 @@ def test_the_side_panel_is_never_wider_than_its_place(window, theme_changes):
             assert right <= window.width()
 
 
+def test_the_photo_date_is_visible_in_a_low_window(window):
+    window._use_photo_date(date(2024, 5, 15))
+    window.resize(1000, 600)
+    QTest.qWait(50)
+    header = window._registration_fold.header
+    assert header.visibleRegion().boundingRect().size() == header.size()
+    height = window.height()
+    header.click()
+    QTest.qWait(50)
+    assert window.height() == height and window._registration.use.visibleRegion().boundingRect().height() > 0
+
+
 def test_the_legend_is_shown_on_the_map(window):
     assert not window._legend.isVisible()
     window._legend_action.trigger()

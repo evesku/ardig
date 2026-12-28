@@ -338,6 +338,12 @@ class SidePanel(QWidget):
             self._fixed.addWidget(widget)
         return widgets
 
+    def add_fixed_fold(self, fold: Fold, content: QWidget) -> None:
+        """La linjen alltid vises, mens innholdet åpnes under det faste, der det kan rulles."""
+        self.add_fixed(fold)
+        self._layout.addWidget(content)
+        fold.opened.connect(lambda: self._scroll.verticalScrollBar().setValue(0))
+
     def add(self, content: QWidget, stretch: int = 0) -> list[QWidget]:
         """Legg til noe under det faste. Med ``stretch`` får det plassen som er til overs."""
         rule = _rule()
@@ -422,7 +428,8 @@ class Fold(QWidget):
 
     opened = pyqtSignal()
 
-    def __init__(self, title: str, content: QWidget):
+    def __init__(self, title: str, content: QWidget, inside: bool = True):
+        """Med ``inside=False`` ligger innholdet et annet sted, og linjen bare viser og skjuler det."""
         super().__init__()
         self._content = content
         self.header = QToolButton()
@@ -448,7 +455,8 @@ class Fold(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addWidget(self.header)
-        layout.addWidget(content)
+        if inside:
+            layout.addWidget(content)
         content.hide()
 
     def set_summary(self, text: str, active: bool) -> None:
