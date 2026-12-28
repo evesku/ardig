@@ -38,7 +38,7 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 
 «Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
-De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
+De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
@@ -68,6 +68,12 @@ Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flyt
 Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.
+
+«Sammenlign» viser et flybilde fra et annet år ved siden av kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
+
+- **W** viser og skjuler bildet, **Q** går til et eldre og **E** til et nyere. Du kan også velge fra listen over bildet.
+- Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.
+- «Bruk fotodatoen» setter datoen til bildet under «Registrering». Et prosjekt har bare én dato i listen, også når det er fløyet over flere dager.
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
 

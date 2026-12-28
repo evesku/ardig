@@ -101,10 +101,15 @@ class NibLogin:
             raise
         self._token, self._fetched = token, time.time()
 
-    def uri_for(self, system: QgsCoordinateReferenceSystem) -> str:
-        """Kilden til QGIS for flisene i samme UTM-sone som filen."""
+    def valid_token(self) -> str:
+        """Tokenet som gjelder nå. Et som mangler eller snart er for gammelt, hentes på nytt."""
         if not self._token or self.age > MINUTES * 60 * 0.9:
             self.renew()
+        return self._token
+
+    def uri_for(self, system: QgsCoordinateReferenceSystem) -> str:
+        """Kilden til QGIS for flisene i samme UTM-sone som filen."""
+        self.valid_token()
         code = system.authid() if system.authid() in SERVICES else "EPSG:25833"
         url = _service_url(code)
         try:
@@ -128,7 +133,7 @@ class NibLogin:
         return True
 
     def _capabilities(self, url: str) -> bytes:
-        request = _request(url)
+        request = safe_request(url)
         request.setRawHeader(HEADER.encode(), f"Bearer {self._token}".encode())
         return _send(request)
 
@@ -231,9 +236,8 @@ class LoginDialog(QDialog):
         self.reject()
 
 
-
 def _fetch_token(user: str, password: str) -> str:
-    request = _request(TOKEN_URL)
+    request = safe_request(TOKEN_URL)
     credentials = b64encode(f"{user}:{password}".encode()).decode()
     request.setRawHeader(b"Authorization", f"Basic {credentials}".encode())
     request.setRawHeader(b"Content-Type", b"application/x-www-form-urlencoded")
@@ -251,7 +255,7 @@ def _service_url(code: str) -> str:
     return f"{TILE_HOST}/wmts/{SERVICES[code]}?SERVICE=WMTS&REQUEST=GetCapabilities"
 
 
-def _request(url: str) -> QNetworkRequest:
+def safe_request(url: str) -> QNetworkRequest:
     request = QNetworkRequest(QUrl(url))
     # Innlogging og token skal ikke følge med til andre nettsteder.
     request.setAttribute(

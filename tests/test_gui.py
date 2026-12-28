@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qgis.gui")
 
+from conftest import FILE, delete_now  # noqa: E402
 from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
-from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt, QThreadPool  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
@@ -26,58 +26,8 @@ from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
 
-FILE = Path(__file__).parent / "data" / "to_flater.sos"
 LEFT = Qt.MouseButton.LeftButton
 SMALL = "0,40 daa er under minstearealet på 2 daa"
-
-
-@pytest.fixture(scope="session")
-def application(tmp_path_factory):
-    # Testene skal ikke røre innstillingene til den som kjører dem.
-    os.environ["QGIS_CUSTOM_CONFIG_PATH"] = str(tmp_path_factory.mktemp("qgis"))
-    app = QgsApplication([], True)
-    app.initQgis()
-    yield app
-    app.exitQgis()
-
-
-@pytest.fixture
-def backups(tmp_path, monkeypatch) -> Path:
-    folder = tmp_path / "kopier"
-    monkeypatch.setattr(backup, "backup_folder", lambda: folder)
-    monkeypatch.setattr(progress, "progress_folder", lambda: tmp_path / "fremdrift")
-    return folder
-
-
-def delete_now() -> None:
-    """Uten en hendelsesløkke venter Qt med det som er slettet med ``deleteLater``."""
-    QgsApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-
-
-@pytest.fixture
-def window(application, backups):
-    QgsSettings().remove("ardig")
-    window = Window()
-    window.resize(1000, 700)
-    window.show()
-    assert window.open(FILE)
-    application.processEvents()
-    yield window
-    window.dispose()
-    # QGIS 3.34 henger hvis kartet slettes før en avbrutt tegning er ferdig.
-    QThreadPool.globalInstance().waitForDone()
-    application.processEvents()
-    window.deleteLater()
-    delete_now()
-
-
-@pytest.fixture(scope="session")
-def server():
-    script = Path(__file__).parent / "map_server.py"
-    process = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    yield f"http://127.0.0.1:{int(process.stdout.readline())}"
-    process.terminate()
-    process.wait()
 
 
 def pixel(window, n, e) -> QPoint:
@@ -705,7 +655,7 @@ def test_every_button_fits_in_the_toolbar(window, size):
         buttons = [bar.widgetForAction(action) for action in bar.actions()]
         assert all(button.isVisible() for button in buttons), width
         texts.append(sum(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for b in buttons if isinstance(b, QToolButton)))
-    assert texts == sorted(texts) and texts[0] < texts[-1] == 11
+    assert texts == sorted(texts) and texts[0] < texts[-1] == 12
 
 
 def test_marks_follow_split_surfaces(window, only_areas):
@@ -1650,16 +1600,6 @@ def test_images_that_fail_are_reported(window, server):
     window.canvas.waitWhileRendering()
     QTest.qWait(300)
     assert message(window) == "Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten"
-
-
-@pytest.fixture
-def aerial(window, server, monkeypatch):
-    """Panelet, koblet til en etterligning av Norge i bilder."""
-    monkeypatch.setattr(nib, "TOKEN_URL", f"{server}/token/tilecache")
-    monkeypatch.setattr(nib, "TILE_HOST", server)
-    assert QgsApplication.authManager().setMasterPassword("hovedpassord", True)
-    yield window._background
-    window._background.login.forget()
 
 
 def nib_item(panel):
