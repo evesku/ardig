@@ -6,7 +6,7 @@ import gc
 from pathlib import Path
 
 from qgis.core import QgsPointXY, QgsProject, QgsSettings
-from qgis.gui import QgsMapCanvas
+from qgis.gui import QgsCredentialDialog, QgsMapCanvas
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence
 from qgis.PyQt.QtWidgets import (
@@ -95,6 +95,8 @@ class Window(QMainWindow):
 
         self._surface = SurfacePanel()
         self._legend = Legend()
+        # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
+        self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
         self._background.message.connect(self.statusBar().showMessage)

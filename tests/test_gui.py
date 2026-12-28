@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -10,14 +11,14 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("qgis.gui")
 
-from map_server import WMS_COLOR, WMTS_COLOR  # noqa: E402
+from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
 
-from ardig.gui import background  # noqa: E402
+from ardig.gui import background, nib  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
@@ -344,7 +345,7 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
     assert [source.name for source, on in again._sources() if on] == ["Grønt kart"]
     panel._list.setCurrentRow(0)
     assert not panel._remove.isEnabled()
-    panel._list.setCurrentRow(2)
+    panel._list.setCurrentRow(3)
     panel._remove.click()
     assert panel.layers == [] and "Grønt" not in settings.value(background.SOURCES)
 
@@ -363,6 +364,115 @@ def test_images_that_fail_are_reported(window, server):
     window.canvas.waitWhileRendering()
     QTest.qWait(300)
     assert message(window) == "Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten"
+
+
+@pytest.fixture
+def aerial(window, server, monkeypatch):
+    """Panelet, koblet til en etterligning av Norge i bilder."""
+    monkeypatch.setattr(nib, "TOKEN_URL", f"{server}/token/tilecache")
+    monkeypatch.setattr(nib, "TILE_HOST", server)
+    assert QgsApplication.authManager().setMasterPassword("hovedpassord", True)
+    yield window._background
+    window._background.login.forget()
+
+
+def nib_item(panel):
+    (item,) = panel._list.findItems("Norge i bilder", Qt.MatchFlag.MatchExactly)
+    return item
+
+
+def fill_in(monkeypatch, *attempts, remember=True):
+    """Svar på innloggingen når den dukker opp. Gir meldingene den viste."""
+    errors = []
+
+    def run(dialog):
+        dialog.remember.setChecked(remember)
+        for user, password in attempts:
+            dialog.user.setText(user)
+            dialog.password.setText(password)
+            dialog.accept_button.click()
+            errors.append(dialog.error.text())
+        if dialog.result() != dialog.DialogCode.Accepted:
+            dialog.reject()
+        return dialog.result()
+
+    monkeypatch.setattr(nib.LoginDialog, "exec", run)
+    return errors
+
+
+def settings_text() -> str:
+    settings = QgsSettings()
+    return " ".join(str(settings.value(key)) for key in settings.allKeys())
+
+
+def test_norge_i_bilder_asks_for_geoid_and_shows_the_images(window, aerial, monkeypatch):
+    errors = fill_in(monkeypatch, ("", ""), (USER, "feil"), (USER, PASSWORD))
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    assert errors[:2] == ["Fyll inn både GeoID og passord", "Feil GeoID eller passord"]
+    assert [layer.name() for layer in aerial.layers] == ["Norge i bilder"]
+    assert color_at(window, 6600130, 100100) == NIB_COLOR
+
+    # Verken passord eller token ligger åpent i innstillingene.
+    assert PASSWORD not in settings_text() and aerial.login._token not in settings_text()
+
+    # Neste gang er innloggingen husket.
+    fill_in(monkeypatch)
+    again = background.BackgroundPanel(window.canvas)
+    again.open(window._layers.surfaces.crs())
+    assert [layer.name() for layer in again.layers] == ["Norge i bilder"]
+
+
+def test_cancelled_login_leaves_the_images_off(aerial, monkeypatch):
+    fill_in(monkeypatch)
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    assert nib_item(aerial).checkState() == Qt.CheckState.Unchecked
+    assert aerial.layers == []
+
+
+def test_login_is_only_saved_when_asked(aerial, monkeypatch):
+    fill_in(monkeypatch, (USER, PASSWORD), remember=False)
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    assert len(aerial.layers) == 1
+    assert QgsApplication.authManager().configIds() == []
+    assert not nib.NibLogin().known
+
+
+def test_forgotten_login_is_deleted(aerial, monkeypatch):
+    fill_in(monkeypatch, (USER, PASSWORD))
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    assert len(QgsApplication.authManager().configIds()) == 1
+    monkeypatch.setattr(nib.LoginDialog, "exec", lambda dialog: (dialog.forget_button.click(), dialog.result())[1])
+    aerial.log_in()
+    assert QgsApplication.authManager().configIds() == []
+    assert aerial.layers == [] and not aerial.login.known
+
+
+def test_a_token_that_stops_working_is_renewed(window, server, aerial, monkeypatch):
+    fill_in(monkeypatch, (USER, PASSWORD))
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    old = aerial.login._token
+    urllib.request.urlopen(f"{server}/gamle-token").close()
+    center = window.canvas.extent().center()
+    window.canvas.setCenter(QgsPointXY(center.x() + 20000, center.y()))  # fliser som ikke er hentet før
+    window.canvas.refresh()
+    for _ in range(50):
+        QTest.qWait(100)
+        if aerial.login._token != old:
+            break
+    assert aerial.login._token != old
+    assert len(aerial.layers) == 1
+    QTest.qWait(200)
+    window.canvas.setCenter(center)
+    assert color_at(window, 6600130, 100100) == NIB_COLOR
+
+
+def test_rejected_password_is_not_tried_again(server, aerial, monkeypatch):
+    fill_in(monkeypatch, (USER, PASSWORD), remember=False)
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    aerial.login._password = "byttet"
+    aerial.renew_token()
+    assert aerial.layers == [] and nib_item(aerial).checkState() == Qt.CheckState.Unchecked
+    assert not aerial.login.known
 
 
 def test_background_needs_a_known_coordinate_system(window, tmp_path):

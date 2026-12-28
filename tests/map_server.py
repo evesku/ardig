@@ -1,12 +1,19 @@
-"""En liten karttjener for testene, med WMS og WMTS. Skriver porten sin til stdout."""
+"""En liten karttjener for testene, med WMS, WMTS og innlogging. Skriver porten sin til stdout.
 
+Innloggingen svarer slik som Norge i bilder: 401 på feil passord, 499 uten token
+og 498 på et token som ikke gjelder. /gamle-token gjør alle utdelte token ugyldige.
+"""
+
+import json
 import struct
 import sys
 import zlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from base64 import b64encode
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
-WMS_COLOR, WMTS_COLOR = (0, 200, 0), (0, 0, 200)
+WMS_COLOR, WMTS_COLOR, NIB_COLOR = (0, 200, 0), (0, 0, 200), (200, 0, 0)
+USER, PASSWORD = "kåre", "test:passord"  # finnes bare her
 
 WMS = """<?xml version="1.0"?>
 <WMS_Capabilities version="1.3.0" xmlns="http://www.opengis.net/wms" xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -43,11 +50,44 @@ def png(width: int, height: int, color: tuple[int, int, int]) -> bytes:
 
 
 class Handler(BaseHTTPRequestHandler):
+    issued = 0
+    oldest = 1
+
+    def do_POST(self):
+        body = dict(parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+        expected = "Basic " + b64encode(f"{USER}:{PASSWORD}".encode()).decode()
+        if self.path != "/token/tilecache" or self.headers["Authorization"] != expected:
+            self.send_error(401)
+        elif body != {"client": "requestip", "expiration": "1440", "f": "json"}:
+            self.send_error(400)
+        else:
+            Handler.issued += 1
+            self._send("application/json", json.dumps({"token": f"t{Handler.issued}+/="}).encode())
+
+    def _refused(self) -> bool:
+        """Kontroller tokenet, og svar hvis det ikke gjelder."""
+        token = self.headers.get("X-Esri-Authorization")
+        good = {f"Bearer t{number}+/=" for number in range(Handler.oldest, Handler.issued + 1)}
+        if token not in good:
+            self.send_error(498 if token else 499, "Token")
+        return token not in good
+
     def do_GET(self):
         url = urlsplit(self.path)
         query = {key.upper(): value for key, value in parse_qsl(url.query)}
         base = f"http://127.0.0.1:{self.server.server_port}"
-        if query.get("STYLES") == "feil":
+        if url.path == "/gamle-token":
+            Handler.oldest = Handler.issued + 1
+            self._send("text/plain", b"")
+        elif url.path.startswith("/wmts/utm33_euref89"):
+            if self._refused():
+                return
+            if "/fliser/" in url.path:
+                self._send("image/png", png(256, 256, NIB_COLOR))
+            else:
+                text = WMTS.format(base=f"{base}/wmts/utm33_euref89")
+                self._send("text/xml", text.replace("topograatone", "Nib").encode())
+        elif query.get("STYLES") == "feil":
             self.send_error(403)
         elif query.get("REQUEST") == "GetMap":
             self._send("image/png", png(int(query["WIDTH"]), int(query["HEIGHT"]), WMS_COLOR))
@@ -72,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     print(server.server_port)
     sys.stdout.flush()
     server.serve_forever()

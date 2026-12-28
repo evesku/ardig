@@ -72,7 +72,7 @@ class SurfacePanel(QWidget):
     def __init__(self):
         super().__init__()
         # Fast høyde, ellers hopper resten av panelet når pekeren flyttes.
-        self.setFixedHeight(232)
+        self.setFixedHeight(204)
         self._swatch = QLabel()
         self._kind = _label("kind")
         self._serial = _label("muted")
@@ -216,7 +216,7 @@ class SidePanel(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         body = QWidget()
         self._layout = QVBoxLayout(body)
-        self._layout.setContentsMargins(20, 18, 20, 18)
+        self._layout.setContentsMargins(20, 16, 20, 14)
         self._layout.setSpacing(10)
         self._layout.addStretch(1)
         self.setWidget(body)

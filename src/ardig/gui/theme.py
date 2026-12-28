@@ -152,6 +152,7 @@ def stylesheet(t: Theme) -> str:
     #side {{ background: {t.panel}; border-left: 1px solid {t.line}; }}
     #rule {{ background: {t.line}; }}
     #heading {{ font-size: 10pt; font-weight: 600; color: {t.text}; }}
+    #error {{ color: {t.warning}; }}
     #file {{ font-weight: 600; }}
     #muted, #hint {{ color: {t.muted}; }}
     #kind {{ font-size: 11pt; font-weight: 600; }}
@@ -159,7 +160,7 @@ def stylesheet(t: Theme) -> str:
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
 
     #side QListWidget {{ background: transparent; border: 0; outline: 0; }}
-    #side QListWidget::item {{ padding: 4px 6px; border-radius: 5px; color: {t.text}; }}
+    #side QListWidget::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
     #side QListWidget::item:hover {{ background: {t.hover}; }}
     #side QListWidget::item:selected {{ background: {t.accent_soft}; }}
     #side QListWidget::item:disabled {{ color: {t.disabled}; }}
@@ -176,6 +177,12 @@ def stylesheet(t: Theme) -> str:
     #side QSlider::handle:horizontal {{ width: 14px; height: 14px; margin: -6px 0; border-radius: 8px; background: {t.raised}; border: 1px solid {t.accent}; }}
     #side QSlider::sub-page:horizontal:disabled {{ background: {t.disabled}; }}
     #side QSlider::handle:horizontal:disabled {{ border-color: {t.disabled}; }}
+
+    #side QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+    #side QScrollBar::handle:vertical {{ background: {t.line}; border-radius: 3px; min-height: 30px; }}
+    #side QScrollBar::handle:vertical:hover {{ background: {t.muted}; }}
+    #side QScrollBar::add-line:vertical, #side QScrollBar::sub-line:vertical {{ height: 0; }}
+    #side QScrollBar::add-page:vertical, #side QScrollBar::sub-page:vertical {{ background: transparent; }}
 
     #mapbuttons {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
     #mapbuttons QToolButton {{ padding: 7px; border-radius: 6px; }}
