@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 
 from qgis.core import (
@@ -13,7 +14,7 @@ from qgis.core import (
     QgsSettings,
 )
 from qgis.gui import QgsGui, QgsMapCanvas
-from qgis.PyQt.QtCore import QCoreApplication, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -26,6 +27,8 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from .nib import MINUTES, LoginDialog, LoginRejected, NibError, NibLogin
+
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"
 KARTVERKET = "https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml"
 TILE_SETS = {"EPSG:25832": "utm32n", "EPSG:25833": "utm33n", "EPSG:25835": "utm35n"}
@@ -35,7 +38,7 @@ TILE_SETS = {"EPSG:25832": "utm32n", "EPSG:25833": "utm33n", "EPSG:25835": "utm3
 class Source:
     name: str
     uri: str = ""
-    """Kilden slik QGIS skriver den. Tom for kartene fra Kartverket."""
+    """Kilden slik QGIS skriver den. Tom for kartene som følger med."""
     layer: str = ""
     """Laget hos Kartverket. Flisene velges i samme UTM-sone som filen."""
 
@@ -53,6 +56,9 @@ BUILT_IN = (
     Source("Kartverket, gråtone", layer="topograatone"),
     Source("Kartverket, farger", layer="topo"),
 )
+NIB = Source("Norge i bilder")
+CHECK_INTERVAL = 60
+"""Minste antall sekunder mellom hver gang tokenet kontrolleres fordi bilder mangler."""
 
 
 class BackgroundPanel(QWidget):
@@ -70,6 +76,11 @@ class BackgroundPanel(QWidget):
         self._system = QgsCoordinateReferenceSystem()
         self._loaded: dict[Source, QgsRasterLayer] = {}
         self.dialog: QWidget | None = None
+        self.login = NibLogin()
+        self._renewal = QTimer(self)
+        self._renewal.setSingleShot(True)
+        self._renewal.timeout.connect(self.renew_token)
+        self._checked = 0.0
 
         self._list = QListWidget()
         self._add = QPushButton("Legg til WMS/WMTS …")
@@ -81,8 +92,13 @@ class BackgroundPanel(QWidget):
         self._opacity.setValue(QgsSettings().value(OPACITY, 40, type=int))
         self._opacity.valueChanged.connect(self._opacity_changed)
 
+        self._geoid = QPushButton("GeoID …")
+        self._geoid.setToolTip("Innlogging for Norge i bilder")
+        self._geoid.clicked.connect(self.log_in)
+
         buttons = QHBoxLayout()
         buttons.addWidget(self._add, 1)
+        buttons.addWidget(self._geoid)
         buttons.addWidget(self._remove)
         opacity = QHBoxLayout()
         opacity.addWidget(QLabel("Dekkevne for flatene"))
@@ -95,7 +111,7 @@ class BackgroundPanel(QWidget):
         settings = QgsSettings()
         visible = _load(settings.value(VISIBLE, "[]"))
         added = [Source(name, uri) for name, uri in _load(settings.value(SOURCES, "[]"))]
-        for source in (*BUILT_IN, *added):
+        for source in (*BUILT_IN, NIB, *added):
             self._append(source, source.name in visible)
         self._list.itemChanged.connect(self._toggled)
         self._list.currentRowChanged.connect(self._refresh)
@@ -122,7 +138,42 @@ class BackgroundPanel(QWidget):
             self._load_checked()
         self.changed.emit()
 
+    def log_in(self) -> bool:
+        """Spør om GeoID og passord. Svaret er True når innloggingen virker."""
+        dialog = LoginDialog(self.login, self)
+        accepted = dialog.exec() == LoginDialog.DialogCode.Accepted
+        if not accepted:
+            if not self.login.known and NIB in self._loaded:
+                self._uncheck(NIB)
+                self._remember()
+                self.changed.emit()
+            return False
+        if self._loaded.pop(NIB, None):
+            self._load_checked()
+            self.changed.emit()
+        if dialog.saved:
+            self.message.emit("Logget inn på Norge i bilder")
+        else:
+            self.message.emit("Logget inn, men innloggingen ble ikke lagret og må gjøres på nytt neste gang")
+        return True
+
+    def renew_token(self) -> None:
+        """Hent et nytt token, og bytt ut kartlaget som bruker det gamle."""
+        if NIB not in self._loaded:
+            return
+        try:
+            self.login.renew()
+        except NibError as error:
+            self.message.emit(f"{NIB.name}: {error}")
+            if isinstance(error, LoginRejected):
+                self._uncheck(NIB)
+        else:
+            del self._loaded[NIB]
+            self._load_checked()
+        self.changed.emit()
+
     def close_layers(self) -> None:
+        self._renewal.stop()
         self._system = QgsCoordinateReferenceSystem()
         self._loaded.clear()
         self._refresh()
@@ -162,35 +213,67 @@ class BackgroundPanel(QWidget):
             for item in items
         ]
 
-    def _toggled(self, _item: QListWidgetItem) -> None:
+    def _uncheck(self, source: Source) -> None:
+        self._loaded.pop(source, None)
+        self._list.blockSignals(True)
+        for row, (other, _) in enumerate(self._sources()):
+            if other == source:
+                self._list.item(row).setCheckState(Qt.CheckState.Unchecked)
+        self._list.blockSignals(False)
+
+    def _toggled(self, item: QListWidgetItem) -> None:
+        source, on = item.data(Qt.ItemDataRole.UserRole), item.checkState() == Qt.CheckState.Checked
+        if source == NIB and on and not self.login.known and not self.log_in():
+            self._uncheck(NIB)
         if self._system.isValid():
             self._load_checked()
         self._remember()
         self.changed.emit()
 
     def _load_checked(self) -> None:
-        for row, (source, on) in enumerate(self._sources()):
+        for source, on in self._sources():
             if not on or source in self._loaded:
                 continue
             self.message.emit(f"Henter {source.name} …")
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
                 QCoreApplication.processEvents()
-                layer = QgsRasterLayer(source.uri_for(self._system), source.name, "wms")
+                uri = (self.login if source == NIB else source).uri_for(self._system)
+                layer = QgsRasterLayer(uri, source.name, "wms")
+            except NibError as error:
+                self._uncheck(source)
+                self.message.emit(f"{source.name} kunne ikke hentes. {error}")
+                continue
             finally:
                 QApplication.restoreOverrideCursor()
             if layer.isValid():
                 self._loaded[source] = layer
+                if source == NIB:
+                    self._renewal.start(int(MINUTES * 60_000 * 0.9))
                 self.message.emit(f"Viser {source.name}")
                 continue
-            self._list.blockSignals(True)
-            self._list.item(row).setCheckState(Qt.CheckState.Unchecked)
-            self._list.blockSignals(False)
+            self._uncheck(source)
             reason = layer.error().summary() or "Tjenesten svarte ikke"
             self.message.emit(f"{source.name} kunne ikke hentes. {reason}")
 
     def _logged(self, text: str, tag: str, level: Qgis.MessageLevel) -> None:
-        if tag == "WMS" and level != Qgis.MessageLevel.Info and self.layers:
+        if tag != "WMS" or level == Qgis.MessageLevel.Info or not self.layers:
+            return
+        # Tokenet slutter å virke når det er for gammelt, eller når maskinen får ny IP-adresse.
+        if NIB in self._loaded and time.monotonic() - self._checked > CHECK_INTERVAL:
+            self._checked = time.monotonic()
+            QTimer.singleShot(0, self._check_token)
+        else:
+            self._report_missing()
+
+    def _check_token(self) -> None:
+        if self.login.token_works():
+            self._report_missing()
+        else:
+            self.renew_token()
+
+    def _report_missing(self) -> None:
+        if self.layers:
             self.message.emit("Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten")
 
     def _remove_selected(self) -> None:
@@ -212,7 +295,7 @@ class BackgroundPanel(QWidget):
 
     def _refresh(self, *_args) -> None:
         ready = self._system.isValid()
-        for widget in (self._list, self._add, self._opacity):
+        for widget in (self._list, self._add, self._geoid, self._opacity):
             widget.setEnabled(ready)
         item = self._list.currentItem()
         own = item is not None and bool(item.data(Qt.ItemDataRole.UserRole).uri)
