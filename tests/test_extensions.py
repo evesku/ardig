@@ -93,7 +93,7 @@ def test_installed_extensions_are_found_and_bad_ones_skipped(monkeypatch):
 def test_bad_files_are_explained(registry, tmp_path, code, message):
     file = tmp_path / "ny.py"
     if code:
-        file.write_text(code)
+        file.write_text(code, encoding="utf-8")
     with pytest.raises(ExtensionError, match=message):
         load_registry([file])
 

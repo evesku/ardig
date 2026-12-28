@@ -67,15 +67,18 @@ jobs:
       - name: Finn QGIS
         shell: bash -el {0}
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            prefix="$(cygpath -w "$CONDA_PREFIX")\\Library"
-            modules="$prefix\\python"
-          else
-            prefix="$CONDA_PREFIX"
-            modules="$prefix/share/qgis/python"
-          fi
-          echo "QGIS_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
-          echo "PYTHONPATH=$modules" >> "$GITHUB_ENV"
+          python - <<'SLUTT'
+          import os, sys, sysconfig
+          from pathlib import Path
+
+          windows = os.name == "nt"
+          prefix = Path(sys.prefix, "Library") if windows else Path(sys.prefix)
+          modules = prefix / "python" if windows else prefix / "share/qgis/python"
+          print(sys.executable, modules, (modules / "qgis").is_dir())
+          Path(sysconfig.get_path("purelib"), "qgis.pth").write_text(str(modules), encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as file:
+              file.write(f"QGIS_PREFIX_PATH={prefix}\n")
+          SLUTT
       # Uten QGIS hoppes testene av kartvinduet over, så da må jobben stoppe her.
       - name: Sjekk at QGIS virker
         shell: bash -el {0}
