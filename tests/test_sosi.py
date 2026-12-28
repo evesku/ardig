@@ -296,7 +296,7 @@ def gdal_surfaces(path: Path) -> dict[int, dict]:
 def _gdal_has_sosi() -> bool:
     if not shutil.which("ogr2ogr"):
         return False
-    return "SOSI" in subprocess.run(["ogr2ogr", "--formats"], capture_output=True, text=True).stdout
+    return "SOSI" in subprocess.run(["ogr2ogr", "--formats"], capture_output=True, text=True, encoding="utf-8").stdout
 
 
 @pytest.mark.skipif(not _gdal_has_sosi(), reason="GDAL med SOSI er ikke installert")
@@ -331,7 +331,7 @@ def test_fyba_reads_the_edited_file(tmp_path):
     # FYBA 4.1.1 finner ikke ORIGO-NØ i UTF-8-filer, så her brukes ISO8859-1.
     text = FILE.read_text(encoding="utf-8").replace("UTF-8", "ISO8859-1")
     doc = Document.from_bytes(text.encode("iso8859-1"))
-    formats = subprocess.run(["ogr2ogr", "--formats"], capture_output=True, text=True).stdout
+    formats = subprocess.run(["ogr2ogr", "--formats"], capture_output=True, text=True, encoding="utf-8").stdout
     if "SOSI" not in formats:
         pytest.skip("GDAL er bygget uten SOSI")
     before, after = tmp_path / "for.sos", tmp_path / "etter.sos"

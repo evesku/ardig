@@ -211,4 +211,6 @@ pytest
 
 Testene av kartvinduet hoppes over uten QGIS. Med GDAL installert leser en av testene også resultatet med FYBA, Kartverkets eget SOSI-bibliotek. Testdataene er syntetiske.
 
+GitHub kjører testene for hver pull request, på Linux og Windows, med QGIS 3.44 og 4.4. På Linux kjøres de også med QGIS 3.34, som er den eldste versjonen ARDig støtter.
+
 Lisensbelagte geodata, som AR5, skal ikke legges i dette repoet.

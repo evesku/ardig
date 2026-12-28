@@ -16,7 +16,7 @@ from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
 
 from ardig.gui import backup, background, nib  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
@@ -535,12 +535,19 @@ def test_split_and_merge_replace_each_other(window, only_areas):
     assert window.canvas.mapTool() is window._tool and window._selected is not None
 
 
-@pytest.mark.parametrize("width", [900, 1079, 1080, 1280, 1329, 1330, 1569, 1570])
-def test_every_button_fits_in_the_toolbar(window, width):
-    window.resize(width, 700)
-    QgsApplication.processEvents()
-    bar = window._bar
-    assert all(bar.widgetForAction(action).isVisible() for action in bar.actions())
+@pytest.mark.parametrize("size", [0, 13, 18])
+def test_every_button_fits_in_the_toolbar(window, size):
+    """Skriften er ulik fra maskin til maskin, og bestemmer hvor mange knapper som får tekst."""
+    if size:
+        window._bar.setStyleSheet(f"QToolButton {{ font-size: {size}px; }}")
+    bar, texts = window._bar, []
+    for width in range(900, 2201, 50):
+        window.resize(width, 700)
+        QgsApplication.processEvents()
+        buttons = [bar.widgetForAction(action) for action in bar.actions()]
+        assert all(button.isVisible() for button in buttons), width
+        texts.append(sum(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for b in buttons if isinstance(b, QToolButton)))
+    assert texts == sorted(texts) and texts[0] < texts[-1] == 11
 
 
 def test_marks_follow_split_surfaces(window, only_areas):

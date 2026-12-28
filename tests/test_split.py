@@ -83,7 +83,7 @@ def test_island_follows_the_part_around_it(document):
 
 def test_line_can_cross_several_times():
     # En flate formet som en U, med to armer mot nord.
-    text = FILE.read_text().replace("10000 0\n0 0\n", "10000 7000\n2000 7000\n2000 3000\n10000 3000\n10000 0\n0 0\n")
+    text = FILE.read_text(encoding="utf-8").replace("10000 0\n0 0\n", "10000 7000\n2000 7000\n2000 3000\n10000 3000\n10000 0\n0 0\n")
     document = Document(text.replace("5000 5000", "1000 5000"))
     assert check(document) == []
     result = split_surface(document, 5, [(6000, -10), (6000, 12000)])
@@ -127,7 +127,7 @@ def test_heights_are_refused(document):
 
 def test_new_objects_get_no_identity_and_keep_line_endings():
     identity = "..IDENT\n...LOKALID abc\n...NAVNEROM test\n"
-    text = FILE.read_text().replace("..ARTYPE 21\n", f"..ARTYPE 21\n{identity}").replace("..KVALITET", f"{identity}..KVALITET")
+    text = FILE.read_text(encoding="utf-8").replace("..ARTYPE 21\n", f"..ARTYPE 21\n{identity}").replace("..KVALITET", f"{identity}..KVALITET")
     document = Document(text.replace("\n", "\r\n"))
     new = split_surface(document, 5, [(3000, -10), (3000, 11000)]).document
     assert [s for s, g in new.by_serial.items() if g.values("LOKALID")] == [1, 5]

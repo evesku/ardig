@@ -49,8 +49,8 @@ from .vertices import VertexFinder
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
-NARROW = 1570, 1330, 1080
-"""Bredden der knappene for visning, for filen og for redigering mister teksten."""
+FILE_ROOM = 80
+"""Ekstra plass til filnavnet før knappene får tekst."""
 
 
 CLOSEST = 1000
@@ -365,19 +365,27 @@ class Window(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        # I et smalt vindu får noen av knappene bare ikon, og verktøyene til slutt.
-        styles = Qt.ToolButtonStyle
-        for limit, actions in zip(
-            NARROW,
-            (
-                (self._labels, self._vertices, self._remarks),
-                (self._open, self._save, self._undo, self._redo),
-                (self._split, self._merge, self._redraw, self._island),
-            ),
-        ):
-            style = styles.ToolButtonTextBesideIcon if self.width() >= limit else styles.ToolButtonIconOnly
-            for action in actions:
-                self._bar.widgetForAction(action).setToolButtonStyle(style)
+        self._fit_toolbar()
+
+    def _fit_toolbar(self) -> None:
+        """I et smalt vindu får knappene bare ikon: først visning, så filen, og verktøyene til slutt.
+
+        Bredden på teksten avhenger av skriften på maskinen, så den må måles.
+        """
+        groups = (
+            (self._labels, self._vertices, self._remarks),
+            (self._open, self._save, self._undo, self._redo),
+            (self._split, self._merge, self._redraw, self._island),
+        )
+        for narrow in range(len(groups) + 1):
+            for number, actions in enumerate(groups):
+                styles = Qt.ToolButtonStyle
+                style = styles.ToolButtonIconOnly if number < narrow else styles.ToolButtonTextBesideIcon
+                for action in actions:
+                    self._bar.widgetForAction(action).setToolButtonStyle(style)
+            self._bar.layout().invalidate()
+            if self._bar.sizeHint().width() + FILE_ROOM <= self.width():
+                break
 
     def closeEvent(self, event) -> None:
         if self._may_discard():
@@ -795,6 +803,7 @@ class Window(QMainWindow):
             action.setIcon(icon(name, theme))
             # Litt luft mellom ikon og tekst.
             action.setIconText(f" {action.text()}")
+        self._fit_toolbar()
         self.canvas.refresh()
 
     def _show_scale(self, scale: float) -> None:
