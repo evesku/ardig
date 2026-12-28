@@ -17,6 +17,8 @@ Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet
 
 «Del flate» deler den valgte flaten. Klikk ut en linje fra grense til grense, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Den er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet, og Esc avbryter. Den største delen beholder objektet. Den minste blir valgt, så du kan gi den nye egenskaper med en gang.
 
+Slå på «Bruk fotodato» i panelet og velg datoen til flybildet, så settes den på alt du endrer etterpå. Den er av når du åpner en fil, og da blir datoene stående.
+
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
@@ -94,7 +96,15 @@ ardig-sosi del dinfil.sos ny.sos --flate 5 --linje 6600030 99990 6600030 100110 
 - Den nye grensen får egenskapene under `ny_grense` i spesifikasjonen. Uten spesifikasjon kopieres de fra en av grensene rundt flaten.
 - Krysningspunktet avrundes til enheten i filen, så en grense kan flyttes med opptil én enhet der den deles.
 
-For FKB-AR5 kopieres datoene og opphavet til den nye grensen fra flaten. De må rettes til datoen for flybildet etterpå.
+For FKB-AR5 kopieres datoene og opphavet til den nye grensen fra flaten. Datoene blir likevel fotodatoen når du oppgir den.
+
+Med `--fotodato 20250614` får det du endrer denne datoen i egenskapene under `fotodato` i spesifikasjonen. For FKB-AR5 er det `DATAFANGSTDATO` og `VERIFISERINGSDATO`. Datoen settes på:
+
+- kurvene som har fått et punkt flyttet
+- objektet som har fått nye egenskaper
+- den nye grensen og alle delene når en flate deles
+
+Naboflater og andre grenser beholder datoene sine, og et objekt som mangler en av egenskapene får den ikke lagt til.
 
 ## Utvidelser
 
@@ -121,7 +131,7 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Kjernen kan legge til objekter, men ikke fjerne dem. Flater kan derfor ikke slås sammen ennå.
 - En øy kan ikke tegnes inni en flate ennå, og kurver med høyder (`..NØH`) kan ikke deles.
-- `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi. Datoer oppdateres ikke automatisk.
+- `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.
 - Samme koordinat regnes som samme sted, også når kurvene hører til ulike temaer.
 

@@ -13,7 +13,7 @@ pytest.importorskip("qgis.gui")
 
 from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
-from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTreeWidget  # noqa: E402
@@ -502,6 +502,36 @@ def test_double_click_ends_the_line(window, only_areas):
     draw(window, (6600030, 99990), (6600030, 100110))
     QTest.mouseDClick(window.canvas.viewport(), LEFT, pos=pixel(window, 6600030, 100110))
     assert len(areas(window)) == 4
+
+
+def test_photo_date_is_set_on_what_is_changed(window, only_areas):
+    text = only_areas.read_text(encoding="utf-8")
+    dates = "..DATAFANGSTDATO 19920601\n..VERIFISERINGSDATO 19920601\n"
+    only_areas.write_text(text.replace("..OBJTYPE Areal", f"{dates}..OBJTYPE Areal"), encoding="utf-8")
+    assert window.open(only_areas)
+
+    def changed():
+        groups = window.session.document.by_serial.items()
+        return {serial for serial, group in groups if group.values("VERIFISERINGSDATO") == ["20250614"]}
+
+    panel = window._date
+    assert not panel.use.isChecked() and not panel.edit.isEnabled()
+    drag(window, (6600060, 100099), (6600060, 100090))
+    assert window.session.can_undo and changed() == set()
+    panel.use.click()
+    panel.edit.setDate(QDate(2025, 6, 14))
+    click(window, 6600050, 100150)
+    choose(window, "ARTYPE", "Ferskvann")
+    assert changed() == {7}
+    panel.edit.setDate(QDate(2020, 1, 1))
+    drag(window, (6600060, 100090), (6600060, 100095))
+    assert window.session.document.by_serial[1].values("DATAFANGSTDATO") == ["20200101"]
+    window.undo()
+    assert window.session.document.by_serial[1].values("DATAFANGSTDATO") == ["19920601"]
+
+    # En ny fil kan være tegnet etter et annet bilde.
+    assert window.open(only_areas)
+    assert not panel.use.isChecked() and window.session.photo_date is None
 
 
 def test_opening_a_file_while_drawing(window, only_areas):

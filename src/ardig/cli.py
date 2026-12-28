@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 from .evaluation import evaluate, run_tool
@@ -81,6 +83,21 @@ def _add_tool(commands, tool: Tool, specifications: str) -> None:
     command.add_argument(
         "--spesifikasjon", help=f"avvis endringer som bryter reglene i {specifications}"
     )
+    command.add_argument(
+        "--fotodato",
+        type=_date,
+        metavar="ÅÅÅÅMMDD",
+        help="sett datoen til flybildet på det som endres. Krever --spesifikasjon",
+    )
+
+
+def _date(text: str) -> date:
+    if not re.fullmatch(r"\d{8}", text):
+        raise argparse.ArgumentTypeError(f"{text} må skrives som ÅÅÅÅMMDD")
+    try:
+        return datetime.strptime(text, "%Y%m%d").date()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text} er ikke en dato") from None
 
 
 def _run(args: argparse.Namespace, registry: Registry) -> int:
@@ -90,7 +107,7 @@ def _run(args: argparse.Namespace, registry: Registry) -> int:
     if args.ut.exists():
         raise SosiError(f"{args.ut} finnes fra før og blir ikke overskrevet")
     values = {p.name: getattr(args, f"value {p.name}") for p in tool.parameters}
-    result = run_tool(registry, tool.name, document, values, specification)
+    result = run_tool(registry, tool.name, document, values, specification, args.fotodato)
     if result.new.rules:
         print("Endringen bryter reglene, og ingen fil er skrevet:", file=sys.stderr)
         for problem in result.new.rules:

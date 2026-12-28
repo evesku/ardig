@@ -78,7 +78,7 @@ def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> Tool
         messages.append(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
     if result.area_extended:
         messages.append("OMRÅDE i filhodet er utvidet")
-    return ToolResult(result.document, tuple(messages))
+    return ToolResult(result.document, tuple(messages), result.curves)
 
 
 def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
@@ -90,7 +90,7 @@ def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
         if name in values:
             raise SosiError(f"{name} er oppgitt flere ganger")
         values[name] = value
-    return ToolResult(set_properties(document, objekt, values).document)
+    return ToolResult(set_properties(document, objekt, values).document, registered=(objekt,))
 
 
 def split(
@@ -106,6 +106,7 @@ def split(
     return ToolResult(
         result.document,
         (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
+        (*result.surfaces, *result.boundaries),
     )
 
 
