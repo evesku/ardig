@@ -169,6 +169,18 @@ class DocumentLayers:
                 return self._surface_groups[feature.id()]
         return None
 
+    def curves_near(self, point: QgsPointXY, reach: float) -> dict[int, QgsGeometry]:
+        """Kurvene innenfor avstanden, etter serienummer."""
+        area = QgsRectangle(point, point)
+        area.grow(reach)
+        found = self.curves.getFeatures(QgsFeatureRequest(area))
+        curves = {feature["serie"]: feature.geometry() for feature in found}
+        return {
+            serial: curve
+            for serial, curve in curves.items()
+            if 0 <= curve.closestSegmentWithContext(point)[0] <= reach**2
+        }
+
     def _area(self, document: Document, index: int) -> str:
         """Oppdater arealet til gruppen, og gi teksten som vises i kartet."""
         self.areas.pop(index, None)

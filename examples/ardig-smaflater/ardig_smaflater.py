@@ -23,8 +23,8 @@ def register(registry: Registry) -> None:
             "flytt representasjonspunktet i en flate",
             move_surface_point,
             (
-                Parameter("flate", int, "serienummeret til flaten"),
-                Parameter("til", number, "ny plass", count=2, labels=("NORD", "ØST")),
+                Parameter("flate", int, "serienummeret til flaten", pick="flate"),
+                Parameter("til", number, "ny plass", count=2, labels=("NORD", "ØST"), pick="sted"),
             ),
         )
     )

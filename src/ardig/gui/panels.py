@@ -278,7 +278,8 @@ class SidePanel(QScrollArea):
         self._layout.addStretch(1)
         self.setWidget(body)
 
-    def add(self, title: str, content: QWidget) -> None:
+    def add(self, title: str, content: QWidget) -> list[QWidget]:
+        """Legg til en seksjon nederst. Svaret er alt som må skjules når seksjonen skal bort."""
         end = self._layout.count() - 1
         widgets = [content]
         if title:
@@ -289,6 +290,7 @@ class SidePanel(QScrollArea):
             widgets.insert(0, rule)
         for offset, widget in enumerate(widgets):
             self._layout.insertWidget(end + offset, widget)
+        return widgets
 
 
 class MapButtons(QFrame):

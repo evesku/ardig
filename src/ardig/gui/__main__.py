@@ -10,6 +10,14 @@ from pathlib import Path
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ardig", description="Åpne kartvinduet i ARDig.")
     parser.add_argument("fil", type=Path, nargs="?", help="SOSI-filen som skal åpnes")
+    parser.add_argument(
+        "--utvidelse",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FIL",
+        help="last en utvidelse fra en Python-fil. Kan gjentas",
+    )
     args = parser.parse_args(argv)
     try:
         from qgis.core import QgsApplication
@@ -34,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     application.initQgis()
     from .window import Window
 
-    window = Window()
+    window = Window(args.utvidelse)
     window.show()
     if args.fil:
         window.open(args.fil)

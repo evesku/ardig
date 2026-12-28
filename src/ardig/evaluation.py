@@ -20,6 +20,10 @@ from .sosi import REMOVED, Document, SosiError
 from .topology import EditRejected, Problem, check_surface
 
 
+FAILURES = (EditRejected, SosiError, ExtensionError)
+"""Det som kan gå galt når et verktøy kjøres. Dokumentet er da urørt."""
+
+
 @dataclass(frozen=True)
 class Evaluation:
     geometry: tuple[Problem, ...]

@@ -158,6 +158,17 @@ En utvidelse er en Python-modul med funksjonen `register(registry)`. Den kan leg
 - **Kontroller** som ser på ett objekt om gangen, for eksempel arealet til en flate.
 - **Regeltyper** og **spesifikasjoner** i YAML.
 
+I kartvinduet ligger verktøyene under knappen «Utvidelser» øverst til høyre. «Legg til utvidelse …» laster en Python-fil, og husker den til neste gang. ARDig lager et skjema av parameterne til verktøyet. Med `pick` kan en verdi hentes ved å klikke i kartet:
+
+| `pick` | Brukeren klikker på | `count` | Verdien |
+| --- | --- | --- | --- |
+| `flate` | en flate | 1 | serienummeret |
+| `kurve` | en grense | 1 | serienummeret |
+| `sted` | et sted | 2 | nord og øst |
+| `linje` | punktene på en linje | `None` | nord og øst for hvert punkt |
+
+Sted og linje festes til punkt på grensene like ved. Skjemaet er åpent etter kjøringen, så verktøyet kan brukes på neste objekt. Du kan angre som ellers, og gi verktøyet en egen hurtigtast. Når du starter vinduet med `--utvidelse FIL`, blir filen bare lastet den ene gangen.
+
 ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre`, `del`, `slå-sammen`, `tegn-om` og `ny-flate` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
 
 [Eksempelet](examples/ardig-smaflater/ardig_smaflater.py) har én kontroll og ett verktøy. Prøv det uten å installere det:
@@ -171,7 +182,7 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 
 ## Begrensninger
 
-- Kartvinduet kan flytte punkt, tegne om grenser, lage nye flater, dele og slå sammen flater, og endre egenskapene til én flate om gangen. Utvidelser brukes foreløpig fra kommandolinjen.
+- Kartvinduet kan flytte punkt, tegne om grenser, lage nye flater, dele og slå sammen flater, og endre egenskapene til én flate om gangen. Nye kontroller og funn fra utvidelser vises når noe endres, men ikke som omriss i kartet.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Kurver med høyder (`..NØH`) kan ikke deles eller tegnes om.
 - `tegn-om` gjelder én kurve om gangen, så linjen kan ikke gå forbi et knutepunkt.

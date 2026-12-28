@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from math import sqrt
 
-from qgis.core import QgsFeatureRequest, QgsGeometry, QgsPointXY, QgsRectangle
+from qgis.core import QgsGeometry, QgsPointXY
 from qgis.gui import QgsMapCanvas
 
 from ..evaluation import ToolRun
@@ -43,7 +43,7 @@ class RedrawTool(LineTool):
         if not found:
             self.message.emit("Begynn på en grense")
             return
-        self._curves = self._curves_near(place, float(self._session.document.unit))
+        self._curves = self._layers.curves_near(place, float(self._session.document.unit))
         self._points.append(place)
         self.message.emit("Klikk ut den nye grensen, og avslutt på grensen du begynte på")
 
@@ -54,7 +54,7 @@ class RedrawTool(LineTool):
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         """Nærmeste punkt på grensen, ellers nærmeste sted på et linjestykke."""
         reach = REACH * self.canvas().mapUnitsPerPixel()
-        curves = self._curves if self._points else self._curves_near(point, reach)
+        curves = self._curves if self._points else self._layers.curves_near(point, reach)
         vertices, places = [], []
         for curve in curves.values():
             vertex, *_, distance = curve.closestVertex(point)
@@ -80,14 +80,3 @@ class RedrawTool(LineTool):
         if curve is None:
             raise SosiError("Klikk ut den nye grensen, og avslutt på grensen du begynte på")
         return {"kurve": curve, "linje": values}
-
-    def _curves_near(self, point: QgsPointXY, reach: float) -> dict[int, QgsGeometry]:
-        area = QgsRectangle(point, point)
-        area.grow(reach)
-        request = QgsFeatureRequest(area)
-        curves = {f["serie"]: f.geometry() for f in self._layers.curves.getFeatures(request)}
-        return {
-            serial: curve
-            for serial, curve in curves.items()
-            if 0 <= curve.closestSegmentWithContext(point)[0] <= reach**2
-        }
