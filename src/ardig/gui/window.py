@@ -31,12 +31,12 @@ from .background import BackgroundPanel
 from .layers import DocumentLayers, reference_system
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
-from .style import AREA_TYPES, area_text
+from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
-LABELS, REMARKS = "ardig/arealtall", "ardig/merknader"
+LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
 
 
@@ -80,6 +80,10 @@ class Window(QMainWindow):
         self._labels = bar.addAction("Arealtall", self._labels_changed)
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
+        self._vertices = bar.addAction("Punkter", self._vertices_changed)
+        self._vertices.setCheckable(True)
+        self._vertices.setChecked(QgsSettings().value(VERTICES, True, type=bool))
+        self._vertices.setToolTip(f"Vis punktene på grensene når kartet er nærmere enn 1:{VERTEX_SCALE}")
         self._remarks = bar.addAction("Merknader", self._remarks_changed)
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
@@ -149,6 +153,7 @@ class Window(QMainWindow):
         QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
         self._labels_changed()
+        self._vertices_changed()
         self._remarks_changed()
         self._tool = MoveTool(self.canvas, session, finder, self._describe)
         self._tool.moved.connect(self._after_move)
@@ -346,6 +351,14 @@ class Window(QMainWindow):
             self._layers.surfaces.setLabelsEnabled(on)
             self._layers.surfaces.triggerRepaint()
 
+    def _vertices_changed(self) -> None:
+        """Skjulte punkt kan fortsatt dras, og vises når pekeren er over dem."""
+        on = self._vertices.isChecked()
+        QgsSettings().setValue(VERTICES, on)
+        if self._layers:
+            self._layers.curves.setRenderer(curve_renderer(on))
+            self._layers.curves.triggerRepaint()
+
     def _remarks_changed(self) -> None:
         QgsSettings().setValue(REMARKS, self._remarks.isChecked())
         self._show_background()
@@ -392,6 +405,7 @@ class Window(QMainWindow):
             (self._undo, "undo"),
             (self._redo, "redo"),
             (self._labels, "area"),
+            (self._vertices, "vertices"),
             (self._remarks, "remark"),
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),

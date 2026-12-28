@@ -411,6 +411,21 @@ def test_area_labels_can_be_hidden(window):
     assert not window._layers.surfaces.labelsEnabled()
 
 
+def test_vertices_can_be_hidden_and_still_dragged(window):
+    vertex, white = (6600060, 100099), (255, 255, 255)
+    window._remarks.setChecked(False)  # omrisset ligger over punktene
+    window._remarks_changed()
+    assert color_at(window, *vertex) == white
+    window._vertices.trigger()
+    assert color_at(window, *vertex) != white
+    assert window.open(FILE)
+    assert color_at(window, *vertex) != white
+    drag(window, vertex, (6600060, 100080))
+    assert window.session.can_undo
+    window._vertices.trigger()
+    assert color_at(window, 6600060, 100080) == white
+
+
 def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
     panel = window._background
