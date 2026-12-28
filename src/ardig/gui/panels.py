@@ -155,7 +155,7 @@ class SurfacePanel(QWidget):
         self._swatch.hide()
         self._area.hide()
         self.editor.hide()
-        self._title("Areal etter flytting", "")
+        self._title("Areal etter endring", "")
         rows = []
         for _, code, before, after in changes[:4]:
             sign = "+" if after >= before else "−"

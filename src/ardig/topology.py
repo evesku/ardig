@@ -7,13 +7,13 @@ blir ugyldig. Derfor flyttes hele knutepunktet, og resultatet kontrolleres før
 endringen godtas.
 
 En flate som var gyldig før flyttingen kontrolleres bare rundt det som flyttes.
-Alle nye linjestykker ender i det flyttede punktet, og bare punkt i området
-mellom gammel og ny grense kan ha byttet side.
+Alle nye linjestykker ender i et nytt punkt, og bare punkt i området mellom
+gammel og ny grense kan ha byttet side.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from functools import cached_property
@@ -142,7 +142,7 @@ def _check_surface(document: Document, surface: Group, moved: _Moved | None = No
         yield Problem("AVGRENSNING", name, str(error))
         return
 
-    if crossing := _first_crossing(rings, moved and moved.to):
+    if crossing := _first_crossing(rings, moved and moved.new):
         n, e = document.to_world(crossing)
         yield Problem("KRYSSING", name, f"grensen krysser eller berører seg selv ved {n} {e}")
         return
@@ -169,9 +169,9 @@ def _check_surface(document: Document, surface: Group, moved: _Moved | None = No
 
 @dataclass(frozen=True)
 class _Moved:
-    """Hvor et punkt havnet, og rektangelet som rommer alle endrede linjestykker."""
+    """De nye punktene, og rektangelet som rommer alle endrede linjestykker."""
 
-    to: NE
+    new: frozenset[NE]
     low: NE
     high: NE
 
@@ -214,22 +214,7 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
     extension = _extend_area(document, to)
     result = document.replace(changes | ({0: extension} if extension else {}))
 
-    # Bare flater som bruker en flyttet kurve kan ha endret seg.
-    surfaces = sorted({s for curve in curves for s in document.surfaces_by_curve.get(curve, ())})
-    norths, easts = zip(*swept)
-    moved = _Moved(to, (min(norths), min(easts)), (max(norths), max(easts)))
-    known = dict(document.known_problems)
-    new: list[Problem] = []
-    for surface in surfaces:
-        before = check_surface(document, surface)
-        after = tuple(_check_surface(result, result.groups[surface], None if before else moved))
-        known[surface] = after
-        codes = {problem.code for problem in before}
-        new += [problem for problem in after if problem.code not in codes]
-    if new:
-        raise EditRejected(new)
-    result.known_problems = known
-
+    surfaces = check_change(document, result, curves, {to}, swept)
     serials = (result.groups[surface].serial for surface in surfaces)
     return MoveResult(
         document=result,
@@ -238,6 +223,32 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
         points_left=tuple(left),
         area_extended=bool(extension),
     )
+
+
+def check_change(
+    document: Document, result: Document, curves: Iterable[int], new: set[NE], swept: set[NE]
+) -> list[int]:
+    """Kontroller flatene rundt kurver som er endret, og gi gruppenumrene deres.
+
+    ``new`` er de nye punktene på kurvene, og hvert nytt linjestykke må ende i et
+    av dem. ``swept`` er punktene rundt alt som er endret, før og etter. Gir
+    EditRejected ved feil som ikke var der fra før.
+    """
+    surfaces = sorted({s for curve in curves for s in document.surfaces_by_curve.get(curve, ())})
+    norths, easts = zip(*swept)
+    moved = _Moved(frozenset(new), (min(norths), min(easts)), (max(norths), max(easts)))
+    known = dict(document.known_problems)
+    found: list[Problem] = []
+    for surface in surfaces:
+        before = check_surface(document, surface)
+        after = tuple(_check_surface(result, result.groups[surface], None if before else moved))
+        known[surface] = after
+        codes = {problem.code for problem in before}
+        found += [problem for problem in after if problem.code not in codes]
+    if found:
+        raise EditRejected(found)
+    result.known_problems = known
+    return surfaces
 
 
 def _extend_area(document: Document, to: NE) -> list[tuple[Token, str]]:
@@ -311,10 +322,10 @@ class _Ring:
 Segment = tuple[NE, NE, int, int, int]
 
 
-def _first_crossing(rings: list[list[NE]], end: NE | None = None) -> NE | None:
+def _first_crossing(rings: list[list[NE]], ends: frozenset[NE] | None = None) -> NE | None:
     """Et punkt nær den første ulovlige kontakten mellom linjestykker.
 
-    Med ``end`` prøves bare linjestykker som ender der, mot alle de andre.
+    Med ``ends`` prøves bare linjestykker som ender i et av dem, mot alle de andre.
     """
     segments: list[Segment] = []
     for r, ring in enumerate(rings):
@@ -326,8 +337,8 @@ def _first_crossing(rings: list[list[NE]], end: NE | None = None) -> NE | None:
             return ring[0]
         segments += zip(ring, islice(ring, 1, None), repeat(r), range(count), repeat(count))
 
-    if end is not None:
-        for segment in [s for s in segments if end in s[:2]]:
+    if ends is not None:
+        for segment in [s for s in segments if s[0] in ends or s[1] in ends]:
             (a_n, a_e), (b_n, b_e) = segment[:2]
             low_n, high_n = (a_n, b_n) if a_n < b_n else (b_n, a_n)
             low_e, high_e = (a_e, b_e) if a_e < b_e else (b_e, a_e)

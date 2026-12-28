@@ -35,6 +35,7 @@ from .layers import DocumentLayers, reference_system
 from .merge_tool import MergeTool
 from .move_tool import MoveTool
 from .panels import PROPERTIES, Legend, MapButtons, SidePanel, SurfacePanel
+from .redraw_tool import RedrawTool
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, VERTEX_SCALE, area_text, curve_renderer
@@ -44,7 +45,7 @@ from .vertices import VertexFinder
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME = "ardig/tema"
-NARROW, NARROWEST = 1370, 1130
+NARROW, NARROWEST = 1470, 1230
 
 
 class Window(QMainWindow):
@@ -56,6 +57,7 @@ class Window(QMainWindow):
         self._tool: MoveTool | None = None
         self._split_tool: SplitTool | None = None
         self._merge_tool: MergeTool | None = None
+        self._redraw_tool: RedrawTool | None = None
         self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
@@ -84,6 +86,9 @@ class Window(QMainWindow):
         self._merge = bar.addAction("Slå sammen", self._merge_changed)
         self._merge.setCheckable(True)
         self._merge.setToolTip("Klikk på en flate, og så på naboen som skal bli en del av den")
+        self._redraw = bar.addAction("Tegn om", self._redraw_changed)
+        self._redraw.setCheckable(True)
+        self._redraw.setToolTip("Tegn en del av en grense på nytt, fra et sted på den til et annet")
         self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
@@ -119,6 +124,7 @@ class Window(QMainWindow):
             ("gjor_om", self._redo, redo),
             ("del", self._split, "D"),
             ("sla_sammen", self._merge, "S"),
+            ("tegn_om", self._redraw, "T"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -198,7 +204,7 @@ class Window(QMainWindow):
         self._tool.message.connect(self._tool_message)
         self._tool.rejected.connect(self._surface.show_rejected)
         self._split_tool = SplitTool(self.canvas, session, finder)
-        self._split_tool.split.connect(self._after_split)
+        self._split_tool.finished.connect(self._after_split)
         self._split_tool.previewed.connect(self._show_split)
         self._split_tool.message.connect(self.statusBar().showMessage)
         self._split_tool.left.connect(self._stop_tool)
@@ -207,6 +213,11 @@ class Window(QMainWindow):
         self._merge_tool.previewed.connect(self._show_merge)
         self._merge_tool.message.connect(self.statusBar().showMessage)
         self._merge_tool.left.connect(self._stop_tool)
+        self._redraw_tool = RedrawTool(self.canvas, session, finder, layers)
+        self._redraw_tool.finished.connect(self._after_redraw)
+        self._redraw_tool.previewed.connect(self._show_redraw)
+        self._redraw_tool.message.connect(self.statusBar().showMessage)
+        self._redraw_tool.left.connect(self._stop_tool)
         self.canvas.setMapTool(self._tool)
         self._legend.fill(layers.area_types)
         self._zoom_to_all()
@@ -274,7 +285,7 @@ class Window(QMainWindow):
         styles = Qt.ToolButtonStyle
         for limit, actions in (
             (NARROW, (self._labels, self._vertices, self._remarks)),
-            (NARROWEST, (self._open, self._save, self._undo, self._redo, self._split, self._merge)),
+            (NARROWEST, (self._open, self._save, self._undo, self._redo, self._split, self._merge, self._redraw)),
         ):
             style = styles.ToolButtonTextBesideIcon if self.width() >= limit else styles.ToolButtonIconOnly
             for action in actions:
@@ -289,9 +300,10 @@ class Window(QMainWindow):
     # Redigering
 
     def undo(self) -> None:
-        if self._split_tool and self._split_tool.drawing:
-            self._split_tool.remove_last()
-            return
+        for tool in (self._split_tool, self._redraw_tool):
+            if tool and tool.drawing:
+                tool.remove_last()
+                return
         if self.session and self.session.can_undo:
             self._change(self.session.undo, "Angret")
 
@@ -303,6 +315,7 @@ class Window(QMainWindow):
         self._tool.cancel()
         self._split_tool.cancel()
         self._merge_tool.cancel()
+        self._redraw_tool.cancel()
         before = self.session.document
         action()
         self._show(before)
@@ -340,7 +353,7 @@ class Window(QMainWindow):
         if not self._split.isChecked():
             self._stop_tool()
             return
-        self._merge.setChecked(False)
+        self._release(self._merge, self._redraw)
         group = self.session.document.groups[self._selected]
         self._split_tool.begin(group.serial, self._layers.outline(self._selected))
 
@@ -348,8 +361,31 @@ class Window(QMainWindow):
         if not self._merge.isChecked():
             self._stop_tool()
             return
-        self._split.setChecked(False)
+        self._release(self._split, self._redraw)
         self._merge_tool.begin(self._selected)
+
+    def _redraw_changed(self) -> None:
+        if not self._redraw.isChecked():
+            self._stop_tool()
+            return
+        self._release(self._split, self._merge)
+        self._redraw_tool.start()
+
+    def _release(self, *actions: QAction) -> None:
+        for action in actions:
+            action.setChecked(False)
+
+    def _show_redraw(self, result: ToolRun | None) -> None:
+        """Arealene mens den nye grensen tegnes."""
+        if result is None:
+            self._show_surface(self._pointer)
+            return
+        self.statusBar().showMessage(f"Høyreklikk eller Enter tegner om grensen. {self._describe(result)}")
+
+    def _after_redraw(self, result: ToolRun) -> None:
+        """Verktøyet er fortsatt på, for det er ofte flere grenser som skal rettes."""
+        self._after_move(result)
+        self._show_surface(self._pointer)
 
     def _show_merge(self, document: Document | None) -> None:
         """Flaten slik den blir når naboen under pekeren er med."""
@@ -378,8 +414,7 @@ class Window(QMainWindow):
 
     def _stop_tool(self) -> None:
         """Gå tilbake til å flytte punkt."""
-        self._split.setChecked(False)
-        self._merge.setChecked(False)
+        self._release(self._split, self._merge, self._redraw)
         self.canvas.setMapTool(self._tool)
         self._show_surface(self._pointer)
         self.statusBar().clearMessage()
@@ -479,6 +514,7 @@ class Window(QMainWindow):
     def _refresh_actions(self) -> None:
         session = self.session
         self._save.setEnabled(session is not None)
+        self._redraw.setEnabled(session is not None)
         self._zoom.setEnabled(session is not None)
         self._undo.setEnabled(session is not None and session.can_undo)
         self._redo.setEnabled(session is not None and session.can_redo)
@@ -531,7 +567,7 @@ class Window(QMainWindow):
         self._pointer = point
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
-        if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool)):
+        if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool)):
             return  # Panelet viser arealet slik det blir.
         index = self._selected
         if index is None and self._layers and point:
@@ -564,6 +600,7 @@ class Window(QMainWindow):
             (self._redo, "redo"),
             (self._split, "split"),
             (self._merge, "merge"),
+            (self._redraw, "redraw"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
@@ -588,7 +625,7 @@ class Window(QMainWindow):
         if not self._layers:
             return
         self._select(None)
-        for tool in (self._tool, self._split_tool, self._merge_tool):
+        for tool in (self._tool, self._split_tool, self._merge_tool, self._redraw_tool):
             self.canvas.unsetMapTool(tool)
             tool.dispose()
         self.canvas.setLayers([])
@@ -596,7 +633,7 @@ class Window(QMainWindow):
         self._show_surface(None)
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = None
-        self._split_tool = self._merge_tool = None
+        self._split_tool = self._merge_tool = self._redraw_tool = None
         gc.unfreeze()
 
     def dispose(self) -> None:

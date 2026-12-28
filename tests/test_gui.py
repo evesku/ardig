@@ -238,10 +238,10 @@ def test_panel_shows_the_surface_under_the_pointer(window):
 def test_panel_compares_areas_while_dragging(window):
     drag(window, (6600060, 100099), (6600060, 100080), release=False)
     text = shown(window)
-    assert text[0] == "Areal etter flytting"
+    assert text[0] == "Areal etter endring"
     assert {"Fulldyrka jord", "Skog"} <= set(text)
     QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100080))
-    assert "Areal etter flytting" not in shown(window)
+    assert "Areal etter endring" not in shown(window)
 
 
 def test_panel_follows_a_rejected_and_a_cancelled_move(window):
@@ -521,7 +521,7 @@ def test_split_and_merge_replace_each_other(window, only_areas):
     assert window.canvas.mapTool() is window._tool and window._selected is not None
 
 
-@pytest.mark.parametrize("width", [900, 1129, 1130, 1280, 1369, 1370])
+@pytest.mark.parametrize("width", [900, 1229, 1230, 1280, 1469, 1470])
 def test_every_button_fits_in_the_toolbar(window, width):
     window.resize(width, 700)
     QgsApplication.processEvents()
@@ -601,6 +601,65 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
     # En ny fil kan være tegnet etter et annet bilde.
     assert window.open(only_areas)
     assert not panel.use.isChecked() and window.session.photo_date is None
+
+
+def test_part_of_a_boundary_is_drawn_again(window, only_areas):
+    assert window.open(only_areas)
+    before = areas(window)
+    window._redraw.trigger()
+    # Et klikk utenfor grensene begynner ingen linje.
+    draw(window, (6600050, 100050))
+    assert not window._redraw_tool.drawing and message(window) == "Begynn på en grense"
+    # Enden festes til grensen, men ikke punktene mellom.
+    draw(window, (6600000.5, 100100.5), (6600050, 100101.5), (6600080, 100120))
+    move_mouse(window, (6600099.5, 100100.5))
+    assert window._redraw_tool.valid
+    assert "Areal etter endring" in shown(window)
+    assert "Flate 5: fra 10,03 daa til " in message(window) and message(window).startswith("Høyreklikk eller Enter")
+    assert not window.session.can_undo
+    draw(window, (6600099.5, 100100.5))
+    right_click(window)
+
+    curve = window.session.document.by_serial[1]
+    assert len(curve.coordinates) == 4 and (6000, 9900) not in curve.coordinates
+    assert (curve.coordinates[0], curve.coordinates[-1]) == ((0, 10000), (10000, 10000))
+    # Kurve 1, 2 og 3 har de samme endene, og bare den nærmeste er endret.
+    after = areas(window)
+    assert after[5] + after[6] == pytest.approx(before[5] + before[6]) and after[5] > before[5]
+    assert "Tegnet om kurve 1" in message(window)
+
+    # Verktøyet er fortsatt på, så neste grense kan tegnes med en gang.
+    assert window._redraw.isChecked() and not window._redraw_tool.drawing
+    draw(window, (6600040, 100140), (6600030, 100150), (6600040, 100160))
+    QTest.keyClick(window.canvas, Qt.Key.Key_Return)
+    assert areas(window)[7] == pytest.approx(500, abs=10)
+    window.undo()
+    window.undo()
+    assert areas(window) == before
+    assert window.session.document.to_bytes() == only_areas.read_bytes()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert not window._redraw.isChecked() and window.canvas.mapTool() is window._tool
+
+
+def test_new_boundary_over_another_is_refused(window, only_areas):
+    assert window.open(only_areas)
+    window._redraw.trigger()
+    draw(window, (6600000, 100100), (6600050, 100150))
+    move_mouse(window, (6600100, 100100))
+    assert not window._redraw_tool.valid
+    assert "krysser" in message(window)
+    draw(window, (6600100, 100100))
+    right_click(window)
+    assert message(window).startswith("Ikke tegnet om. ") and not window.session.can_undo
+    window.undo()
+    window.undo()
+    draw(window, (6600050, 100120))
+    right_click(window)
+    assert message(window).endswith("avslutt på grensen du begynte på")
+    window._split.setEnabled(True)
+    click(window, 6600050, 100121)
+    window._stop_tool()
+    assert not window._redraw_tool.drawing
 
 
 def test_opening_a_file_while_drawing(window, only_areas):

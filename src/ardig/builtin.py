@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from .extensions import Parameter, Registry, Tool, ToolResult
 from .merge import merge_surfaces
 from .properties import set_properties
+from .redraw import redraw_boundary
 from .rules import BUILT_IN_RULE_TYPES, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import split_surface
@@ -74,6 +75,19 @@ def register(registry: Registry) -> None:
             ),
         )
     )
+    registry.add_tool(
+        Tool(
+            "tegn-om",
+            "tegn en del av en grense på nytt",
+            redraw,
+            (
+                Parameter("kurve", int, "serienummeret til kurven"),
+                Parameter(
+                    "linje", number, "den nye delen, fra kurven og tilbake", count=None, labels=("NORD ØST",)
+                ),
+            ),
+        )
+    )
     for name, factory in BUILT_IN_RULE_TYPES.items():
         registry.add_rule_type(name, factory)
     for name, source in built_in_specifications().items():
@@ -108,9 +122,7 @@ def edit(document: Document, objekt: int, sett: list[str]) -> ToolResult:
 def split(
     document: Document, flate: int, linje: list[Decimal], specification: Specification | None
 ) -> ToolResult:
-    if len(linje) % 2:
-        raise SosiError("Linjen må ha både nord og øst for hvert punkt")
-    line = [document.from_world(n, e) for n, e in zip(linje[::2], linje[1::2])]
+    line = _line(document, linje)
     surface = document.by_serial.get(flate)
     covered = specification and surface and specification.covers(surface)
     boundary = specification.new_boundary if covered else None
@@ -129,6 +141,20 @@ def merge(document: Document, flate: int, med: int) -> ToolResult:
         (f"Flate {med} er slått sammen med {flate}", f"Fjernede grenser: {_list(result.removed[1:])}"),
         (flate,),
     )
+
+
+def redraw(document: Document, kurve: int, linje: list[Decimal]) -> ToolResult:
+    result = redraw_boundary(document, kurve, _line(document, linje))
+    messages = [f"Tegnet om kurve {kurve}", f"Berørte flater: {_list(result.surfaces)}"]
+    if result.points_left:
+        messages.append(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
+    return ToolResult(result.document, tuple(messages), (kurve,))
+
+
+def _line(document: Document, values: list[Decimal]) -> list[tuple[int, int]]:
+    if len(values) % 2:
+        raise SosiError("Linjen må ha både nord og øst for hvert punkt")
+    return [document.from_world(n, e) for n, e in zip(values[::2], values[1::2])]
 
 
 def _list(serials: tuple[int, ...]) -> str:
