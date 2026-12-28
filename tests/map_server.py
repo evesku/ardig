@@ -10,6 +10,7 @@ import sys
 import zlib
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from math import pi, sin
 from urllib.parse import parse_qsl, urlsplit
 
 WMS_COLOR, WMTS_COLOR, NIB_COLOR = (0, 200, 0), (0, 0, 200), (200, 0, 0)
@@ -24,7 +25,8 @@ WMS = """<?xml version="1.0"?>
 </Request>
 <Layer><Title>Alt</Title><CRS>EPSG:25833</CRS>
 <EX_GeographicBoundingBox><westBoundLongitude>4</westBoundLongitude><eastBoundLongitude>32</eastBoundLongitude><southBoundLatitude>57</southBoundLatitude><northBoundLatitude>72</northBoundLatitude></EX_GeographicBoundingBox>
-<Layer queryable="0"><Name>gronn</Name><Title>Grønt kart</Title></Layer></Layer>
+<Layer queryable="0"><Name>gronn</Name><Title>Grønt kart</Title></Layer>
+<Layer queryable="0"><Name>kant</Name><Title>Skille</Title></Layer></Layer>
 </Capability></WMS_Capabilities>"""
 
 # Samme oppbygning som hos Kartverket: ett sett med fliser for hver UTM-sone.
@@ -41,10 +43,25 @@ WMTS = """<?xml version="1.0"?>
 
 
 def png(width: int, height: int, color: tuple[int, int, int]) -> bytes:
+    return png_rows(width, height, (b"\0" + bytes(color) * width) * height)
+
+
+def edge_png(width: int, height: int, box: str) -> bytes:
+    """Mørkt i vest og lyst i øst. Skillet går i en bue på 6 m øst for grensen i testfilen."""
+    left, bottom, right, top = map(float, box.split(","))
+    rows = b""
+    for row in range(height):
+        north = top - (row + 0.5) * (top - bottom) / height
+        east = 100100 + 6 * sin(pi * (north - 6600000) / 100)
+        dark = min(max(round((east - left) * width / (right - left)), 0), width)
+        rows += b"\0" + bytes((40, 60, 30)) * dark + bytes((190, 180, 120)) * (width - dark)
+    return png_rows(width, height, rows)
+
+
+def png_rows(width: int, height: int, rows: bytes) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    rows = (b"\0" + bytes(color) * width) * height
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
@@ -89,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send("text/xml", text.replace("topograatone", "Nib").encode())
         elif query.get("STYLES") == "feil":
             self.send_error(403)
+        elif query.get("REQUEST") == "GetMap" and query["LAYERS"] == "kant":
+            self._send("image/png", edge_png(int(query["WIDTH"]), int(query["HEIGHT"]), query["BBOX"]))
         elif query.get("REQUEST") == "GetMap":
             self._send("image/png", png(int(query["WIDTH"]), int(query["HEIGHT"]), WMS_COLOR))
         elif url.path == "/wms":

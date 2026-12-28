@@ -202,6 +202,15 @@ ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py utvidelser
 ardig-sosi --utvidelse examples/ardig-smaflater/ardig_smaflater.py kontroll dinfil.sos
 ```
 
+### Prøve: følge kanten i flybildet
+
+[ardig_kantfolging.py](examples/ardig-kantfolging/ardig_kantfolging.py) er en prøve på en linje som legger seg langs den synlige kanten i flybildet. Den leser bildet rett fra bakgrunnskartet som er på, enten det er WMS eller WMTS, og lagrer eller sender det ikke. Metoden bruker ingen KI-modell. Legg til filen under «Utvidelser», og slå på et flybilde:
+
+- **Tegn om en grense langs kanten i bildet:** Klikk på grensen, og så på punkter langs kanten, fra grensen og tilbake. Linjen legges langs kanten som klikkene ligger på. Er det ingen tydelig fargeforskjell der, blir linjen rett.
+- **Tell klikk for grensene i kartutsnittet:** Endrer ingenting. Verktøyet regner ut hvor mange klikk grensene i utsnittet krever med rette linjer og med kantfølging, når linjen skal ligge innenfor 2 m. Resultatet er delt etter arealtypene på hver side.
+
+Kanten av en skygge er ofte tydeligere enn kanten av skogen, så der må linjen kontrolleres.
+
 Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensions`, slik eksempelet gjør i [pyproject.toml](examples/ardig-smaflater/pyproject.toml). Utvidelser er vanlig Python-kode med samme tilgang til maskinen som ARDig, så bruk bare dem du stoler på.
 
 ## Begrensninger

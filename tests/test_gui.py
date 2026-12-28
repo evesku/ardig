@@ -6,6 +6,7 @@ import subprocess
 import sys
 import urllib.request
 import weakref
+from math import pi, sin
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTo
 from ardig.gui import backup, background, nib  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
-from ardig.sosi import Document  # noqa: E402
+from ardig.sosi import Document, SosiError  # noqa: E402
 
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 LEFT = Qt.MouseButton.LeftButton
@@ -1525,3 +1526,32 @@ def test_opening_another_file_releases_the_first(window):
     gc.collect()
     assert first() is None
     assert gc.isenabled()
+
+
+EDGE = Path(__file__).parent.parent / "examples" / "ardig-kantfolging" / "ardig_kantfolging.py"
+
+
+def test_boundary_follows_the_edge_in_the_visible_map(window, server):
+    assert window.add_extension(EDGE)
+    line = [6600000, 100100, 6600100, 100100]
+    with pytest.raises(SosiError, match="Slå på et flybilde"):
+        window.session.run("følg-kant", {"kurve": 1, "linje": line})
+    window._background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    window.session.run("følg-kant", {"kurve": 1, "linje": line})
+    document = window.session.document
+    world = [document.to_world(ne) for ne in document.by_serial[1].coordinates]
+    for n, e in world:
+        assert float(e) == pytest.approx(100100 + 6 * sin(pi * (float(n) - 6600000) / 100), abs=1)
+    assert len(world) > 3
+
+    result = window.session.run("mål-kanter", {})
+    assert window.session.document is document
+    assert "21 mot 30: 1 grenser, 4 klikk med rette linjer og 2 med kantfølging, færre på 1" in result.messages
+
+
+def test_edges_are_read_from_norge_i_bilder(window, aerial, monkeypatch):
+    assert window.add_extension(EDGE)
+    fill_in(monkeypatch, (USER, PASSWORD), remember=False)
+    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
+    result = window.session.run("mål-kanter", {})
+    assert result.messages[0].endswith("færre på 0")
