@@ -804,9 +804,6 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
     window._redraw.trigger()
-    # Et klikk utenfor grensene begynner ingen linje.
-    draw(window, (6600050, 100050))
-    assert not window._redraw_tool.drawing and message(window) == "Begynn på en grense"
     # Enden festes til grensen, men ikke punktene mellom.
     draw(window, (6600000.5, 100100.5), (6600050, 100101.5), (6600080, 100120))
     move_mouse(window, (6600099.5, 100100.5))
@@ -814,8 +811,11 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert "Areal etter endring" in shown(window)
     assert "Flate 5: fra 10,03 daa til " in message(window) and message(window).startswith("Høyreklikk eller Enter")
     assert not window.session.can_undo
+    tool = window._redraw_tool
+    assert tool._new.numberOfVertices() == 6 and tool._old.numberOfVertices() == 6
     draw(window, (6600099.5, 100100.5))
     right_click(window)
+    assert tool._new.numberOfVertices() == tool._old.numberOfVertices() == 0
 
     curve = window.session.document.by_serial[1]
     assert len(curve.coordinates) == 4 and (6000, 9900) not in curve.coordinates
@@ -838,6 +838,20 @@ def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert not window._redraw.isChecked() and window.canvas.mapTool() is window._tool
 
 
+def test_boundary_is_crossed_and_the_right_click_ends_the_line(window, only_areas):
+    """To klikk og et høyreklikk, uten å treffe grensen."""
+    assert window.open(only_areas)
+    window._redraw.trigger()
+    draw(window, (6600020, 100090), (6600040, 100115))
+    end = (6600080, 100090)
+    move_mouse(window, end)
+    assert window._redraw_tool.valid
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=pixel(window, *end))
+    assert "Tegnet om kurve 1" in message(window) and not window._redraw_tool.drawing
+    points = window.session.document.by_serial[1].coordinates
+    assert len(points) == 5 and (3000, 10200) not in points and (6000, 9900) not in points
+
+
 def test_new_boundary_over_another_is_refused(window, only_areas):
     assert window.open(only_areas)
     window._redraw.trigger()
@@ -851,8 +865,9 @@ def test_new_boundary_over_another_is_refused(window, only_areas):
     window.undo()
     window.undo()
     draw(window, (6600050, 100120))
-    right_click(window)
-    assert message(window).endswith("avslutt på grensen du begynte på")
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.RightButton, pos=pixel(window, 6600060, 100120))
+    assert message(window) == "Ikke tegnet om. Linjen må krysse eller berøre grensen to steder"
+    assert len(window._redraw_tool._points) == 2
     window._split.setEnabled(True)
     click(window, 6600050, 100121)
     window._stop_tool()

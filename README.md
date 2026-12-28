@@ -13,7 +13,7 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 
 Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Knappen «Hurtigtaster» øverst til høyre viser hurtigtastene, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
-«Tegn om» erstatter en del av en grense. Klikk på grensen der den nye delen skal begynne, klikk ut den nye linjen, og avslutt på samme grense med høyreklikk, dobbeltklikk eller Enter. Den første og den siste enden festes til grensen, men ikke punktene mellom. Linjen er stiplet til den når grensen, og rød når den krysser en annen. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
+«Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
 Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
@@ -130,7 +130,7 @@ For FKB-AR5 kopieres datoene og opphavet til den nye grensen fra flaten. Datoene
 
 Med `--fotodato 20250614` får det du endrer denne datoen i egenskapene under `fotodato` i spesifikasjonen. For FKB-AR5 er det `DATAFANGSTDATO` og `VERIFISERINGSDATO`. Datoen settes på:
 
-- kurvene som har fått et punkt flyttet, eller er tegnet om. Datoen gjelder hele kurven, også når bare en del er ny
+- kurvene som har fått et punkt flyttet, eller er tegnet om. Datoen gjelder hele kurven, også når bare en del er ny. Kurver som bare er kortet inn eller forlenget, beholder datoen
 - objektet som har fått nye egenskaper
 - den nye grensen og alle delene når en flate deles
 - flaten som blir igjen når to slås sammen
@@ -146,14 +146,17 @@ ardig-sosi slå-sammen dinfil.sos ny.sos --flate 5 --med 6
 
 Punktene der den felles grensen møtte de andre grensene blir stående, så grensene rundt er urørt.
 
-`tegn-om` erstatter en del av en kurve med en ny linje. Linjen må starte og slutte på kurven:
+`tegn-om` bytter ut en del av grensen med en ny linje, tegnet over den gamle. Linjen må krysse eller berøre grensen minst to steder:
 
 ```
-ardig-sosi tegn-om dinfil.sos ny.sos --kurve 1 --linje 6600030 100102 6600050 100120 6600100 100100
+ardig-sosi tegn-om dinfil.sos ny.sos --linje 6600030 100102 6600050 100120 6600100 100100
 ```
 
-- Punktene mellom endene av linjen byttes ut, og resten av kurven står urørt. Er kurven en lukket ring, byttes den siden som ligger nærmest linjen.
-- Kurven beholder serienummeret og egenskapene sine.
+- Grensen byttes ut mellom det første og det siste stedet linjen møter den. Det av linjen som stikker utenfor, klippes bort.
+- Finnes det flere veier langs grensene mellom de to stedene, byttes den som ligger nærmest linjen. Ligger begge stedene på samme kurve, er det alltid den.
+- Linjen kan gå forbi punkter der flere grenser møtes. De andre grensene der blir kortet inn hvis linjen krysser dem, og ellers forlenget til linjen.
+- Kurvene beholder serienumrene og egenskapene sine, og flatene viser til de samme kurvene.
+- Linjen kan ikke gå forbi en hel flate. Slå den sammen med naboen først.
 - Et representasjonspunkt som havner utenfor flaten sin, blir flyttet inn i den.
 
 `ny-flate` lager en ny flate inni en annen. Punktene er hjørnene i den nye flaten, og linjen lukkes av seg selv:
@@ -209,7 +212,6 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 - Kartvinduet kan flytte punkt, tegne om grenser, lage nye flater, dele og slå sammen flater, og endre egenskapene til én flate om gangen. Nye kontroller og funn fra utvidelser vises når noe endres, men ikke som omriss i kartet.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Kurver med høyder (`..NØH`) kan ikke deles eller tegnes om.
-- `tegn-om` gjelder én kurve om gangen, så linjen kan ikke gå forbi et knutepunkt.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi.
 - Koordinater må være heltall, og `ENHET` må stå i filhodet.
 - Samme koordinat regnes som samme sted, også når kurvene hører til ulike temaer.

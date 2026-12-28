@@ -113,7 +113,7 @@ class Window(QMainWindow):
         self._merge.setToolTip("Klikk på en flate, og så på naboen som skal bli en del av den")
         self._redraw = bar.addAction("Tegn om", self._redraw_changed)
         self._redraw.setCheckable(True)
-        self._redraw.setToolTip("Tegn en del av en grense på nytt, fra et sted på den til et annet")
+        self._redraw.setToolTip("Tegn en ny grense over den gamle. Den kan gå forbi punkter der flere grenser møtes")
         self._island = bar.addAction("Ny flate", self._island_changed)
         self._island.setCheckable(True)
         self._island.setToolTip("Tegn en ny flate inni en som finnes")
