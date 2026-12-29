@@ -79,6 +79,20 @@ def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):
     assert loose.session.document.by_serial[3].values("ARTYPE") == ["21"]
 
 
+def test_only_black_boundaries_are_left_with_one_key(loose):
+    loose._plain.trigger()
+    assert [layer.name() for layer in loose.canvas.layers()] == ["Grenser"]
+    assert [stroke.name for stroke in loose._layers.strokes] == ["Grense"]
+    click(loose, 6600050, 100050)
+    assert "Punkt 3" in shown(loose)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_3)
+    assert loose.session.document.by_serial[3].values("ARTYPE") == ["23"]
+    assert [layer.name() for layer in loose.canvas.layers()] == ["Grenser"]
+    loose._plain.trigger()
+    assert [stroke.name for stroke in loose._layers.strokes] == ["Uten tegneregel", "Mot vann"]
+    assert loose._layers.points in loose.canvas.layers()
+
+
 def test_points_are_dragged(loose):
     drag(loose, (6600050, 100050), (6600050, 100055), (6600030, 100070))
     n, e = points(loose)[3]

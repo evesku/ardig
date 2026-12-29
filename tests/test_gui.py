@@ -22,7 +22,7 @@ from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
 
-from ardig.gui import background, backup, nib, progress  # noqa: E402
+from ardig.gui import background, backup, nib, progress, style  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
@@ -657,7 +657,7 @@ def test_every_button_fits_in_the_toolbar(window, size):
         buttons = [bar.widgetForAction(action) for action in bar.actions() if action.isVisible()]
         assert all(button.isVisible() for button in buttons), width
         texts.append(sum(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for b in buttons if isinstance(b, QToolButton)))
-    assert texts == sorted(texts) and texts[0] < texts[-1] == 13
+    assert texts == sorted(texts) and texts[0] < texts[-1] == 14
 
 
 def test_marks_follow_split_surfaces(window, only_areas):
@@ -1648,6 +1648,43 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
     assert len(window.canvas.layers()) == 6
+
+
+def test_only_the_boundaries_are_left_with_one_key(window, server, monkeypatch):
+    monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
+    window._background._list.findItems("Kartverket, gråtone", Qt.MatchFlag.MatchExactly)[0].setCheckState(Qt.CheckState.Checked)
+    inside, boundary = (6600080, 100030), (6600000, 100030)
+    assert color_at(window, *inside) != WMTS_COLOR
+    before = [layer.id() for layer in window.canvas.layers()]
+    QTest.keyClick(window.canvas, Qt.Key.Key_B)
+    assert window._plain.isChecked() and window._plain.toolTip().endswith("(B)")
+    assert color_at(window, *inside) == WMTS_COLOR
+    # Streken er rundt én piksel bred, og kantutjevningen kan dele den på to.
+    assert max(color_at(window, *boundary)) <= 0.6 * max(WMTS_COLOR)
+    assert window._layers.curves.renderer().symbol().color().getRgb()[:3] == (0, 0, 0)
+    assert not any(action.isEnabled() for action in (window._labels, window._vertices, window._remarks))
+    assert [window._legend.item(i).text() for i in range(window._legend.count())] == ["Grense"]
+
+    # Flatene kan fortsatt velges og endres, og blir ikke synlige av det.
+    click(window, *inside)
+    assert "Flate 5" in shown(window)
+    drag(window, (6600060, 100099), (6600060, 100080))
+    assert "Berørte flater: 5, 6" in message(window)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert color_at(window, *inside) == WMTS_COLOR
+
+    QTest.keyClick(window.canvas, Qt.Key.Key_B)
+    assert [layer.id() for layer in window.canvas.layers()] == before
+    assert color_at(window, *inside) != WMTS_COLOR and window._labels.isEnabled()
+
+
+def test_the_next_file_also_shows_only_the_boundaries(window):
+    window._plain.trigger()
+    assert window.open(FILE)
+    assert [layer.name() for layer in window.canvas.layers()] == ["Grenser"]
+    assert window.canvas.canvasColor().name() == style.FYSAK_CANVAS
+    window._plain.trigger()
+    assert window.canvas.canvasColor().name() == window._theme.canvas
 
 
 def test_wms_is_added_from_the_dialog_in_qgis(window, server):
