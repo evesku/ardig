@@ -9,6 +9,7 @@ pytest.importorskip("qgis.gui")
 
 from conftest import FILE  # noqa: E402
 from qgis.core import (  # noqa: E402
+    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsFeature,
@@ -25,7 +26,7 @@ from qgis.core import (  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 
-from ardig.gui import background  # noqa: E402
+from ardig.gui.visualisation import background  # noqa: E402
 
 WEST, WHOLE = QgsRectangle(100010, 6600010, 100080, 6600090), QgsRectangle(99990, 6599990, 100210, 6600110)
 
@@ -57,8 +58,8 @@ def write(path: Path, shape: QgsRectangle = WHOLE, name: str = "lag", code: str 
 def point_at(window, n, e) -> str:
     """Teksten i boksen når pekeren er her. Tom når den er skjult."""
     window.workspace.pointer = QgsPointXY(e, n)
-    window._show_support()
-    return window._support_box.text if window._support_box.isVisible() else ""
+    window.visualisation._show_support()
+    return window.visualisation.support_box.text if window.visualisation.support_box.isVisible() else ""
 
 
 def item_named(panel, name):
@@ -83,24 +84,24 @@ def color_at(window, n, e):
 @pytest.mark.parametrize("ending", ["gpkg", "shp", "geojson"])
 def test_a_file_is_shown_between_the_surfaces_and_the_boundaries(window, tmp_path, ending):
     code = "EPSG:4326" if ending == "geojson" else "EPSG:25832"
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / f"jord.{ending}", WEST, code=code, artype="21", tilstand="Drenert", fid_gml="7"))
     assert window.statusBar().currentMessage() == "Viser jord"
     (layer,) = panel.layers
     shown = window.canvas.layers()
-    assert shown.index(window._layers.curves) < shown.index(layer) < shown.index(window._layers.surfaces)
-    assert window._layers.surfaces.opacity() == 1  # ingenting ligger under dem
-    assert window._panels.of(window._background).status == "jord"
+    assert shown.index(window.workspace.layers.curves) < shown.index(layer) < shown.index(window.workspace.layers.surfaces)
+    assert window.workspace.layers.surfaces.opacity() == 1  # ingenting ligger under dem
+    assert window.settings.panels.of(window.visualisation.background).status == "jord"
 
     text = point_at(window, 6600050, 100030)
     assert "jord" in text and "Arealtype" in text and "Fulldyrka jord" in text and "Drenert" in text
     assert point_at(window, 6600050, 100150) == ""
-    window._info_action.trigger()
+    window.visualisation.info.trigger()
     assert point_at(window, 6600050, 100030) == ""
 
 
 def test_layers_can_be_moved_under_the_surfaces_and_are_remembered(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     panel.add_file(write(tmp_path / "b.gpkg", tilstand="B"))
     assert [layer.name() for layer in panel.above] == ["b", "a"]
@@ -108,7 +109,7 @@ def test_layers_can_be_moved_under_the_surfaces_and_are_remembered(window, tmp_p
     assert len(colors) == 2
     move(panel, "a", panel._list.count() - 1)
     assert [layer.name() for layer in panel.above] == ["b"] and [layer.name() for layer in panel.below] == ["a"]
-    assert window.canvas.layers()[-1].name() == "a" and window._layers.surfaces.opacity() == pytest.approx(0.4)
+    assert window.canvas.layers()[-1].name() == "a" and window.workspace.layers.surfaces.opacity() == pytest.approx(0.4)
 
     panel._list.setCurrentItem(item_named(panel, "b"))
     panel._layer_opacity.setValue(30)
@@ -122,7 +123,7 @@ def test_layers_can_be_moved_under_the_surfaces_and_are_remembered(window, tmp_p
 
 
 def test_a_new_order_is_drawn_and_remembered(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / "a.gpkg"))
     called = []
     panel.changed.connect(lambda: called.append(panel._list.row(item_named(panel, "a"))))
@@ -132,11 +133,11 @@ def test_a_new_order_is_drawn_and_remembered(window, tmp_path):
 
 
 def test_support_layers_are_hidden_with_one_key(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
-    assert panel.layers == [] and window._panels.of(window._background).status == "støttelag skjult"
+    assert panel.layers == [] and window.settings.panels.of(window.visualisation.background).status == "støttelag skjult"
     assert point_at(window, 6600050, 100030) == ""
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
     assert len(panel.layers) == 1 and "A" in point_at(window, 6600050, 100030)
@@ -145,12 +146,12 @@ def test_support_layers_are_hidden_with_one_key(window, tmp_path):
 def test_a_sosi_file_can_be_a_support_layer(window, tmp_path):
     path = tmp_path / "gammel.sos"
     path.write_bytes(FILE.read_bytes())
-    before = window.session.document
-    window._background.add_file(path)
-    assert [layer.featureCount() for layer in window._background.layers] == [3, 1]  # flatene og et punkt, men ikke grensene rundt flatene
+    before = window.workspace.session.document
+    window.visualisation.background.add_file(path)
+    assert [layer.featureCount() for layer in window.visualisation.background.layers] == [3, 1]  # flatene og et punkt, men ikke grensene rundt flatene
     text = point_at(window, 6600050, 100050)
     assert "gammel" in text and "Fulldyrka jord" in text and "Kåre" in text
-    assert window.session.document is before
+    assert window.workspace.session.document is before
 
 
 def test_the_user_picks_layers_when_the_file_has_several(window, tmp_path, monkeypatch):
@@ -162,7 +163,7 @@ def test_the_user_picks_layers_when_the_file_has_several(window, tmp_path, monke
         offered.extend(sorted(part.name() for part in parts))
         return [part for part in parts if part.name() == "vern"]
 
-    panel = window._background
+    panel = window.visualisation.background
     monkeypatch.setattr(panel, "choose_parts", choose)
     panel.add_file(path)
     assert offered == ["jord", "vern"] and [layer.name() for layer in panel.layers] == ["vern"]
@@ -173,7 +174,7 @@ def test_a_raster_shows_its_value_and_lies_under_the_surfaces(window, tmp_path):
     path = tmp_path / "fukt.asc"
     rows = "\n".join(" ".join(["7.5"] * 24) for _ in range(14))
     path.write_text(f"ncols 24\nnrows 14\nxllcorner 99980\nyllcorner 6599980\ncellsize 10\nNODATA_value -9999\n{rows}\n")
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(path)
     assert "oppgir ikke koordinatsystem" in window.statusBar().currentMessage()
     assert panel.above == [] and [layer.name() for layer in panel.below] == ["fukt"]
@@ -183,7 +184,7 @@ def test_a_raster_shows_its_value_and_lies_under_the_surfaces(window, tmp_path):
 
 
 def test_a_chosen_style_is_remembered_until_the_layer_is_removed(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     file = write(tmp_path / "a.gpkg")
     panel.add_file(file)
     source = panel._current()
@@ -200,7 +201,7 @@ def test_a_chosen_style_is_remembered_until_the_layer_is_removed(window, tmp_pat
 
 
 def test_missing_and_unreadable_files_are_reported(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     text = tmp_path / "notat.txt"
     text.write_text("ikke et kart")
     panel.add_file(text)
@@ -225,35 +226,35 @@ def test_layers_saved_before_support_layers_are_kept(window):
 
 
 def test_the_box_follows_the_pointer(window, tmp_path):
-    window._background.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
+    window.visualisation.background.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     window.canvas.setExtent(WEST)  # da dekker laget hele kartet
     window.canvas.xyCoordinates.emit(QgsPointXY(100030, 6600050))
     QTest.qWait(200)
-    assert window._support_box.isVisible()
-    assert window._support_box.y() > 100
-    box = window._support_box.geometry().center()
+    assert window.visualisation.support_box.isVisible()
+    assert window.visualisation.support_box.y() > 100
+    box = window.visualisation.support_box.geometry().center()
     under = window.canvas.getCoordinateTransform().toMapCoordinates(box.x(), box.y())
     point_at(window, under.y(), under.x())
-    assert window._support_box.y() < 100
-    window.eventFilter(window.canvas, QEvent(QEvent.Type.Leave))
-    assert not window._support_box.isVisible()
+    assert window.visualisation.support_box.y() < 100
+    QgsApplication.sendEvent(window.canvas, QEvent(QEvent.Type.Leave))
+    assert not window.visualisation.support_box.isVisible()
 
 
 def test_support_layers_are_still_visible_when_only_the_boundaries_are_shown(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / "under.gpkg", tilstand="Under"))
     move(panel, "under", panel._list.count() - 1)
     panel.add_file(write(tmp_path / "over.gpkg", WEST, tilstand="Over"))
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_B)
-    assert window.canvas.layers() == [window._layers.curves, *panel.above, *panel.below]
+    assert window.canvas.layers() == [window.workspace.layers.curves, *panel.above, *panel.below]
     text = point_at(window, 6600050, 100030)
     assert "Over" in text and "Under" in text
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
-    assert window.canvas.layers() == [window._layers.curves]
+    assert window.canvas.layers() == [window.workspace.layers.curves]
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
     QTest.keyClick(window.canvas, Qt.Key.Key_B)
-    assert window._layers.surfaces in window.canvas.layers() and len(panel.layers) == 2
+    assert window.workspace.layers.surfaces in window.canvas.layers() and len(panel.layers) == 2
 
 
 def click(window, n, e) -> None:
@@ -262,7 +263,7 @@ def click(window, n, e) -> None:
 
 
 def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
-    panel = window._background
+    panel = window.visualisation.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     item = item_named(panel, FILE.name)
     shown = window.canvas.layers()
@@ -271,19 +272,19 @@ def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
     assert len(chosen) == 1 and window.workspace.outline.size() > 0
     item.setCheckState(Qt.CheckState.Unchecked)
     assert window.canvas.layers() == panel.layers and [layer.name() for layer in panel.layers] == ["a"]
-    assert window._panels.of(window._background).status == "filen er skjult, a" and window._hide_file.isChecked()
-    assert window.workspace.chosen == [] and "Filen er skjult" in window._surface._hint.text()
+    assert window.settings.panels.of(window.visualisation.background).status == "filen er skjult, a" and window.visualisation.hide_file.isChecked()
+    assert window.workspace.chosen == [] and "Filen er skjult" in window.editing.surface._hint.text()
     assert "A" in point_at(window, 6600050, 100030)  # støttelagene kan fortsatt leses
 
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     assert item.checkState() == Qt.CheckState.Checked and window.canvas.layers() == shown
-    assert window.workspace.chosen == chosen and window._panels.of(window._background).status == "a"
+    assert window.workspace.chosen == chosen and window.settings.panels.of(window.visualisation.background).status == "a"
 
 
 def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     window.canvas.setFocus()
-    before, extent = window.session.document, window.canvas.extent()
+    before, extent = window.workspace.session.document, window.canvas.extent()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     click(window, 6600050, 100030)
     assert window.workspace.chosen == []
@@ -292,37 +293,37 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     approved = window.workflow.worklist_panel.status.text()
     for key in (Qt.Key.Key_1, Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_Z, Qt.Key.Key_F8, Qt.Key.Key_Delete):
         QTest.keyClick(window.canvas, key)
-    assert window.session.document is before and not window.session.can_undo
-    assert window.canvas.mapTool() is window._tool and window.workspace.chosen == []
+    assert window.workspace.session.document is before and not window.workspace.session.can_undo
+    assert window.canvas.mapTool() is window.editing.move_tool and window.workspace.chosen == []
     assert window.workflow.worklist_panel.status.text() == approved and window.canvas.extent() == extent
-    assert not window.workflow.worklist_panel.isEnabled() and not window._quick.isEnabled()
+    assert not window.workflow.worklist_panel.isEnabled() and not window.editing.quick.isEnabled()
 
     # Å dra i et punkt flytter bare kartet.
     view, at = window.canvas.viewport(), window.canvas.getCoordinateTransform().transform(QgsPointXY(100099, 6600060))
     start = at.toQPointF().toPoint()
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
-    assert not window._tool.dragging
+    assert not window.editing.move_tool.dragging
     QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=start)
 
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
-    assert window.workflow.worklist_panel.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
+    assert window.workflow.worklist_panel.isEnabled() and window.editing.split.isEnabled() and not window.editing.undo_action.isEnabled()
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=start)  # velger grensen
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
-    assert window._tool.dragging
+    assert window.editing.move_tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_H)  # midt i et drag blir den stående
-    assert window._background.file_shown and window._tool.dragging
+    assert window.visualisation.background.file_shown and window.editing.move_tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
 
 
 def test_a_file_is_always_shown_when_it_is_opened(window):
-    panel = window._background
-    window._hide_file.trigger()
+    panel = window.visualisation.background
+    window.visualisation.hide_file.trigger()
     assert window.canvas.layers() == []
     assert window.open(FILE)
-    assert panel.file_shown and window._layers.surfaces in window.canvas.layers() and window._split.isEnabled()
-    window._hide_file.trigger()
+    assert panel.file_shown and window.workspace.layers.surfaces in window.canvas.layers() and window.editing.split.isEnabled()
+    window.visualisation.hide_file.trigger()
     assert window.close_file()
-    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window.workflow.worklist_panel.isEnabled()
+    assert item_named(panel, background.NO_FILE) and not window.visualisation.hide_file.isEnabled() and window.workflow.worklist_panel.isEnabled()
     again = background.BackgroundPanel(window.canvas)
     assert again.file_shown
 
@@ -333,20 +334,20 @@ def press(window, *keys) -> None:
 
 
 def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
-    panel, key = window._background, Qt.Key
+    panel, key = window.visualisation.background, Qt.Key
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     panel.add_file(write(tmp_path / "b.gpkg", tilstand="B"))
     assert [name for name, on in panel.rows if on] == ["b", "a", FILE.name]
     window.canvas.setFocus()
-    before = window.session.document
+    before = window.workspace.session.document
     click(window, 6600050, 100030)
     press(window, key.Key_X)
-    assert window._layer_box.isVisible() and "<b>b</b>" in window._layer_box.text and "X eller Esc" in window._layer_box.text
+    assert window.visualisation.layer_box.isVisible() and "<b>b</b>" in window.visualisation.layer_box.text and "X eller Esc" in window.visualisation.layer_box.text
     press(window, key.Key_1)
-    assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window._layer_box.text
+    assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window.visualisation.layer_box.text
     press(window, key.Key_1, key.Key_2)
     assert [layer.name() for layer in panel.layers] == ["b"]
-    assert window.session.document is before  # klassen er ikke rørt
+    assert window.workspace.session.document is before  # klassen er ikke rørt
 
     # Numrene følger rekkefølgen i listen.
     move(panel, "a", 0)
@@ -365,22 +366,22 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     assert [layer.name() for layer in panel.layers] == ["a"]
 
     press(window, key.Key_Escape)
-    assert not window._layer_box.isVisible() and window.workspace.chosen
+    assert not window.visualisation.layer_box.isVisible() and window.workspace.chosen
     press(window, key.Key_4)
-    assert window._class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
+    assert window.editing.class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
 
 
 def test_layer_keys_are_off_when_a_file_is_opened(window):
     window.canvas.setFocus()
     press(window, Qt.Key.Key_X)
     assert window.open(FILE)
-    assert not window._pick_layers.isChecked() and not window._layer_box.isVisible()
-    assert window._class_actions[1].isEnabled() and not window._layer_actions[0].isEnabled()
+    assert not window.visualisation.pick_layers.isChecked() and not window.visualisation.layer_box.isVisible()
+    assert window.editing.class_actions[1].isEnabled() and not window.visualisation.layer_actions[0].isEnabled()
 
 
 def test_the_list_shows_the_numbers(window):
     from qgis.PyQt.QtWidgets import QStyleOptionViewItem
 
-    rows, option = window._background._list, QStyleOptionViewItem()
+    rows, option = window.visualisation.background._list, QStyleOptionViewItem()
     rows.itemDelegate().initStyleOption(option, rows.model().index(0, 0))
     assert option.text == f"1  {FILE.name}"

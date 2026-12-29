@@ -11,14 +11,14 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
 from test_gui import draw, farm, message  # noqa: E402, F401
 
-from ardig.gui import progress  # noqa: E402
+from ardig.gui.files import progress  # noqa: E402
 from ardig.gui.workflow.search_panel import recent  # noqa: E402
 
 KEYS, CTRL = Qt.Key, Qt.KeyboardModifier.ControlModifier
 
 
 def at(window):
-    return None if window.workspace.selected is None else window.session.document.groups[window.workspace.selected].serial
+    return None if window.workspace.selected is None else window.workspace.session.document.groups[window.workspace.selected].serial
 
 
 def press(window, key, modifier=Qt.KeyboardModifier.NoModifier):
@@ -111,7 +111,7 @@ def test_approving_stays_and_is_toggled(farmland):
     press(window, KEYS.Key_Z)
     press(window, KEYS.Key_Space)
     assert message(window) == "Arbeidslisten er gjennomgått, og alle er godkjent"
-    window.workspace.select(next(i for i, g in enumerate(window.session.document.groups) if g.serial == 13))
+    window.workspace.select(next(i for i, g in enumerate(window.workspace.session.document.groups) if g.serial == 13))
     press(window, KEYS.Key_Z)
     assert "ikke med i arbeidslisten" in message(window) and window.workflow.worklist.approved == {11, 12, 14}
     assert window.workflow.approve.isChecked()
@@ -119,9 +119,9 @@ def test_approving_stays_and_is_toggled(farmland):
 
 def test_drawing_continues_on_the_next_place(farmland):
     window = farmland
-    window._redraw.trigger()
+    window.editing.redraw.trigger()
     window.workflow.forward.trigger()
-    assert at(window) == 12 and window.canvas.mapTool() is window._redraw_tool
+    assert at(window) == 12 and window.canvas.mapTool() is window.editing.redraw_tool
     draw(window, (6600050, 100150))
     window.workflow.forward.trigger()
     assert at(window) == 12 and "Gjør ferdig det du tegner" in message(window)
@@ -129,15 +129,15 @@ def test_drawing_continues_on_the_next_place(farmland):
 
 def test_the_list_follows_the_document(farmland):
     window, status = farmland, farmland.workflow.worklist_panel.status
-    window._use_quick_class(4)
+    window.editing.use_quick_class(4)
     assert status.text() == "2 i listen"
     press(window, KEYS.Key_Space)
     assert at(window) == 12
     for _ in range(2):
-        window._use_quick_class(4)
+        window.editing.use_quick_class(4)
         press(window, KEYS.Key_Space)
     assert message(window) == "Arbeidslisten er tom"
-    window.undo()
+    window.editing.undo()
     assert len(window.workflow.worklist) == 1
 
 
@@ -155,8 +155,8 @@ def test_progress_is_kept_until_next_time(farmland, farm, tmp_path, monkeypatch)
     window.workflow.approve.trigger()
     window.workflow.forward.trigger()
     saved = tmp_path / "ny.sos"
-    window._use_quick_class(2)
-    assert window.save_to(saved)
+    window.editing.use_quick_class(2)
+    assert window.files.save_to(saved)
     for path in (farm, saved):
         assert window.open(path) and status.text() == "2 av 3, 1 godkjent"
         window.workflow.forward.trigger()

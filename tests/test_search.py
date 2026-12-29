@@ -45,7 +45,7 @@ def serials(search):
 
 
 def chosen(window):
-    return [window.session.document.groups[index].serial for index in window.workspace.chosen]
+    return [window.workspace.session.document.groups[index].serial for index in window.workspace.chosen]
 
 
 def message(window):
@@ -53,7 +53,7 @@ def message(window):
 
 
 def test_hits_are_shown_while_typing(window, search):
-    assert not window._panels.of(search).visibleRegion().isEmpty() and search.layers == []
+    assert not window.settings.panels.of(search).visibleRegion().isEmpty() and search.layers == []
     write(search, "skog eller myr")
     assert sorted(serials(search)) == [6, 7]
     assert search.title.text() == "2 treff, 9,98 daa"
@@ -63,7 +63,7 @@ def test_hits_are_shown_while_typing(window, search):
     assert [layer.name() for layer in search.layers] == ["Treff"]
     write(search, "tullball")
     assert search.about.text() == "Forstår ikke «tullball»."
-    assert search.layers == [] and window.canvas.layers()[0] is window._layers.marked
+    assert search.layers == [] and window.canvas.layers()[0] is window.workspace.layers.marked
 
 
 def test_enter_goes_to_the_hit_and_leaves_the_keys_to_the_map(window, search):
@@ -113,12 +113,12 @@ def test_all_hits_can_be_changed_together(window, classed):
     write(search, "skog eller myr")
     window.workflow.select_hits.trigger()
     assert sorted(chosen(window)) == [6, 7]
-    window._class_actions[1].trigger()
-    kinds = {serial: window.session.document.by_serial[serial].values("ARTYPE") for serial in (5, 6, 7)}
+    window.editing.class_actions[1].trigger()
+    kinds = {serial: window.workspace.session.document.by_serial[serial].values("ARTYPE") for serial in (5, 6, 7)}
     assert kinds == {5: ["21"], 6: ["21"], 7: ["21"]}
     # De er ikke treff lenger, men fortsatt valgt.
     assert serials(search) == [] and sorted(chosen(window)) == [6, 7]
-    window.undo()
+    window.editing.undo()
     assert sorted(serials(search)) == [6, 7]
     write(search, "grenser")
     window.workflow.select_hits.trigger()
@@ -128,10 +128,10 @@ def test_all_hits_can_be_changed_together(window, classed):
 def test_hits_follow_the_document(window, search):
     write(search, "fulldyrka jord > 10 daa")
     assert serials(search) == [5]
-    window.session.run("flytt", {"kurve": 1, "punkt": 3, "til": (6600060, 100080)})
-    window._show(window.session.previous)
+    window.workspace.session.run("flytt", {"kurve": 1, "punkt": 3, "til": (6600060, 100080)})
+    window.workspace.edited.emit(window.workspace.session.previous)
     assert serials(search) == []
-    window.undo()
+    window.editing.undo()
     assert serials(search) == [5]
 
 

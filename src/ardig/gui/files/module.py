@@ -1,0 +1,206 @@
+"""Filen brukeren jobber i: åpne, lagre, lukke, sikkerhetskopi og fremdrift."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Protocol
+
+from qgis.PyQt.QtCore import QObject
+from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
+
+from ...extensions import Registry
+from ...rules import Specification
+from ...session import Session
+from ...sosi import Document, SosiError
+from ...topology import is_area_point
+from ..module import Module
+from ..vertices import VertexFinder
+from ..view.layers import DocumentLayers
+from ..workspace import Workspace
+from .backup import Backup, BackupKeeper, abandoned
+from .file_label import FileLabel
+from .progress import read_progress, write_progress
+
+FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
+
+
+class Opener(Protocol):
+    """Det som må gjøres i alle modulene når filen byttes."""
+
+    def open(self, path: Path, content: bytes | None = None) -> bool: ...
+
+    def close_file(self) -> bool: ...
+
+    def progress(self) -> dict[str, Any]:
+        """Det modulene skal huske til neste gang filen åpnes."""
+
+
+class Files(Module):
+    name = "Filer"
+    icon = "open"
+
+    def __init__(self, workspace: Workspace, registry: Registry, opener: Opener, parent: QObject):
+        super().__init__(workspace, parent)
+        self._registry, self._opener = registry, opener
+        self.backup = BackupKeeper(self)
+        self.backup.failed.connect(workspace.message)
+        self._warned_progress = False
+        self._saved_to: list[Path] = []
+        """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
+        self.open_action = self.function("Åpne", self.choose_file, icon="open", key="apne", default="Ctrl+O")
+        self.save_action = self.function("Lagre som", self.save, icon="save", key="lagre", default="Ctrl+S")
+        self.close_action = self.function(
+            "Lukk fil",
+            opener.close_file,
+            "Lukk filen uten å avslutte ARDig",
+            icon="close",
+            key="lukk_fil",
+            default="Ctrl+W",
+            repeats=False,
+        )
+        self.label = FileLabel(self.close_action)
+        self.label.setObjectName("file")
+
+    # Modulen
+
+    def open(self, saved: Mapping[str, Any]) -> None:
+        self.backup.remove()
+        self._saved_to, self._warned_progress = [self.session.path], False
+
+    def cleared(self) -> None:
+        self._saved_to = []
+
+    def refresh(self, hidden: bool) -> None:
+        session = self.session
+        self.save_action.setEnabled(session is not None)
+        self.close_action.setEnabled(session is not None)
+        self.label.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
+        self.backup.follow(session)
+
+    # Åpne og lagre
+
+    def read(self, path: Path, content: bytes | None = None) -> tuple[Session, DocumentLayers, VertexFinder] | None:
+        """Les filen. ``content`` er innholdet fra en sikkerhetskopi. None når den ikke kan åpnes."""
+        try:
+            session = Session(path, self._registry, content=content)
+            session.specification = specification_for(session.document, self._registry)
+            return session, DocumentLayers(session.document, session.specification), VertexFinder(session.document)
+        except (SosiError, OSError) as error:
+            self.error("Filen kunne ikke åpnes", str(error))
+            return None
+
+    def choose_file(self) -> None:
+        self.workspace.leaving.emit()
+        if not self.may_discard():
+            return
+        name, _ = QFileDialog.getOpenFileName(self.parent(), "Åpne SOSI-fil", "", FILTER)
+        if name:
+            self._opener.open(Path(name))
+
+    def save(self) -> bool:
+        if not self.session:
+            return False
+        self.workspace.leaving.emit()
+        old = self.session.path
+        suggestion = old.with_name(f"{old.stem}_redigert{old.suffix}")
+        name, _ = QFileDialog.getSaveFileName(self.parent(), "Lagre som ny fil", str(suggestion), FILTER)
+        return bool(name) and self.save_to(Path(name))
+
+    def save_to(self, path: Path) -> bool:
+        try:
+            self.session.save_as(path)
+        except (SosiError, OSError) as error:
+            self.error("Filen ble ikke lagret", str(error))
+            return False
+        self.workspace.actions_outdated.emit()
+        self.workspace.message.emit(f"Lagret {path}")
+        if path not in self._saved_to:
+            self._saved_to.append(path)
+        self.save_progress()
+        return True
+
+    def may_discard(self) -> bool:
+        """Spør om endringer skal lagres. False betyr at brukeren avbrøt."""
+        if not self.session or not self.session.modified:
+            return True
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self.parent(),
+            "Endringer er ikke lagret",
+            "Vil du lagre endringene som en ny fil?",
+            buttons.Save | buttons.Discard | buttons.Cancel,
+            buttons.Save,
+        )
+        if answer == buttons.Save:
+            return self.save()
+        return answer == buttons.Discard
+
+    # Sikkerhetskopien
+
+    def offer_backups(self) -> bool:
+        """Spør om endringer fra en ARDig som ikke ble avsluttet riktig. True når en kopi er åpnet."""
+        opened = False
+        for backup in abandoned():
+            if opened or not (opened := self._offer_backup(backup)):
+                backup.release()
+        return opened
+
+    def _offer_backup(self, backup: Backup) -> bool:
+        box = QMessageBox(self.parent())
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Endringer som ikke ble lagret")
+        box.setText(f"ARDig ble ikke avsluttet riktig sist. Vil du hente fram endringene i {backup.file.name}?")
+        box.setInformativeText(f"Kopien er fra {backup.time:%d.%m.%Y kl. %H:%M}. Filen var {backup.file}.")
+        restore = box.addButton("Hent fram", QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton("Slett kopien", QMessageBox.ButtonRole.DestructiveRole)
+        later = box.addButton("Spør igjen senere", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(restore)
+        box.setEscapeButton(later)
+        box.exec()
+        try:
+            if box.clickedButton() is discard:
+                backup.remove()
+            if box.clickedButton() is not restore or not self._opener.open(backup.file, backup.document.read_bytes()):
+                return False
+            # Den gamle kopien fjernes først når den nye er skrevet.
+            if self.backup.write():
+                backup.remove()
+            else:
+                backup.release()
+        except OSError as error:
+            self.error("Sikkerhetskopien kunne ikke brukes", str(error))
+            return False
+        self.workspace.message.emit("Endringene er hentet fram. Lagre dem som en ny fil")
+        return True
+
+    # Fremdriften
+
+    def progress(self) -> dict[str, Any]:
+        """Det som ble husket sist filen var åpen."""
+        return read_progress(self.session.path)
+
+    def save_progress(self) -> None:
+        data = self._opener.progress()
+        if not data:
+            return
+        try:
+            if not write_progress(self._saved_to, data) and not self._warned_progress:
+                self._warned_progress = True
+                self.workspace.message.emit(
+                    "ARDig kan ikke skrive ved siden av SOSI-filen, så fremdriften huskes bare på denne maskinen"
+                )
+        except OSError as error:
+            self.workspace.message.emit(f"Fremdriften ble ikke lagret: {error}")
+
+
+def specification_for(document: Document, registry: Registry) -> Specification | None:
+    """Den første kjente spesifikasjonen som har regler for flatene i filen."""
+    for name in registry.specifications:
+        specification = registry.load_specification(name)
+        if any(
+            (group.name == "FLATE" or is_area_point(group)) and specification.covers(group)
+            for group in document.groups
+        ):
+            return specification
+    return None

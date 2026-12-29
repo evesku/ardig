@@ -13,8 +13,9 @@ from typing import Any
 from qgis.core import QgsMapLayer
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QWidget
+from qgis.PyQt.QtWidgets import QMessageBox, QWidget
 
+from ..session import Session
 from .theme import Theme
 from .workspace import Workspace
 
@@ -29,6 +30,10 @@ class Function:
     """Navnet i innstillingene for hurtigtaster. Må ikke endres. Uten navn kan den ikke få hurtigtast."""
     default: str = ""
     """Hurtigtasten til brukeren velger en annen."""
+    alternative: str = ""
+    """En fast tast som virker i tillegg."""
+    listed: bool = True
+    """Om den står i menyen til modulen."""
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,9 @@ class Page:
 
 
 class Module(QObject):
+    name = ""
+    """Navnet på knappen i modulraden."""
+    icon = ""
     layers_changed = pyqtSignal()
     """``layers`` er ikke som før."""
     state_changed = pyqtSignal()
@@ -52,6 +60,7 @@ class Module(QObject):
     def __init__(self, workspace: Workspace, parent: QObject):
         super().__init__(parent)
         self.workspace = workspace
+        self.canvas = workspace.canvas
         self.functions: list[Function] = []
         self.pages: list[Page] = []
 
@@ -64,17 +73,29 @@ class Module(QObject):
         icon: str = "",
         key: str = "",
         default: str = "",
+        alternative: str = "",
         checkable: bool = False,
+        checked: bool = False,
         repeats: bool = True,
+        listed: bool = True,
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
         action = QAction(text, self.parent(), triggered=lambda: call())
         if tip:
             action.setToolTip(tip)
         action.setCheckable(checkable)
+        action.setChecked(checked)
         action.setAutoRepeat(repeats)
-        self.functions.append(Function(action, icon, key, default))
+        self.functions.append(Function(action, icon, key, default, alternative, listed))
         return action
+
+    @property
+    def session(self) -> Session | None:
+        """Filen som er åpen."""
+        return self.workspace.session
+
+    def error(self, title: str, text: str) -> None:
+        QMessageBox.warning(self.parent(), title, text)
 
     @property
     def layers(self) -> list[QgsMapLayer]:
@@ -88,7 +109,10 @@ class Module(QObject):
         """Gruppene med disse numrene er endret, lagt til eller fjernet."""
 
     def close(self) -> None:
-        """Filen lukkes. Modulen skal se ut som før en fil ble åpnet."""
+        """Filen lukkes, men står i arbeidsflaten til alle modulene har sluppet den. En ny kan åpnes rett etterpå."""
+
+    def cleared(self) -> None:
+        """Ingen fil er åpen, som når ARDig starter."""
 
     def state(self) -> dict[str, Any]:
         """Det som skal huskes til neste gang filen åpnes."""

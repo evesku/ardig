@@ -13,8 +13,8 @@ from test_gui import areas, choices, click, draw, message, move_mouse, move_poin
 
 from ardig import fysak  # noqa: E402
 from ardig.form import dissolve_surfaces  # noqa: E402
-from ardig.gui import style  # noqa: E402
-from ardig.gui.panels import mark_swatch  # noqa: E402
+from ardig.gui.view import style  # noqa: E402
+from ardig.gui.view.panels import mark_swatch  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
 FIELD = "..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n"
@@ -32,26 +32,26 @@ def loose(window, tmp_path):
 
 
 def points(window) -> dict[int, tuple[int, int]]:
-    return {g.serial: g.coordinates[0] for g in window.session.document.groups if g.name == "PUNKT"}
+    return {g.serial: g.coordinates[0] for g in window.workspace.session.document.groups if g.name == "PUNKT"}
 
 
 def visible(window) -> set[str]:
-    actions = (window._split, window._merge, window._redraw, window._island, window._boundary, window._new_point)
+    actions = (window.editing.split, window.editing.merge, window.editing.redraw, window.editing.island, window.editing.boundary, window.editing.new_point)
     return {action.text().strip() for action in actions if action.isVisible()}
 
 
 def test_file_without_surfaces_is_drawn_like_in_fysak(loose):
     assert message(loose).startswith("0 flater, 0 feil. 1 punkt uten flate")
-    assert loose._layers.fysak and loose.canvas.canvasColor().name() == style.FYSAK_CANVAS
-    assert [stroke.name for stroke in loose._layers.strokes] == ["Uten tegneregel", "Mot vann"]
+    assert loose.workspace.layers.fysak and loose.canvas.canvasColor().name() == style.FYSAK_CANVAS
+    assert [stroke.name for stroke in loose.workspace.layers.strokes] == ["Uten tegneregel", "Mot vann"]
     assert visible(loose) == {"Tegn om", "Ny grense", "Nytt punkt"}
-    assert loose._form.text() == "Dann flater"
+    assert loose.editing.form.text() == "Dann flater"
 
 
 def test_files_with_surfaces_look_as_before(window):
-    assert not window._layers.fysak and window._layers.points.featureCount() == 0
+    assert not window.workspace.layers.fysak and window.workspace.layers.points.featureCount() == 0
     assert visible(window) == {"Del flate", "Slå sammen", "Tegn om", "Ny flate"}
-    assert window._form.text() == "Fjern flater" and not window._delete.isEnabled()
+    assert window.editing.form.text() == "Fjern flater" and not window.editing.delete.isEnabled()
 
 
 def test_every_sign_is_in_the_font_that_comes_with_ardig(loose):
@@ -66,117 +66,117 @@ def test_points_are_found_and_selected_from_a_search(loose):
     loose.workflow.search.field.setText("fulldyrka jord")
     loose.workflow.search.search()
     loose.workflow.select_hits.trigger()
-    assert [loose.session.document.groups[i].serial for i in loose.workspace.chosen] == [3]
+    assert [loose.workspace.session.document.groups[i].serial for i in loose.workspace.chosen] == [3]
 
 
 def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):
     click(loose, 6600050, 100050)
     assert "Punkt 3" in shown(loose) and choices(loose)[0] == "Fulldyrka jord"
     QTest.keyClick(loose.canvas, Qt.Key.Key_3)
-    assert loose.session.document.by_serial[3].values("ARTYPE") == ["23"]
+    assert loose.workspace.session.document.by_serial[3].values("ARTYPE") == ["23"]
     assert message(loose).startswith("Punkt 3 er endret")
-    loose.undo()
-    assert loose.session.document.by_serial[3].values("ARTYPE") == ["21"]
+    loose.editing.undo()
+    assert loose.workspace.session.document.by_serial[3].values("ARTYPE") == ["21"]
 
 
 def test_only_black_boundaries_are_left_with_one_key(loose):
-    loose._plain.trigger()
+    loose.view.plain.trigger()
     assert [layer.name() for layer in loose.canvas.layers()] == ["Grenser"]
-    assert [stroke.name for stroke in loose._layers.strokes] == ["Grense"]
+    assert [stroke.name for stroke in loose.workspace.layers.strokes] == ["Grense"]
     click(loose, 6600050, 100050)
     assert "Punkt 3" in shown(loose)
     QTest.keyClick(loose.canvas, Qt.Key.Key_3)
-    assert loose.session.document.by_serial[3].values("ARTYPE") == ["23"]
+    assert loose.workspace.session.document.by_serial[3].values("ARTYPE") == ["23"]
     assert [layer.name() for layer in loose.canvas.layers()] == ["Grenser"]
-    loose._plain.trigger()
-    assert [stroke.name for stroke in loose._layers.strokes] == ["Uten tegneregel", "Mot vann"]
-    assert loose._layers.points in loose.canvas.layers()
+    loose.view.plain.trigger()
+    assert [stroke.name for stroke in loose.workspace.layers.strokes] == ["Uten tegneregel", "Mot vann"]
+    assert loose.workspace.layers.points in loose.canvas.layers()
 
 
 def test_points_are_dragged(loose):
     move_point(loose, (6600050, 100050), (6600050, 100055), (6600030, 100070))
     n, e = points(loose)[3]
     assert (n, e) == (pytest.approx(3000, abs=60), pytest.approx(7000, abs=60))
-    loose.undo()
+    loose.editing.undo()
     assert points(loose) == {3: (5000, 5000)}
 
 
 def test_new_point_needs_a_class_and_can_be_deleted(loose):
-    loose._new_point.trigger()
+    loose.editing.new_point.trigger()
     click(loose, 6600050, 100150)
     assert message(loose).startswith("Velg klassen til punktet først")
     QTest.keyClick(loose.canvas, Qt.Key.Key_2)
     click(loose, 6600050, 100150)
     assert set(points(loose)) == {3, 4}
-    assert loose.session.document.by_serial[4].values("ARTYPE") == ["22"]
+    assert loose.workspace.session.document.by_serial[4].values("ARTYPE") == ["22"]
     QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
-    loose.workspace.select(loose.session.document.groups.index(loose.session.document.by_serial[4]))
-    loose._delete.trigger()
+    loose.workspace.select(loose.workspace.session.document.groups.index(loose.workspace.session.document.by_serial[4]))
+    loose.editing.delete.trigger()
     assert set(points(loose)) == {3}
-    loose._delete.trigger()
+    loose.editing.delete.trigger()
     assert message(loose).startswith("Velg en grense eller et punkt først")
 
 
 def test_new_boundary_is_drawn_and_deleted(loose):
-    loose._boundary.trigger()
+    loose.editing.boundary.trigger()
     draw(loose, (6600050, 100000), (6600050, 100100))
     right_click(loose)
-    new = [g for g in loose.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
-    assert len(new) == 1 and loose._boundary.isChecked()
+    new = [g for g in loose.workspace.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
+    assert len(new) == 1 and loose.editing.boundary.isChecked()
     QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
-    assert not loose._boundary.isChecked()
+    assert not loose.editing.boundary.isChecked()
     click(loose, 6600050, 100080)
     assert loose.workspace.curve == new[0].serial
-    loose._delete.trigger()
-    assert new[0].serial not in loose.session.document.by_serial and loose.workspace.curve is None
+    loose.editing.delete.trigger()
+    assert new[0].serial not in loose.workspace.session.document.by_serial and loose.workspace.curve is None
 
 
 def test_forming_reports_places_and_can_be_undone(loose):
-    before = loose.session.document
-    loose._form.trigger()
+    before = loose.workspace.session.document
+    loose.editing.form.trigger()
     assert areas(loose) == {3: pytest.approx(10000)}
     assert message(loose) == (
         "1 flate er dannet. 1 grense er delt der de møter andre. 1 sted må rettes, se «Topologi»"
     )
-    assert not loose._layers.fysak and loose._layers.points.featureCount() == 0
-    assert loose._topology.isVisible()
-    loose._next_fault.trigger()
+    assert not loose.workspace.layers.fysak and loose.workspace.layers.points.featureCount() == 0
+    assert loose.control.topology.isVisible()
+    loose.control.next_fault.trigger()
     assert message(loose) == "Området på 10,00 daa mangler punkt"
     assert loose.canvas.extent().center().x() > 100100
     # Resten kan rettes og dannes uten å begynne på nytt.
-    assert loose._new_point.isEnabled()
-    loose._new_point.trigger()
+    assert loose.editing.new_point.isEnabled()
+    loose.editing.new_point.trigger()
     QTest.keyClick(loose.canvas, Qt.Key.Key_1)
     click(loose, 6600050, 100150)
-    loose._form.trigger()
+    loose.editing.form.trigger()
     assert list(areas(loose).values()) == pytest.approx([10000, 10000])
-    assert not loose._incomplete and loose._form.text() == "Fjern flater"
-    while loose.session.can_undo:
-        loose.undo()
-    assert loose.session.document is before and areas(loose) == {} and loose._layers.fysak
+    assert not loose.editing._incomplete and loose.editing.form.text() == "Fjern flater"
+    while loose.workspace.session.can_undo:
+        loose.editing.undo()
+    assert loose.workspace.session.document is before and areas(loose) == {} and loose.workspace.layers.fysak
 
 
 def test_surfaces_are_dissolved_and_formed(window):
     before = areas(window)
-    window._form.trigger()
+    window.editing.form.trigger()
     assert message(window) == "3 flater er gjort om til punkt" and areas(window) == {}
-    assert window._layers.fysak and window._layers.points.featureCount() == 3
+    assert window.workspace.layers.fysak and window.workspace.layers.points.featureCount() == 3
     # Grensene kan flyttes og tegnes om uten flater.
     move_point(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
     assert "Ikke" not in message(window)
-    window.undo()
-    window._redraw.trigger()
+    window.editing.undo()
+    window.editing.redraw.trigger()
     draw(window, (6600020, 100101), (6600030, 100110), (6600080, 100099))
     right_click(window)
-    assert (3000, 11000) in {(round(n, -2), round(e, -2)) for g in window.session.document.groups for n, e in g.coordinates}
-    window.undo()
-    window._form.trigger()
+    assert (3000, 11000) in {(round(n, -2), round(e, -2)) for g in window.workspace.session.document.groups for n, e in g.coordinates}
+    window.editing.undo()
+    window.editing.form.trigger()
     assert areas(window) == before
 
 
 def test_worklist_and_scan_work_without_surfaces(loose):
     loose.workflow.worklist_panel.suggestion.click()
-    document = loose.session.document
+    document = loose.workspace.session.document
     assert document.groups[loose.workspace.selected].serial == 3
     loose.workflow.scan_action.trigger()
     assert loose.workflow.scan.cells and loose.workflow.scan.share == 0
@@ -184,11 +184,11 @@ def test_worklist_and_scan_work_without_surfaces(loose):
 
 
 def test_dissolved_file_is_saved_and_opened(window, tmp_path):
-    window._form.trigger()
+    window.editing.form.trigger()
     path = tmp_path / "ny.sos"
-    window.session.save_as(path)
+    window.workspace.session.save_as(path)
     assert path.read_text("utf-8") == dissolve_surfaces(Document.read(FILE))[0].text
-    assert window.open(path) and window._layers.points.featureCount() == 3
+    assert window.open(path) and window.workspace.layers.points.featureCount() == 3
     move_mouse(window, (6600050, 100050))
     assert "Punkt 5" in shown(window)
 
@@ -198,20 +198,20 @@ def test_controls_are_drawn_until_they_no_longer_apply(window, tmp_path):
     changed = point(3, 5000, 5000, extra=FIELD + "..ARTYPE_VAR 22\n..ARTYPE_NY 21\n..ARTYPE_GML 30\n..KARTID 012\n")
     document(FRAME, changed).write(path)
     assert window.open(path)
-    controls = window._layers.controls
+    controls = window.workspace.layers.controls
     assert [m.name for m in controls.used] == ["Endret til fulldyrka"] and controls.fills.featureCount() == 0
-    window._form.trigger()
+    window.editing.form.trigger()
     names = {m.name for m in controls.used}
     assert names == {"Endret til fulldyrka", "Nytt jordbruksareal", "Ny arealtype, nederst", "Gammel arealtype, øverst"}
     assert controls.fills.featureCount() == 1 and controls.marks in window.canvas.layers()
-    window._remarks.trigger()
+    window.view.remarks.trigger()
     assert controls.marks not in window.canvas.layers() and controls.fills not in window.canvas.layers()
-    window._remarks.trigger()
+    window.view.remarks.trigger()
     click(window, 6600050, 100050)
     QTest.keyClick(window.canvas, Qt.Key.Key_2)  # samme type som før
     assert "Endret til fulldyrka" not in {m.name for m in controls.used}
-    window.undo()
-    window.undo()
+    window.editing.undo()
+    window.editing.undo()
     assert [m.name for m in controls.used] == ["Endret til fulldyrka"] and controls.fills.featureCount() == 0
 
 

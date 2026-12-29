@@ -22,6 +22,13 @@ def reason(error: Exception) -> str:
     return str(error.problems[0]) if isinstance(error, EditRejected) else str(error)
 
 
+def named_label(name: str, text: str = "") -> QLabel:
+    """En tekst med utseendet som hører til navnet i stilarket."""
+    result = QLabel(text)
+    result.setObjectName(name)
+    return result
+
+
 def frame_missing(field: QWidget) -> None:
     """Tegn rød ramme oppå feltet. En ramme i stilarket ville endret resten av listen også."""
     painter = QPainter(field)

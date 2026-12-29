@@ -25,7 +25,8 @@ def application(tmp_path_factory):
 
 @pytest.fixture
 def backups(tmp_path, monkeypatch) -> Path:
-    from ardig.gui import backup, progress, support
+    from ardig.gui.files import backup, progress
+    from ardig.gui.visualisation import support
 
     folder = tmp_path / "kopier"
     monkeypatch.setattr(backup, "backup_folder", lambda: folder)
@@ -62,8 +63,9 @@ def window(application, backups):
 
     QgsSettings().remove("ardig")
     window = Window()
-    window.resize(1328, 700)
     window.show()
+    # Raden med modulene er bredere med noen skrifter. Kartet skal være like stort uansett.
+    window.resize(1328 + window.module_bar.sizeHint().width(), 700)
     assert window.open(FILE)
     application.processEvents()
     yield window
@@ -84,10 +86,10 @@ def aerial(window, server, monkeypatch):
     """Panelet, koblet til en etterligning av Norge i bilder."""
     from qgis.core import QgsApplication
 
-    from ardig.gui import nib
+    from ardig.gui.visualisation import nib
 
     monkeypatch.setattr(nib, "TOKEN_URL", f"{server}/token/tilecache")
     monkeypatch.setattr(nib, "TILE_HOST", server)
     assert QgsApplication.authManager().setMasterPassword("hovedpassord", True)
-    yield window._background
-    window._background.login.forget()
+    yield window.visualisation.background
+    window.visualisation.background.login.forget()

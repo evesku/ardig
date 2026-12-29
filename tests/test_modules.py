@@ -13,16 +13,24 @@ MODULES = {
     "felles": "gui.__init__ gui.common gui.keys gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
-    "filer": "gui.backup gui.progress",
-    "redigering": """gui.island_tool gui.line_tool gui.loose_tools gui.merge_tool gui.move_tool gui.pick_tool
-        gui.properties_panel gui.quick_classes gui.redraw_tool gui.registration_panel gui.split_tool""",
-    "kontroll": "gui.remarks_panel gui.topology_panel",
+    # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
+    "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.panels gui.view.signatures gui.view.style",
+    "filer": """gui.files.__init__ gui.files.backup gui.files.progress gui.files.file_label gui.files.module""",
+    "redigering": """gui.editing.__init__ gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
+        gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.properties_panel
+        gui.editing.quick_classes gui.editing.redraw_tool gui.editing.registration_panel gui.editing.split_tool
+        gui.editing.surface_panel""",
+    "kontroll": """gui.control.__init__ gui.control.module gui.control.remarks_panel gui.control.topology_panel""",
     "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.module
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
-    "visning": "fysak gui.control_layers gui.layers gui.panels gui.signatures gui.style",
-    "visualisering": """gui.background gui.compare_panel gui.heights gui.nib gui.projects gui.relief_panel gui.scene
-        gui.street_view gui.support""",
-    "innstillinger": "gui.docks gui.extension_tools gui.shortcuts gui.tool_form",
+    "visning": """gui.view.__init__ gui.view.module""",
+    "visualisering": """gui.visualisation.__init__ gui.visualisation.background gui.visualisation.compare_panel
+        gui.visualisation.heights gui.visualisation.module gui.visualisation.nib gui.visualisation.projects
+        gui.visualisation.relief_panel gui.visualisation.scene gui.visualisation.street_view
+        gui.visualisation.support""",
+    "innstillinger": """gui.settings.__init__ gui.settings.docks gui.settings.extension_tools
+        gui.settings.module gui.settings.module_bar gui.settings.pick_tool gui.settings.shortcuts
+        gui.settings.tool_form""",
     # Setter modulene sammen, og kan bruke alt.
     "vindu": "gui.__main__ gui.redrawing gui.window",
 }
@@ -30,18 +38,10 @@ OWNER = {file: module for module, files in MODULES.items() for file in files.spl
 SHARED = {
     "kjerne": set(),
     "felles": {"kjerne"},
-    "visning": {"kjerne", "felles"},
-    "arbeidsflate": {"kjerne", "felles", "visning"},
+    "kartbilde": {"kjerne", "felles"},
+    "arbeidsflate": {"kjerne", "felles", "kartbilde"},
 }
 """Det disse kan bruke. De andre modulene kan bruke alle fire, men ikke hverandre."""
-
-EXCEPTIONS = {
-    # Panelet «Egenskaper» ligger sammen med tegnforklaringen til Redigering er skilt ut.
-    ("gui.panels", "gui.properties_panel"),
-    # Pluginer bruker det samme verktøyet i kartet som Redigering.
-    ("gui.extension_tools", "gui.pick_tool"),
-}
-"""Avhengigheter fra før modulene fantes. Listen skal bare bli kortere."""
 
 
 def files() -> dict[str, Path]:
@@ -84,7 +84,7 @@ def test_modules_only_use_what_they_may():
             continue
         allowed = SHARED.get(module, SHARED.keys()) | {module}
         crossing |= {(name, used) for used in imports(name, path, known) if OWNER[used] not in allowed}
-    assert crossing == EXCEPTIONS
+    assert not crossing
 
 
 def test_the_core_does_not_need_qgis():

@@ -15,9 +15,9 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_compare import until  # noqa: E402
 from test_gui import click, move_point, message  # noqa: E402
 
-from ardig.gui import heights, relief_panel  # noqa: E402
-from ardig.gui.heights import Heights, read_heights, request_url  # noqa: E402
-from ardig.gui.scene import Camera, Scene, SceneError, distance_for, place_at, project, wanted_format  # noqa: E402
+from ardig.gui.visualisation import heights, relief_panel  # noqa: E402
+from ardig.gui.visualisation.heights import Heights, read_heights, request_url  # noqa: E402
+from ardig.gui.visualisation.scene import Camera, Scene, SceneError, distance_for, place_at, project, wanted_format  # noqa: E402
 
 AREA = QgsRectangle(100000, 6600000, 100200, 6600200)
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
@@ -67,8 +67,8 @@ def test_says_why_it_cannot_be_shown(window, monkeypatch):
         raise SceneError("3D krever OpenGL, som ikke er tilgjengelig her")
 
     monkeypatch.setattr(relief_panel, "Scene", broken)
-    window._relief_action.trigger()
-    assert not window._relief_action.isChecked() and not window._relief.isVisible()
+    window.visualisation.relief_action.trigger()
+    assert not window.visualisation.relief_action.isChecked() and not window.visualisation.relief.isVisible()
     assert "OpenGL" in message(window)
 
 
@@ -79,9 +79,9 @@ def relief(window, server, monkeypatch):
     except SceneError as error:
         pytest.skip(str(error))
     monkeypatch.setattr(heights, "URL", server)
-    window._relief_action.trigger()
-    ready(window._relief)
-    return window._relief
+    window.visualisation.relief_action.trigger()
+    ready(window.visualisation.relief)
+    return window.visualisation.relief
 
 
 def ready(panel) -> None:
@@ -133,7 +133,7 @@ def test_a_click_chooses_the_surface(window, relief):
     place = QgsPointXY(100030, 6600050)
     at = relief.view.position_of(place)
     QTest.mouseClick(relief.view, LEFT, pos=at.toPoint())
-    assert window.workspace.chosen == [window._layers.surface_at(place)]
+    assert window.workspace.chosen == [window.workspace.layers.surface_at(place)]
     move(relief.view, at, Qt.MouseButton.NoButton)
     assert window.workspace.pointer.distance(place) < 1 and relief.view._marker
 
@@ -152,27 +152,27 @@ def test_dragging_moves_the_map_and_the_right_button_turns(window, relief):
 
 
 def test_older_images_and_3d_can_be_shown_together(window, relief, application, monkeypatch):
-    compare, width = window._compare, window.canvas.width()
+    compare, width = window.visualisation.compare, window.canvas.width()
     monkeypatch.setattr(compare, "turn", lambda on: compare.setVisible(on) or on)
-    window._compare_action.trigger()
+    window.visualisation.compare_action.trigger()
     application.processEvents()
     assert compare.isVisible() and relief.isVisible()
     assert compare.geometry().bottom() < relief.geometry().top()
     assert abs(compare.height() - relief.height()) < 20 and abs(window.canvas.width() - width) < 3
     move(relief.view, relief.view.position_of(window.canvas.extent().center()), Qt.MouseButton.NoButton)
     assert compare.view._pointer.distance(window.canvas.extent().center()) < 3  # en piksel dekker nesten 2 m
-    window._relief_action.trigger()
+    window.visualisation.relief_action.trigger()
     application.processEvents()
     assert compare.isVisible() and not relief.isVisible() and abs(window.canvas.width() - width) < 3
-    window._compare_action.trigger()
+    window.visualisation.compare_action.trigger()
     application.processEvents()
-    assert not window._beside.isVisible() and window.canvas.width() > 1.9 * width
+    assert not window.visualisation.beside.isVisible() and window.canvas.width() > 1.9 * width
 
 
 def test_closing_the_file_closes_3d(window, relief):
     assert window.close_file()
     assert not relief.isVisible() and relief.view._scene is None
-    window._relief_action.trigger()
+    window.visualisation.relief_action.trigger()
     assert not relief.isVisible() and "Åpne en fil" in message(window)
 
 
@@ -193,17 +193,17 @@ def test_can_be_turned_off_and_on_after_the_terrain_is_drawn(window, relief):
     scene = relief.view._scene
     assert not picture(relief).isNull()
     scene._points, scene._corners = Unbound(scene._points), Unbound(scene._corners)
-    window._relief_action.trigger()
+    window.visualisation.relief_action.trigger()
     assert not relief.isVisible() and relief.view._scene is None and scene._points is None
-    window._relief_action.trigger()
+    window.visualisation.relief_action.trigger()
     ready(relief)
     assert relief.status.text() == relief_panel.HELP
 
 
 def test_signatures_and_texts_are_only_shown_in_the_map(window, relief):
-    layers = window._layers
-    window._signs.setChecked(True)
-    window._signs_changed()
+    layers = window.workspace.layers
+    window.view.signs.setChecked(True)
+    window.view._signs_changed()
     assert layers.signs.layer in window.canvas.layers()
     assert layers.signs.layer not in relief._layers and layers.texts.layer not in relief._layers
     assert layers.curves in relief._layers and layers.surfaces in relief._layers

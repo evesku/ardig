@@ -265,13 +265,24 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 
 ### Moduler i kartvinduet
 
-Funksjonene er i ferd med å bli delt i moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Arbeidsflyt, med søk, arbeidsliste og skanning, er den første som er skilt ut, og ligger i [gui/workflow](src/ardig/gui/workflow). De andre ligger fortsatt delvis i [window.py](src/ardig/gui/window.py).
+Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og panelene i den. Knappene og hurtigtastene ellers i vinduet gjør det samme som før.
+
+| Modul | Innhold | Kode |
+| --- | --- | --- |
+| Filer | Åpne, lagre, sikkerhetskopi og fremdrift | [gui/files](src/ardig/gui/files) |
+| Redigering | Tegneverktøy, egenskaper, hurtigklasser og registrering | [gui/editing](src/ardig/gui/editing) |
+| Kontroll | Merknader og topologi | [gui/control](src/ardig/gui/control) |
+| Arbeidsflyt | Søk, arbeidsliste og skanning | [gui/workflow](src/ardig/gui/workflow) |
+| Visning | Hvordan filen vises, tegnforklaring og zoom | [gui/view](src/ardig/gui/view) |
+| Visualisering | Kartlag, flybilder, 3D og Street View | [gui/visualisation](src/ardig/gui/visualisation) |
+| Innstillinger | Paneler, hurtigtaster, utseende og pluginer | [gui/settings](src/ardig/gui/settings) |
 
 - **[Arbeidsflaten](src/ardig/gui/workspace.py)** har filen som er åpen, kartet og det som er valgt. Modulene kjenner den, men ikke hverandre.
 - **[Module](src/ardig/gui/module.py)** er formen en modul har. Den melder inn funksjoner med ikon og hurtigtast, og paneler, og får vite når en fil åpnes, endres eller lukkes.
+- **[Vinduet](src/ardig/gui/window.py)** setter modulene sammen, og bestemmer hvor knappene og panelene ligger.
 - **[test_modules.py](tests/test_modules.py)** sier hvilken modul hver fil hører til, og stopper avhengigheter på tvers.
 
-En ny modul legges til i `self._modules` i vinduet, og panelene får plass i `PLACES`.
+En ny modul legges til i `self.modules` i vinduet, og panelene får plass i `PLACES`. Da kommer den også i raden til venstre.
 
 ## Kontrollregler
 
