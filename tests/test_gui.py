@@ -733,7 +733,7 @@ def test_split_and_merge_replace_each_other(window, only_areas):
 
 
 @pytest.mark.parametrize("size", [0, 13, 18])
-@pytest.mark.parametrize("name, all_texts", [("_bar", 9), ("_view_bar", 12)])
+@pytest.mark.parametrize("name, all_texts", [("_bar", 9), ("_view_bar", 13)])
 def test_every_button_fits_in_the_toolbar(window, name, all_texts, size):
     """Skriften er ulik fra maskin til maskin, og bestemmer hvor mange knapper som får tekst."""
     bar, texts = getattr(window, name), []
