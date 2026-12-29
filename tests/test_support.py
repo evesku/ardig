@@ -56,7 +56,7 @@ def write(path: Path, shape: QgsRectangle = WHOLE, name: str = "lag", code: str 
 
 def point_at(window, n, e) -> str:
     """Teksten i boksen når pekeren er her. Tom når den er skjult."""
-    window._pointer = QgsPointXY(e, n)
+    window.workspace.pointer = QgsPointXY(e, n)
     window._show_support()
     return window._support_box.text if window._support_box.isVisible() else ""
 
@@ -267,18 +267,18 @@ def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
     item = item_named(panel, FILE.name)
     shown = window.canvas.layers()
     click(window, 6600050, 100030)
-    chosen = window._chosen
-    assert len(chosen) == 1 and window._outline.size() > 0
+    chosen = window.workspace.chosen
+    assert len(chosen) == 1 and window.workspace.outline.size() > 0
     item.setCheckState(Qt.CheckState.Unchecked)
     assert window.canvas.layers() == panel.layers and [layer.name() for layer in panel.layers] == ["a"]
     assert window._panels.of(window._background).status == "filen er skjult, a" and window._hide_file.isChecked()
-    assert window._chosen == [] and "Filen er skjult" in window._surface._hint.text()
+    assert window.workspace.chosen == [] and "Filen er skjult" in window._surface._hint.text()
     assert "A" in point_at(window, 6600050, 100030)  # støttelagene kan fortsatt leses
 
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     assert item.checkState() == Qt.CheckState.Checked and window.canvas.layers() == shown
-    assert window._chosen == chosen and window._panels.of(window._background).status == "a"
+    assert window.workspace.chosen == chosen and window._panels.of(window._background).status == "a"
 
 
 def test_nothing_can_be_changed_while_the_file_is_hidden(window):
@@ -286,16 +286,16 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     before, extent = window.session.document, window.canvas.extent()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     click(window, 6600050, 100030)
-    assert window._chosen == []
-    window._pointer = QgsPointXY(100030, 6600050)
-    assert not any(action.isEnabled() for action in (window._approve, window._forward, window._back, window._make_list))
-    approved = window._worklist_panel.status.text()
+    assert window.workspace.chosen == []
+    window.workspace.pointer = QgsPointXY(100030, 6600050)
+    assert not any(action.isEnabled() for action in (window.workflow.approve, window.workflow.forward, window.workflow.back, window.workflow.make_list))
+    approved = window.workflow.worklist_panel.status.text()
     for key in (Qt.Key.Key_1, Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_Z, Qt.Key.Key_F8, Qt.Key.Key_Delete):
         QTest.keyClick(window.canvas, key)
     assert window.session.document is before and not window.session.can_undo
-    assert window.canvas.mapTool() is window._tool and window._chosen == []
-    assert window._worklist_panel.status.text() == approved and window.canvas.extent() == extent
-    assert not window._worklist_panel.isEnabled() and not window._quick.isEnabled()
+    assert window.canvas.mapTool() is window._tool and window.workspace.chosen == []
+    assert window.workflow.worklist_panel.status.text() == approved and window.canvas.extent() == extent
+    assert not window.workflow.worklist_panel.isEnabled() and not window._quick.isEnabled()
 
     # Å dra i et punkt flytter bare kartet.
     view, at = window.canvas.viewport(), window.canvas.getCoordinateTransform().transform(QgsPointXY(100099, 6600060))
@@ -305,7 +305,7 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=start)
 
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
-    assert window._worklist_panel.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
+    assert window.workflow.worklist_panel.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=start)  # velger grensen
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
     assert window._tool.dragging
@@ -322,7 +322,7 @@ def test_a_file_is_always_shown_when_it_is_opened(window):
     assert panel.file_shown and window._layers.surfaces in window.canvas.layers() and window._split.isEnabled()
     window._hide_file.trigger()
     assert window.close_file()
-    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window._worklist_panel.isEnabled()
+    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window.workflow.worklist_panel.isEnabled()
     again = background.BackgroundPanel(window.canvas)
     assert again.file_shown
 
@@ -365,7 +365,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     assert [layer.name() for layer in panel.layers] == ["a"]
 
     press(window, key.Key_Escape)
-    assert not window._layer_box.isVisible() and window._chosen
+    assert not window._layer_box.isVisible() and window.workspace.chosen
     press(window, key.Key_4)
     assert window._class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
 

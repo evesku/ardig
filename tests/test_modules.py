@@ -11,11 +11,14 @@ MODULES = {
         redraw repair rules session sosi split topology""",
     # Det flere moduler i vinduet deler.
     "felles": "gui.__init__ gui.common gui.keys gui.theme gui.vertices",
+    # Filen som er åpen og det som er valgt, og formen modulene har.
+    "arbeidsflate": "gui.module gui.workspace",
     "filer": "gui.backup gui.progress",
     "redigering": """gui.island_tool gui.line_tool gui.loose_tools gui.merge_tool gui.move_tool gui.pick_tool
         gui.properties_panel gui.quick_classes gui.redraw_tool gui.registration_panel gui.split_tool""",
     "kontroll": "gui.remarks_panel gui.topology_panel",
-    "arbeidsflyt": "query scan worklist gui.scan_panel gui.search_panel gui.worklist_panel",
+    "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.module
+        gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
     "visning": "fysak gui.control_layers gui.layers gui.panels gui.signatures gui.style",
     "visualisering": """gui.background gui.compare_panel gui.heights gui.nib gui.projects gui.relief_panel gui.scene
         gui.street_view gui.support""",
@@ -24,8 +27,13 @@ MODULES = {
     "vindu": "gui.__main__ gui.redrawing gui.window",
 }
 OWNER = {file: module for module, files in MODULES.items() for file in files.split()}
-SHARED = {"kjerne": set(), "felles": {"kjerne"}, "visning": {"kjerne", "felles"}}
-"""Det disse kan bruke. De andre modulene kan bruke alle tre, og ingen av de andre."""
+SHARED = {
+    "kjerne": set(),
+    "felles": {"kjerne"},
+    "visning": {"kjerne", "felles"},
+    "arbeidsflate": {"kjerne", "felles", "visning"},
+}
+"""Det disse kan bruke. De andre modulene kan bruke alle fire, men ikke hverandre."""
 
 EXCEPTIONS = {
     # Panelet «Egenskaper» ligger sammen med tegnforklaringen til Redigering er skilt ut.

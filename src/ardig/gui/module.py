@@ -1,0 +1,101 @@
+"""Formen alle modulene i kartvinduet har.
+
+En modul lager knappene og panelene sine når den opprettes. Vinduet gir dem
+hurtigtast, ikon og plass, og sier fra når en fil åpnes, endres eller lukkes.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from qgis.core import QgsMapLayer
+from qgis.PyQt.QtCore import QObject, pyqtSignal
+from qgis.PyQt.QtGui import QAction
+from qgis.PyQt.QtWidgets import QWidget
+
+from .theme import Theme
+from .workspace import Workspace
+
+
+@dataclass(frozen=True)
+class Function:
+    """En funksjon brukeren kan velge, med knapp, hurtigtast eller begge deler."""
+
+    action: QAction
+    icon: str = ""
+    key: str = ""
+    """Navnet i innstillingene for hurtigtaster. Må ikke endres. Uten navn kan den ikke få hurtigtast."""
+    default: str = ""
+    """Hurtigtasten til brukeren velger en annen."""
+
+
+@dataclass(frozen=True)
+class Page:
+    """Innholdet i et panel. Vinduet bestemmer hvor det ligger."""
+
+    key: str
+    """Navnet i oppsettet som huskes. Må ikke endres."""
+    name: str
+    content: QWidget
+    status: str = ""
+    """Det som står ved navnet når ingen fil er åpen."""
+
+
+class Module(QObject):
+    layers_changed = pyqtSignal()
+    """``layers`` er ikke som før."""
+    state_changed = pyqtSignal()
+    """``state`` er ikke som før, og skal huskes."""
+
+    def __init__(self, workspace: Workspace, parent: QObject):
+        super().__init__(parent)
+        self.workspace = workspace
+        self.functions: list[Function] = []
+        self.pages: list[Page] = []
+
+    def function(
+        self,
+        text: str,
+        call: Callable[[], object],
+        tip: str = "",
+        *,
+        icon: str = "",
+        key: str = "",
+        default: str = "",
+        checkable: bool = False,
+        repeats: bool = True,
+    ) -> QAction:
+        """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
+        action = QAction(text, self.parent(), triggered=lambda: call())
+        if tip:
+            action.setToolTip(tip)
+        action.setCheckable(checkable)
+        action.setAutoRepeat(repeats)
+        self.functions.append(Function(action, icon, key, default))
+        return action
+
+    @property
+    def layers(self) -> list[QgsMapLayer]:
+        """Kartlag som skal ligge øverst i kartet."""
+        return []
+
+    def open(self, saved: Mapping[str, Any]) -> None:
+        """En fil er åpnet, og står i arbeidsflaten. ``saved`` er det ``state`` ga sist."""
+
+    def update(self, changed: set[int]) -> None:
+        """Gruppene med disse numrene er endret, lagt til eller fjernet."""
+
+    def close(self) -> None:
+        """Filen lukkes. Modulen skal se ut som før en fil ble åpnet."""
+
+    def state(self) -> dict[str, Any]:
+        """Det som skal huskes til neste gang filen åpnes."""
+        return {}
+
+    def refresh(self, hidden: bool) -> None:
+        """Slå funksjonene av og på. ``hidden`` er om filen er skjult, og ikke kan endres."""
+
+    def set_theme(self, theme: Theme) -> None:
+        """Bytt farger på det modulen tegner selv."""

@@ -9,15 +9,15 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 
 from conftest import FILE  # noqa: E402
 
-from ardig.gui.search_panel import recent  # noqa: E402
+from ardig.gui.workflow.search_panel import recent  # noqa: E402
 
 KEYS = Qt.Key
 
 
 @pytest.fixture
 def search(window):
-    window._search_action.trigger()
-    return window._search
+    window.workflow.search_action.trigger()
+    return window.workflow.search
 
 
 @pytest.fixture
@@ -30,8 +30,8 @@ def classed(window, tmp_path):
     file = tmp_path / "klasser.sos"
     file.write_bytes(data)
     assert window.open(file)
-    window._search_action.trigger()
-    return window._search
+    window.workflow.search_action.trigger()
+    return window.workflow.search
 
 
 def write(search, text):
@@ -45,7 +45,7 @@ def serials(search):
 
 
 def chosen(window):
-    return [window.session.document.groups[index].serial for index in window._chosen]
+    return [window.session.document.groups[index].serial for index in window.workspace.chosen]
 
 
 def message(window):
@@ -96,14 +96,14 @@ def test_steps_to_boundaries_and_points(window, search):
     write(search, "grenser")
     visited = []
     for _ in range(4):
-        window._next_hit.trigger()
+        window.workflow.next_hit.trigger()
         visited.append(search.hits.records[search.hits.row].group.serial)
         assert not search._current.asGeometry().isEmpty() and chosen(window) == []
     assert sorted(visited) == [1, 2, 3, 4]
-    window._previous_hit.trigger()
+    window.workflow.previous_hit.trigger()
     assert search.hits.records[search.hits.row].group.serial == visited[2]
     write(search, "punkter")
-    window._next_hit.trigger()
+    window.workflow.next_hit.trigger()
     center = window.canvas.extent().center()
     assert (center.x(), center.y()) == pytest.approx((100100, 6600000), abs=0.5)
 
@@ -111,7 +111,7 @@ def test_steps_to_boundaries_and_points(window, search):
 def test_all_hits_can_be_changed_together(window, classed):
     search = classed
     write(search, "skog eller myr")
-    window._select_hits.trigger()
+    window.workflow.select_hits.trigger()
     assert sorted(chosen(window)) == [6, 7]
     window._class_actions[1].trigger()
     kinds = {serial: window.session.document.by_serial[serial].values("ARTYPE") for serial in (5, 6, 7)}
@@ -121,7 +121,7 @@ def test_all_hits_can_be_changed_together(window, classed):
     window.undo()
     assert sorted(serials(search)) == [6, 7]
     write(search, "grenser")
-    window._select_hits.trigger()
+    window.workflow.select_hits.trigger()
     assert message(window) == "Ingen flater i treffene å velge"
 
 
@@ -144,6 +144,6 @@ def test_escape_clears_the_search(window, search):
 def test_search_is_reset_when_another_file_is_opened(window, search):
     write(search, "skog")
     assert window.open(FILE)
-    assert search.field.text() == "" and search.layers == [] and window._search._finder is None
+    assert search.field.text() == "" and search.layers == [] and window.workflow.search._finder is None
     write(search, "myr")
     assert serials(search) == [7]

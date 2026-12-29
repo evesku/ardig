@@ -130,27 +130,27 @@ def test_dragging_a_boundary_that_is_not_chosen_moves_the_map(window):
     n, e = view_center(window)
     drag(window, (6600060, 100099), (6600060, 100105), (6600060, 100129))
     assert view_center(window) == (pytest.approx(n, abs=1), pytest.approx(e - 30, abs=1))
-    assert not window.session.can_undo and window._curve is None
+    assert not window.session.can_undo and window.workspace.curve is None
 
     # En valgt flate gjør ikke grensene rundt den mulige å dra i.
     click(window, 6600050, 100060)
-    assert len(window._chosen) == 1
+    assert len(window.workspace.chosen) == 1
     drag(window, (6600060, 100099), (6600060, 100105), (6600060, 100129))
     assert not window.session.can_undo
 
 
 def test_only_the_chosen_boundary_can_be_dragged_until_escape(window):
     click(window, 6600060, 100099)
-    assert window._curve == 1 and message(window).startswith("Grense 1 er valgt")
+    assert window.workspace.curve == 1 and message(window).startswith("Grense 1 er valgt")
     n, e = view_center(window)
     drag(window, (6600060, 100160), (6600060, 100150), (6600060, 100130))  # øya er en annen grense
     assert view_center(window) == (pytest.approx(n, abs=1), pytest.approx(e + 30, abs=1))
-    assert not window.session.can_undo and window._curve == 1
+    assert not window.session.can_undo and window.workspace.curve == 1
     drag(window, (6600060, 100099), (6600060, 100090))
     drag(window, (6600060, 100090), (6600060, 100080))
-    assert len(window.session._undo) == 2 and window._curve == 1
+    assert len(window.session._undo) == 2 and window.workspace.curve == 1
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
-    assert window._curve is None
+    assert window.workspace.curve is None
     drag(window, (6600060, 100080), (6600060, 100070))
     assert len(window.session._undo) == 2
 
@@ -165,7 +165,7 @@ def test_a_slightly_unsteady_click_is_still_a_click(window):
         moved = QMouseEvent(QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())), none, LEFT, keys)
         QgsApplication.sendEvent(view, moved)
         QTest.mouseRelease(view, LEFT, pos=start + QPoint(2, 1))
-        assert window._curve == 1
+        assert window.workspace.curve == 1
     assert view_center(window) == before and not window.session.can_undo
 
 
@@ -386,7 +386,7 @@ def test_clicked_surface_can_be_edited(window, only_areas):
     move_mouse(window, (6600050, 100030))
     assert not window._surface.editor.isVisible()
     click(window, 6600050, 100030)
-    assert window._surface.editor.isVisible() and window._outline.size() > 0
+    assert window._surface.editor.isVisible() and window.workspace.outline.size() > 0
     assert choices(window) == ["Fulldyrka jord", "Ikke relevant", "Ikke relevant", "Jorddekt"]
 
     # Panelet holder på den valgte flaten når pekeren flyttes.
@@ -421,7 +421,7 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
     click(window, 6600020, 100180, shift)
-    assert window._selected is None
+    assert window.workspace.selected is None
     assert "2 flater er valgt" in shown(window) and "19,60 daa" in shown(window)
     assert choices(window) == ["Flere verdier", "Flere verdier", "Flere verdier", "Jorddekt"]
     # Treslagene som kan velges må være lovlige på begge flatene, og fulldyrka jord har ingen.
@@ -442,7 +442,7 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
 
     # Shift på en valgt flate tar den bort, og utenfor flatene skjer ingenting.
     click(window, 6600050, 100030, shift)
-    assert window._selected is not None and "Flate 6" in shown(window)
+    assert window.workspace.selected is not None and "Flate 6" in shown(window)
     click(window, 6600050, 100300, shift)
     assert "Flate 6" in shown(window)
 
@@ -468,7 +468,7 @@ def test_one_key_sets_the_whole_class(window, only_areas):
     QTest.keyClick(canvas, key.Key_Escape)
     move_mouse(window, (6600050, 100030))
     QTest.keyClick(canvas, key.Key_9)
-    assert values(window, 5) == "11 98 98 98" and window._selected is None
+    assert values(window, 5) == "11 98 98 98" and window.workspace.selected is None
     QgsApplication.sendEvent(canvas, QEvent(QEvent.Type.Leave))
     QTest.keyClick(canvas, key.Key_1)
     assert values(window, 5) == "11 98 98 98" and message(window).startswith("Velg en flate først")
@@ -524,7 +524,7 @@ def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert panel.list.item(3).text() == "4  Barskog (30, 31, 13, 44)"
     assert panel.list.item(3).toolTip() == "Skog, barskog, middels, jorddekt"
     click(window, 6600050, 100150)
-    dialog = panel.edit(window._class_of(window._selected), window)
+    dialog = panel.edit(window._class_of(window.workspace.selected), window)
     dialog.show()
     dialog.use_button.click()
     dialog.list.setCurrentRow(1)
@@ -564,7 +564,7 @@ def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas
     assert "Ferskvann" in [window._legend.item(i).text() for i in range(window._legend.count())]
     assert window._layers.marked.featureCount() == 1  # 0,4 daa er for lite uten opphav fra vanndata
     click(window, 6600050, 100150)
-    window._outline.hide()
+    window.workspace.outline.hide()
     window._labels.setChecked(False)
     window._labels_changed()
     assert color_at(window, 6600043, 100143) == (145, 231, 255)
@@ -576,7 +576,7 @@ def test_escape_and_click_outside_end_editing(window, only_areas):
         click(window, 6600050, 100030)
         choose(window, "ARTYPE", "Skog")
         leave()
-        assert window._selected is None and not window._surface.editor.isVisible()
+        assert window.workspace.selected is None and not window._surface.editor.isVisible()
         assert not window.session.can_undo
 
 
@@ -596,13 +596,13 @@ def test_wheel_does_not_change_properties(window, only_areas):
 def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
-    before = window._outline.asGeometry().area()
+    before = window.workspace.outline.asGeometry().area()
     move_point(window, (6600060, 100099), (6600060, 100080))
-    assert window._curve == 1 and window._chosen == []  # et klikk på grensen velger den i stedet for flaten
+    assert window.workspace.curve == 1 and window.workspace.chosen == []  # et klikk på grensen velger den i stedet for flaten
     click(window, 6600050, 100030)
-    assert window._outline.asGeometry().area() < before
+    assert window.workspace.outline.asGeometry().area() < before
     window.undo()
-    assert window._outline.asGeometry().area() == pytest.approx(before)
+    assert window.workspace.outline.asGeometry().area() == pytest.approx(before)
     assert window._surface.editor.isVisible()
 
 
@@ -655,7 +655,7 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
         window.undo()
     assert areas(window) == before
     assert window._layers.curves.featureCount() == 4
-    assert window._selected is None
+    assert window.workspace.selected is None
     assert window.session.document.to_bytes() == only_areas.read_bytes()
     for _ in range(3):
         window.redo()
@@ -713,7 +713,7 @@ def test_selected_surface_can_vanish_on_redo(window, only_areas):
     click(window, 6600020, 100180)
     assert "Flate 6" in shown(window)
     window.redo()
-    assert window._selected is None
+    assert window.workspace.selected is None
 
 
 def test_split_and_merge_replace_each_other(window, only_areas):
@@ -729,7 +729,7 @@ def test_split_and_merge_replace_each_other(window, only_areas):
     assert window.canvas.mapTool() is window._split_tool
     window._merge.trigger()
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
-    assert window.canvas.mapTool() is window._tool and window._selected is not None
+    assert window.canvas.mapTool() is window._tool and window.workspace.selected is not None
 
 
 @pytest.mark.parametrize("size", [0, 13, 18])
@@ -791,7 +791,7 @@ def test_line_that_does_not_cross_is_refused_and_can_be_changed(window, only_are
     assert not window._split_tool.drawing and window._split.isChecked()
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert not window._split.isChecked() and window.canvas.mapTool() is window._tool
-    assert window._selected is not None
+    assert window.workspace.selected is not None
 
 
 def test_double_click_ends_the_line(window, only_areas):
@@ -902,7 +902,7 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
     move_point(window, (6600060, 100090), (6600060, 100095))
     # Bare den nye delen av grensen får datoen, som en egen grense.
     dates = {s: g.values("DATAFANGSTDATO") for s, g in window.session.document.by_serial.items() if g.name == "KURVE"}
-    assert window._curve == 9  # punktet kan dras videre
+    assert window.workspace.curve == 9  # punktet kan dras videre
     assert dates.pop(9) == ["20200101"] and set(map(tuple, dates.values())) == {("19920601",)}
     window.undo()
     assert 9 not in window.session.document.by_serial
@@ -1164,7 +1164,7 @@ def test_tool_from_an_extension_is_filled_in_from_the_map(window):
     click(window, 6600020, 100040)
     n, e = map(float, form.fields["til"].text().split())
     assert (n, e) == pytest.approx((6600020, 100040), abs=0.5)
-    assert window._selected is None and len(window._extensions._pick._bands) == 2
+    assert window.workspace.selected is None and len(window._extensions._pick._bands) == 2
     QTest.keyClick(window.canvas, Qt.Key.Key_Return)
     point = window.session.document.by_serial[5].points[0].ne
     assert point == pytest.approx((2000, 4000), abs=50)
@@ -1372,7 +1372,7 @@ app = test_gui.QgsApplication([], True)
 app.initQgis()
 window = Window()
 window.open(test_gui.FILE)
-window._select(window._layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
+window.workspace.select(window._layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
 window._change_properties([{{"ARTYPE": "22"}}])
 window._backup.write()
 os._exit(1)
@@ -1413,17 +1413,17 @@ def test_remarks_are_listed_and_can_be_visited(window):
     visited = []
     for _ in range(len(remarks(window)) + 1):
         window._next.trigger()
-        visited.append(str(groups[window._selected].serial))
+        visited.append(str(groups[window.workspace.selected].serial))
         assert panel.list.currentItem().text().startswith(visited[-1])
-        assert window.canvas.extent().contains(window._layers.outline(window._selected).boundingBox())
+        assert window.canvas.extent().contains(window._layers.outline(window.workspace.selected).boundingBox())
         assert round(window.canvas.scale()) >= 1000
     assert visited == [*remarks(window), remarks(window)[0]]
     window._previous.trigger()
-    assert str(groups[window._selected].serial) == remarks(window)[-1]
+    assert str(groups[window.workspace.selected].serial) == remarks(window)[-1]
 
     row = remarks(window).index("7")
     QTest.mouseClick(panel.list.viewport(), LEFT, pos=panel.list.visualItemRect(panel.list.item(row)).center())
-    assert groups[window._selected].serial == 7 and window._outline.isVisible()
+    assert groups[window.workspace.selected].serial == 7 and window.workspace.outline.isVisible()
     window._merge.trigger()
     window._next.trigger()
     assert not window._merge.isChecked()
@@ -1470,19 +1470,19 @@ def in_front(widget) -> bool:
 
 def test_the_tab_follows_what_the_user_does(window, farm):
     assert window.open(farm)
-    assert in_front(window._worklist_panel) and tabs(window)[:2] == ["Arbeidsliste: ingen", "Skanning: ikke startet"]
-    window._worklist_panel.suggestion.click()
-    window._forward.trigger()
+    assert in_front(window.workflow.worklist_panel) and tabs(window)[:2] == ["Arbeidsliste: ingen", "Skanning: ikke startet"]
+    window.workflow.worklist_panel.suggestion.click()
+    window.workflow.forward.trigger()
     assert tabs(window)[0] == "Arbeidsliste: 2 av 3"
-    window._scan_action.trigger()
-    assert in_front(window._scan_panel) and not in_front(window._worklist_panel)
-    window._scan_action.trigger()
+    window.workflow.scan_action.trigger()
+    assert in_front(window.workflow.scan_panel) and not in_front(window.workflow.worklist_panel)
+    window.workflow.scan_action.trigger()
     window._next.trigger()
     assert in_front(window._remarks_list) and tabs(window)[2] == f"Merknader: {window._remarks_list.count or 'ingen'}"
-    window._forward.trigger()
-    assert in_front(window._worklist_panel)
+    window.workflow.forward.trigger()
+    assert in_front(window.workflow.worklist_panel)
     tab_bar(window).setCurrentIndex(1)
-    assert in_front(window._scan_panel)
+    assert in_front(window.workflow.scan_panel)
 
 
 def test_settings_are_one_line_that_shows_what_applies(window):
@@ -1530,42 +1530,42 @@ def test_the_legend_is_shown_on_the_map(window):
 
 def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert window.open(farm)
-    panel = window._scan_panel
+    panel = window.workflow.scan_panel
     assert not in_front(panel)
     window.canvas.zoomScale(700)
     click(window, 6600050, 100150)
-    window._scan_action.trigger()
+    window.workflow.scan_action.trigger()
     # Ingen flate er valgt lenger, for den kan ligge utenfor ruten.
-    assert panel.overview.isVisible() and window._chosen == [] and message(window).startswith("Skanner i 1:700. 0 %")
+    assert panel.overview.isVisible() and window.workspace.chosen == [] and message(window).startswith("Skanner i 1:700. 0 %")
     first = window.canvas.extent()
     assert first.xMinimum() <= 100001 and first.yMaximum() >= 6600099
     QTest.keyClick(window.canvas, Qt.Key.Key_Space)
-    share = window._scan.share
+    share = window.workflow.scan.share
     assert 0 < share < 1 and window.canvas.extent().center() != first.center()
 
     # Et nærmere blikk endrer ikke målestokken for den neste ruten, og å zoome ut gjør ikke alt sett.
     window.canvas.zoomScale(5000)
-    window._forward.trigger()
-    assert window._scan.share < 1 and window.canvas.scale() == pytest.approx(700, rel=0.01)
-    window._back.trigger()
-    assert window._scan.share == share
-    window._back.trigger()
-    assert window._scan.share == 0 and window.canvas.extent().center().x() == pytest.approx(first.center().x(), abs=0.5)
-    window._back.trigger()
+    window.workflow.forward.trigger()
+    assert window.workflow.scan.share < 1 and window.canvas.scale() == pytest.approx(700, rel=0.01)
+    window.workflow.back.trigger()
+    assert window.workflow.scan.share == share
+    window.workflow.back.trigger()
+    assert window.workflow.scan.share == 0 and window.canvas.extent().center().x() == pytest.approx(first.center().x(), abs=0.5)
+    window.workflow.back.trigger()
     assert message(window) == "Dette er den første ruten"
 
-    window._forward.trigger()
-    window._scan_action.trigger()
-    assert not window._scan_action.isChecked() and "avsluttet" in message(window)
-    assert window.open(farm) and not panel.overview.isHidden() and window._scan.share == share
+    window.workflow.forward.trigger()
+    window.workflow.scan_action.trigger()
+    assert not window.workflow.scan_action.isChecked() and "avsluttet" in message(window)
+    assert window.open(farm) and not panel.overview.isHidden() and window.workflow.scan.share == share
     window.canvas.zoomScale(600)
-    window._scan_action.trigger()
+    window.workflow.scan_action.trigger()
     window.canvas.zoomScale(500)
-    window._scan_action.trigger()
-    assert window._scan_action.isChecked() and message(window).startswith("Skanner i 1:500")
+    window.workflow.scan_action.trigger()
+    assert window.workflow.scan_action.isChecked() and message(window).startswith("Skanner i 1:500")
     for _ in range(100):
-        if window._scan_action.isChecked():
-            window._forward.trigger()
+        if window.workflow.scan_action.isChecked():
+            window.workflow.forward.trigger()
     assert message(window) == panel.status.text() == "Hele kartet er sett"
     QTest.mouseClick(panel.overview, LEFT, pos=panel.overview.rect().center())
     assert window.canvas.extent().center().x() == pytest.approx(100200, abs=5)
@@ -1574,7 +1574,7 @@ def test_the_whole_map_is_scanned(window, farm, tmp_path):
 def test_the_list_follows_changes(window, only_areas):
     assert window.open(only_areas)
     before = remarks(window)
-    window._select(window._layers.surface_at(QgsPointXY(100150, 6600050)))
+    window.workspace.select(window._layers.surface_at(QgsPointXY(100150, 6600050)))
     window._change_properties([{"ARTYPE": "12", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "98"}])
     changed = remarks(window)
     window._change_properties([{"ARTYPE": "60", "ARTRESLAG": "39", "ARSKOGBON": "11", "ARGRUNNF": "44"}])

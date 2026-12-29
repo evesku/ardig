@@ -7,8 +7,8 @@ from qgis.PyQt.QtCore import QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPen
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
-from ..scan import Scan
-from .theme import LIGHT, Theme
+from ...scan import Scan
+from ..theme import LIGHT, Theme
 
 HEIGHT = 150
 MARGIN = 2

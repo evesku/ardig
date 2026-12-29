@@ -93,14 +93,14 @@ def test_several_surfaces_are_changed_in_one_step(opened):
 
 def test_boundary_of_a_surface_is_chosen_by_clicking_on_the_line(opened):
     click(opened, *LINE)
-    assert opened._curve == 3 and not opened._chosen and "Grense 3" in shown(opened)
+    assert opened.workspace.curve == 3 and not opened.workspace.chosen and "Grense 3" in shown(opened)
     assert not opened._surface.editor.isVisible() and len(opened._surface.details.fields) == 7
     pick(opened, "ARAVGRTYPE", "Vanngrense")
     pick(opened, "KVALITET.SYNBARHET", "Fullt ut synlig")
     write(opened, "KVALITET.NØYAKTIGHET", "200", None)
     click(opened, *FIELD)  # Det som er skrevet hører til grensen.
     assert values(opened, 3, "ARAVGRTYPE") == ["3000"] and values(opened, 3, "SYNBARHET") == ["0"]
-    assert values(opened, 3, "NØYAKTIGHET") == ["200"] and opened._curve is None
+    assert values(opened, 3, "NØYAKTIGHET") == ["200"] and opened.workspace.curve is None
     assert "Flate 5" in shown(opened) and len(opened._surface.details.fields) == 4
     QTest.keyClick(opened.canvas, Qt.Key.Key_Escape)
     assert not opened._surface.details.isVisible()
@@ -111,21 +111,21 @@ def test_point_and_loose_boundary(loose):  # noqa: F811
     pick(loose, "KLASSIFISERINGSMETODE", "Ortofoto, sikker")
     assert values(loose, 3, "KLASSIFISERINGSMETODE") == ["sOrto"] and message(loose).startswith("Punkt 3 er endret")
     click(loose, 6600080, 100100)
-    assert loose._curve == 2 and "Vanngrense" in shown(loose)
+    assert loose.workspace.curve == 2 and "Vanngrense" in shown(loose)
     pick(loose, "ARAVGRTYPE", "Samferdselsgrense")
-    assert "Samferdselsgrense" in shown(loose) and loose._curve == 2
+    assert "Samferdselsgrense" in shown(loose) and loose.workspace.curve == 2
 
 
 def test_boundary_in_the_worklist_shows_its_properties(opened):
-    opened._search.field.setText("mangler opphav")
-    opened._search.search()
-    assert "grenser" in {record.kind for record in opened._search.hits.records}
-    opened._make_list.trigger()
+    opened.workflow.search.field.setText("mangler opphav")
+    opened.workflow.search.search()
+    assert "grenser" in {record.kind for record in opened.workflow.search.hits.records}
+    opened.workflow.make_list.trigger()
     for _ in range(8):
-        if opened._curve is not None:
+        if opened.workspace.curve is not None:
             break
-        opened._forward.trigger()
-    assert opened._curve is not None and opened._surface.details.isVisible()
+        opened.workflow.forward.trigger()
+    assert opened.workspace.curve is not None and opened._surface.details.isVisible()
     assert len(opened._surface.details.fields) == 7
 
 

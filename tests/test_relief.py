@@ -133,9 +133,9 @@ def test_a_click_chooses_the_surface(window, relief):
     place = QgsPointXY(100030, 6600050)
     at = relief.view.position_of(place)
     QTest.mouseClick(relief.view, LEFT, pos=at.toPoint())
-    assert window._chosen == [window._layers.surface_at(place)]
+    assert window.workspace.chosen == [window._layers.surface_at(place)]
     move(relief.view, at, Qt.MouseButton.NoButton)
-    assert window._pointer.distance(place) < 1 and relief.view._marker
+    assert window.workspace.pointer.distance(place) < 1 and relief.view._marker
 
 
 def test_dragging_moves_the_map_and_the_right_button_turns(window, relief):

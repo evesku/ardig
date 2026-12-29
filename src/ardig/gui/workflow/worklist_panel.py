@@ -5,7 +5,7 @@ from __future__ import annotations
 from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QPushButton, QToolButton, QVBoxLayout, QWidget
 
-from ..worklist import Worklist
+from ...worklist import Worklist
 
 HINT = "Søk etter det du vil gå gjennom, og trykk på «Lag arbeidsliste» under treffene."
 

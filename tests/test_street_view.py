@@ -41,7 +41,7 @@ def test_the_key_opens_the_place_under_the_pointer(window, opened):
     move = QEvent.Type.MouseMove
     event = QMouseEvent(move, QPointF(middle), QPointF(middle), Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, NONE)
     QgsApplication.sendEvent(window.canvas.viewport(), event)
-    assert window._pointer is not None
+    assert window.workspace.pointer is not None
     window._street_action.trigger()
     [(lat, lon)] = opened
     assert 57 < lat < 72 and 4 < lon < 32  # Norge, så koordinatene er regnet om
@@ -51,7 +51,7 @@ def test_the_key_opens_the_place_under_the_pointer(window, opened):
 def test_the_button_waits_for_a_click_and_leaves_the_tool_alone(window, application, opened):
     window._split.trigger()
     tool = window.canvas.mapTool()
-    window._pointer = None
+    window.workspace.pointer = None
     window._street_action.trigger()
     assert window._street_action.isChecked() and not opened
     click(window, QPoint(100, 100))
@@ -61,14 +61,14 @@ def test_the_button_waits_for_a_click_and_leaves_the_tool_alone(window, applicat
 
 @pytest.mark.parametrize("cancel", ["Esc", "høyreklikk", "knappen"])
 def test_waiting_can_be_cancelled(window, opened, cancel):
-    window._pointer = None
+    window.workspace.pointer = None
     window._street_action.trigger()
     if cancel == "Esc":
         QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     elif cancel == "høyreklikk":
         click(window, QPoint(100, 100), RIGHT)
     else:
-        window._pointer = None
+        window.workspace.pointer = None
         window._street_action.trigger()
     assert not window._street_action.isChecked()
     click(window, QPoint(100, 100))

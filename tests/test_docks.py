@@ -83,13 +83,13 @@ def test_every_panel_can_be_minimised(window, key):
 
 
 def test_a_minimised_panel_opens_when_it_is_needed(window):
-    panel = window._panels.of(window._search)
+    panel = window._panels.of(window.workflow.search)
     panel.toggle()
-    window._search_action.trigger()
-    assert not panel.minimised and in_front(window._search)
+    window.workflow.search_action.trigger()
+    assert not panel.minimised and in_front(window.workflow.search)
     panel.hide()
-    window._search_action.trigger()
-    assert in_front(window._search)
+    window.workflow.search_action.trigger()
+    assert in_front(window.workflow.search)
 
 
 @pytest.mark.parametrize(
