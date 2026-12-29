@@ -173,8 +173,9 @@ def _palette(theme: Theme) -> QPalette:
 
 def stylesheet(t: Theme) -> str:
     return f"""
-    QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 6px 10px; spacing: 2px; }}
+    QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 4px; spacing: 2px; }}
     QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
+    #panelsbutton::menu-indicator {{ image: none; }}
     QToolButton {{ color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}
@@ -264,8 +265,6 @@ def stylesheet(t: Theme) -> str:
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 
     QStatusBar {{ background: {t.panel}; color: {t.muted}; border-top: 1px solid {t.line}; }}
-    QStatusBar QToolButton {{ padding: 2px 8px; color: {t.muted}; }}
-    QStatusBar QToolButton::menu-indicator {{ image: none; }}
     QStatusBar::item {{ border: 0; }}
     QStatusBar QLabel {{ color: {t.muted}; padding: 3px 10px; }}
     QToolTip {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; padding: 4px 6px; }}
