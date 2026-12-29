@@ -806,9 +806,11 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
     assert changed() == {7}
     panel.edit.setDate(QDate(2020, 1, 1))
     drag(window, (6600060, 100090), (6600060, 100095))
-    assert window.session.document.by_serial[1].values("DATAFANGSTDATO") == ["20200101"]
+    # Bare den nye delen av grensen får datoen, som en egen grense.
+    dates = {s: g.values("DATAFANGSTDATO") for s, g in window.session.document.by_serial.items() if g.name == "KURVE"}
+    assert dates.pop(9) == ["20200101"] and set(map(tuple, dates.values())) == {("19920601",)}
     window.undo()
-    assert window.session.document.by_serial[1].values("DATAFANGSTDATO") == ["19920601"]
+    assert 9 not in window.session.document.by_serial
 
     # En ny fil kan være tegnet etter et annet bilde.
     assert window.open(only_areas)

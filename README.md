@@ -116,7 +116,7 @@ Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og ut
 
 De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, L skjuler støttelagene, H skjuler filen din, X lar tallene slå kartlag av og på, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
-Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
+Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
 Panelene ligger på begge sider av kartet, og du kan ordne dem som du vil:
 
@@ -309,11 +309,13 @@ For FKB-AR5 kopieres datoene og opphavet til den nye grensen fra flaten. Datoene
 
 Med `--fotodato 20250614` får det du endrer denne datoen i egenskapene under `fotodato` i spesifikasjonen. For FKB-AR5 er det `DATAFANGSTDATO` og `VERIFISERINGSDATO`. Datoen settes på:
 
-- kurvene som har fått et punkt flyttet, eller er tegnet om. Datoen gjelder hele kurven, også når bare en del er ny. Kurver som bare er kortet inn eller forlenget, beholder datoen
+- den nye delen av en grense som har fått et punkt flyttet, eller er tegnet om. Grensen deles der den nye linjen skiller lag med den gamle, og resten beholder dato, opphav, kvalitet og `IDENT`. Kurver som bare er kortet inn eller forlenget, beholder datoen
 - objektet som har fått nye egenskaper
 - den nye grensen og alle delene når en flate deles
 - flaten som blir igjen når to slås sammen
 - en ny flate inni en annen og grensen rundt den, men ikke flaten rundt
+
+Den nye delen får også egenskapene under `tegnet_paa_nytt` i spesifikasjonen, som for FKB-AR5 er målemetoden `dig`, nøyaktighet 200 og synbarhet 0. Nye deler som ligger inntil hverandre og er like, slås sammen. En kurve med høyder kan ikke deles, så der gjelder verdiene hele kurven. Er ingenting valgt, deles ikke grensen.
 
 Naboflater og andre grenser beholder datoene sine, og et objekt som mangler en av egenskapene får den ikke lagt til.
 

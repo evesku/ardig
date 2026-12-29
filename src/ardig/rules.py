@@ -87,6 +87,8 @@ class Specification:
     """Egenskapene som skal ha fotodatoen når et objekt er tegnet eller vurdert på nytt."""
     registration: tuple[str, ...] = ()
     """Egenskapene som kan få en fast verdi på alt som endres. Verdiene står i ``codes``."""
+    redrawn: Mapping[str, str] = field(default_factory=dict)
+    """Egenskapene som settes på den nye delen av en grense, sammen med fotodatoen og ``registration``."""
     worklist: WorklistDefinition | None = None
     new_point: Mapping[str, str] = field(default_factory=dict)
     """Egenskapene et nytt punkt skal ha i tillegg til klassen, der flatene ikke er dannet."""
@@ -159,7 +161,7 @@ def parse_specification(
         raise SpecError(f"Ugyldig YAML: {error}") from None
     optional = {
         "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste",
-        "fritekst", "paakrevd", "valgfri",
+        "fritekst", "paakrevd", "valgfri", "tegnet_paa_nytt",
     }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
@@ -199,6 +201,7 @@ def parse_specification(
         new_boundary=_new_boundary(fields.get("ny_grense")),
         photo_dates=tuple(str(name).upper() for name in dates),
         registration=registration,
+        redrawn=_simple_values(fields.get("tegnet_paa_nytt", {}), "tegnet_paa_nytt"),
         worklist=_worklist(fields.get("arbeidsliste")),
         new_point=_simple_values(fields.get("nytt_punkt", {}), "nytt_punkt"),
         free_text=_free_text(fields.get("fritekst")),

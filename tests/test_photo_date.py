@@ -47,11 +47,17 @@ def with_photo_date(document) -> set[int]:
     return found
 
 
-def test_only_the_moved_curves_get_the_date(run):
+def test_only_the_new_part_of_the_moved_curves_gets_the_date(run):
     move = {"kurve": 1, "punkt": 3, "til": (6600060, 100090)}
-    assert with_photo_date(run("flytt", move)) == {1}
+    after = run("flytt", move)
+    assert with_photo_date(after) == {9}
+    assert after.by_serial[1].coordinates == ((0, 10000), (3000, 10200))
+    assert after.by_serial[9].coordinates == ((3000, 10200), (6000, 9000), (10000, 10000))
     node = {"kurve": 1, "punkt": 4, "til": (6600100, 100090)}
-    assert with_photo_date(run("flytt", node)) == {1, 2, 3}
+    after = run("flytt", node)
+    # Kurve 2 er bare blitt kortere, så ingenting av den er nytt.
+    new = [after.by_serial[serial].coordinates for serial in sorted(with_photo_date(after))]
+    assert new == [((6000, 9900), (10000, 9000)), ((10000, 20000), (10000, 9000))]
     assert with_photo_date(run("flytt", move, photo_date=None)) == set()
 
 
@@ -104,7 +110,7 @@ def having(document, name, value) -> set[int]:
 def test_origin_and_method_follow_the_same_objects():
     chosen = {"OPPHAV": "komm", "KLASSIFISERINGSMETODE": "sOrto"}
     after = registered("flytt", {"kurve": 1, "punkt": 3, "til": (6600060, 100090)}, chosen)
-    assert having(after, "OPPHAV", "komm") == {1} and having(after, "KLASSIFISERINGSMETODE", "sOrto") == set()
+    assert having(after, "OPPHAV", "komm") == {9} and having(after, "KLASSIFISERINGSMETODE", "sOrto") == set()
     assert with_photo_date(after) == set()
     line = (6600030, 99990, 6600030, 100110)
     after = registered("del", {"flate": 5, "linje": line}, chosen, PHOTO)
@@ -143,7 +149,7 @@ def test_registration_on_the_command_line(tmp_path):
         main([*move, "OPPHAV"])
     assert not out.exists()
     assert main([*move, "opphav=komm"]) == 0
-    assert having(Document.read(out), "OPPHAV", "komm") == {1}
+    assert having(Document.read(out), "OPPHAV", "komm") == {9}
 
 
 def test_command_line(tmp_path, capsys):
@@ -153,7 +159,7 @@ def test_command_line(tmp_path, capsys):
     assert main([*move, "--fotodato", "20250614"]) == 2
     assert not out.exists()
     assert main([*move, "--fotodato", "20250614", "--spesifikasjon", "fkb-ar5"]) == 0
-    assert with_photo_date(Document.read(out)) == {1}
+    assert with_photo_date(Document.read(out)) == {9}
     for bad in ("2025-06-14", "20250231"):
         with pytest.raises(SystemExit):
             main([*move, "--fotodato", bad])
