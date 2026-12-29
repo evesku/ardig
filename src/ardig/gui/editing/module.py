@@ -107,6 +107,7 @@ class Editing(Module):
             key="del",
             default="D",
             checkable=True,
+            mode=True,
         )
         self.merge = add(
             "Slå sammen",
@@ -116,6 +117,7 @@ class Editing(Module):
             key="sla_sammen",
             default="S",
             checkable=True,
+            mode=True,
         )
         self.redraw = add(
             "Tegn om",
@@ -125,6 +127,7 @@ class Editing(Module):
             key="tegn_om",
             default="T",
             checkable=True,
+            mode=True,
         )
         self.island = add(
             "Ny flate",
@@ -134,6 +137,7 @@ class Editing(Module):
             key="ny_flate",
             default="F",
             checkable=True,
+            mode=True,
         )
         self.boundary = add(
             "Ny grense",
@@ -143,6 +147,7 @@ class Editing(Module):
             key="ny_grense",
             default="G",
             checkable=True,
+            mode=True,
         )
         self.new_point = add(
             "Nytt punkt",
@@ -152,6 +157,7 @@ class Editing(Module):
             key="nytt_punkt",
             default="N",
             checkable=True,
+            mode=True,
         )
         self.drawing_actions = (self.split, self.merge, self.redraw, self.island, self.boundary, self.new_point)
         self.delete = add(

@@ -22,7 +22,7 @@ from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTabBar, QToolButton, QTreeWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTabBar, QTreeWidget  # noqa: E402
 
 from ardig.gui.files import backup, progress  # noqa: E402
 from ardig.gui.view import style  # noqa: E402
@@ -732,33 +732,6 @@ def test_split_and_merge_replace_each_other(window, only_areas):
     window.editing.merge.trigger()
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert window.canvas.mapTool() is window.editing.move_tool and window.workspace.selected is not None
-
-
-@pytest.mark.parametrize("size", [0, 13, 18])
-@pytest.mark.parametrize("name, all_texts", [("_bar", 9), ("_view_bar", 13)])
-def test_every_button_fits_in_the_toolbar(window, name, all_texts, size):
-    """Skriften er ulik fra maskin til maskin, og bestemmer hvor mange knapper som får tekst."""
-    bar, texts = getattr(window, name), []
-    if size:
-        bar.setStyleSheet(f"QToolButton {{ font-size: {size}px; }}")
-    for width in range(900, 2801, 50):
-        window.resize(width, 700)
-        QgsApplication.processEvents()
-        buttons = [bar.widgetForAction(action) for action in bar.actions() if action.isVisible()]
-        assert all(button.isVisible() for button in buttons), width
-        texts.append(sum(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for b in buttons if isinstance(b, QToolButton)))
-    assert texts == sorted(texts) and texts[0] < texts[-1] == all_texts
-
-
-def test_tools_of_the_same_kind_are_together(window):
-    def names(bar):
-        return {bar.widgetForAction(action).defaultAction() for action in bar.actions() if not action.isSeparator() and action.text()}
-
-    changes, views = names(window._bar), names(window._view_bar)
-    assert {window.editing.split, window.editing.merge, window.editing.redraw, window.editing.island, window.editing.form} <= changes
-    assert views == {action for group in window._views for action in group} and not changes & views
-    inside = {button.defaultAction() for button in window.canvas.findChildren(QToolButton)}
-    assert {window.view.zoom_in, window.view.zoom_out, window.view.zoom_all} <= inside and not inside & (changes | views)
 
 
 def test_marks_follow_split_surfaces(window, only_areas):

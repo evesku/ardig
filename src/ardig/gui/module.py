@@ -34,6 +34,8 @@ class Function:
     """En fast tast som virker i tillegg."""
     listed: bool = True
     """Om den står i menyen til modulen."""
+    mode: bool = False
+    """Om den er på til brukeren avslutter den. Da er knappen til modulen framhevet."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,7 @@ class Module(QObject):
         checked: bool = False,
         repeats: bool = True,
         listed: bool = True,
+        mode: bool = False,
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
         action = QAction(text, self.parent(), triggered=lambda: call())
@@ -86,7 +89,7 @@ class Module(QObject):
         action.setCheckable(checkable)
         action.setChecked(checked)
         action.setAutoRepeat(repeats)
-        self.functions.append(Function(action, icon, key, default, alternative, listed))
+        self.functions.append(Function(action, icon, key, default, alternative, listed, mode))
         return action
 
     @property

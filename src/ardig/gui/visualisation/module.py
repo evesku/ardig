@@ -152,6 +152,7 @@ class Visualisation(Module):
             key="street_view",
             default="Æ",
             checkable=True,
+            mode=True,
             repeats=False,
         )
         self.pick_layers = add(
@@ -161,6 +162,7 @@ class Visualisation(Module):
             key="velg_kartlag",
             default="X",
             checkable=True,
+            mode=True,
         )
         self.hide_file = add(
             "Skjul filen",

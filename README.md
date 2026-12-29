@@ -63,7 +63,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 «Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
 
-Er alle flatene dannet, heter knappen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
+Er alle flatene dannet, heter funksjonen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
 
 Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
 
@@ -103,7 +103,7 @@ På kommandolinjen skriver `ardig-sosi topologi fil.sos` ut feilene og rettingen
 
 ### Påvisninger fra en kontroll
 
-Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og uten flater. Tegnforklaringen viser dem som er i bruk, og knappen «Merknader» skjuler dem.
+Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og uten flater. Tegnforklaringen viser dem som er i bruk, og «Merknader» skjuler dem.
 
 | Egenskap | I kartet |
 | --- | --- |
@@ -120,20 +120,16 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Knappene er samlet etter hva de gjør:
+Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å se funksjonene, hurtigtastene og panelene i den. **Alt+1** til **Alt+7** åpner dem fra tastaturet, og tasten står ved hver modul. Velg en funksjon med piltastene og Enter, eller trykk tasten til en annen modul for å bytte. Modulen er framhevet mens et verktøy fra den er på.
 
-- **Øverste linje endrer dataene:** filen, angre og verktøyene for å tegne og dele. Til høyre står pluginene, hurtigtastene og lyst eller mørkt vindu.
-- **Linjen under endrer bare hva du ser:** først hvordan flatene vises («Bare grenser» og «Uten flater»), så det som står i kartet (signaturer, arealtall, strenger, punkter og merknader), så forklaringene («Støttelaginfo» og «Tegnforklaring»), og til slutt bildene ved siden av kartet («Sammenlign» og «3D») og «Street View». «Paneler» står til høyre.
-- **I hjørnet av kartet** er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
-
-I et smalt vindu får noen av knappene bare ikon og tast. Hold pekeren over for å se navnet.
+Nederst til høyre står navnet på filen, om den er endret, og et kryss som lukker den. I hjørnet av kartet er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
 
 Panelene ligger på begge sider av kartet, og du kan ordne dem som du vil:
 
 - **Minimere:** Klikk på overskriften, så er bare den igjen. Et nytt klikk åpner panelet.
 - **Flytte:** Dra i overskriften. Et felt viser hvor panelet havner. Slipp det over eller under et annet panel, midt på det for å få det som fane, eller langs en kant av kartet. Esc avbryter.
 - **Endre størrelse:** Dra i streken mellom panelene, eller mellom panelene og kartet.
-- **Vise og skjule:** Krysset skjuler panelet. «Paneler» øverst til høyre, på linjen for visning, viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
+- **Vise og skjule:** Krysset skjuler panelet. «Paneler» i modulen «Innstillinger» viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
 - **Uten å dra:** De tre prikkene i overskriften har de samme valgene. Der kan panelet også bli et eget vindu.
 
 Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» henter det første tilbake.
@@ -144,7 +140,7 @@ Signaturen for arealtype, treslag, bonitet og grunnforhold står midt i hver fla
 
 Arealet i dekar står under signaturen eller et annet sted i flaten der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
-Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
+Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og «Merknader» skjuler omrissene.
 
 Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produksjonen. Den lagres i egenskapen `STRENG` på samme nivå som arealtypen:
 
@@ -265,7 +261,7 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 
 ### Moduler i kartvinduet
 
-Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og panelene i den. Knappene og hurtigtastene ellers i vinduet gjør det samme som før.
+Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og panelene i den. Knappene i panelene og hurtigtastene gjør det samme.
 
 | Modul | Innhold | Kode |
 | --- | --- | --- |
@@ -279,7 +275,7 @@ Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og pan
 
 - **[Arbeidsflaten](src/ardig/gui/workspace.py)** har filen som er åpen, kartet og det som er valgt. Modulene kjenner den, men ikke hverandre.
 - **[Module](src/ardig/gui/module.py)** er formen en modul har. Den melder inn funksjoner med ikon og hurtigtast, og paneler, og får vite når en fil åpnes, endres eller lukkes.
-- **[Vinduet](src/ardig/gui/window.py)** setter modulene sammen, og bestemmer hvor knappene og panelene ligger.
+- **[Vinduet](src/ardig/gui/window.py)** setter modulene sammen, og bestemmer hvor panelene ligger.
 - **[test_modules.py](tests/test_modules.py)** sier hvilken modul hver fil hører til, og stopper avhengigheter på tvers.
 
 En ny modul legges til i `self.modules` i vinduet, og panelene får plass i `PLACES`. Da kommer den også i raden til venstre.
@@ -423,7 +419,7 @@ En plugin er en Python-modul med funksjonen `register(registry)`. Den kan legge 
 - **Kontroller** som ser på ett objekt om gangen, for eksempel arealet til en flate.
 - **Regeltyper** og **spesifikasjoner** i YAML.
 
-I kartvinduet ligger verktøyene under knappen «Plugin» øverst til høyre. «Legg til plugin …» laster en Python-fil, og husker den til neste gang. ARDig lager et skjema av parameterne til verktøyet. Med `pick` kan en verdi hentes ved å klikke i kartet:
+I kartvinduet ligger verktøyene under «Plugin» i modulen «Innstillinger». «Legg til plugin …» laster en Python-fil, og husker den til neste gang. ARDig lager et skjema av parameterne til verktøyet. Med `pick` kan en verdi hentes ved å klikke i kartet:
 
 | `pick` | Brukeren klikker på | `count` | Verdien |
 | --- | --- | --- | --- |

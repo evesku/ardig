@@ -210,20 +210,3 @@ def test_a_layout_that_cannot_be_read_gives_the_standard(window):
 def test_registration_belongs_to_the_properties(window):
     properties = window.settings.panels.all["egenskaper"]
     assert properties.isAncestorOf(window.editing.surface) and properties.isAncestorOf(window.editing.registration)
-
-
-def test_layout_saved_before_the_view_bar_keeps_both_bars(window):
-    """Oppsettet på maskinen til brukeren kan være lagret før linjen for visning fantes."""
-    bar, view = window._bar, window._view_bar
-    window.removeToolBar(view)
-    window.settings.panels.save()
-    other = Window()
-    other.resize(1422, 700)
-    other.show()
-    QTest.qWait(20)
-    try:
-        assert other._bar.isVisible() and other._view_bar.isVisible()
-        assert other._view_bar.y() >= other._bar.geometry().bottom()
-        assert other._view_bar.width() == other._bar.width() == other.width()
-    finally:
-        delete_window(other)
