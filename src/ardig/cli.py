@@ -6,10 +6,12 @@ import argparse
 import re
 import sys
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .evaluation import evaluate, run_tool
 from .extensions import ExtensionError, Registry, Tool, load_registry
+from .faults import TOLERANCE, find_faults
 from .rules import SpecError
 from .sosi import Document, SosiError
 from .topology import EditRejected
@@ -40,6 +42,8 @@ def main(argv: list[str] | None = None) -> int:
             return _overview(registry)
         if args.command == "kontroll":
             return _control(args, registry)
+        if args.command == "topologi":
+            return _topology(args)
         return _run(args, registry)
     except EditRejected as error:
         print("Endringen ble avvist, og ingen fil er skrevet:", file=sys.stderr)
@@ -60,6 +64,11 @@ def _parser(common: argparse.ArgumentParser, registry: Registry) -> argparse.Arg
     control = commands.add_parser("kontroll", help="les filen og kontroller den")
     control.add_argument("fil", type=Path)
     control.add_argument("--spesifikasjon", help=f"kontroller også reglene i {specifications}")
+    topology = commands.add_parser("topologi", help="finn feil i topologien, og rettingene som er mulige")
+    topology.add_argument("fil", type=Path)
+    topology.add_argument(
+        "--toleranse", type=_metres, default=TOLERANCE, metavar="METER", help="hvor stor en glippe kan være"
+    )
     for tool in registry.tools.values():
         _add_tool(commands, tool, specifications)
     return parser
@@ -97,6 +106,16 @@ def _add_tool(commands, tool: Tool, specifications: str) -> None:
         metavar="NAVN=VERDI",
         help="sett for eksempel OPPHAV på det som endres. Krever --spesifikasjon",
     )
+
+
+def _metres(text: str) -> Decimal:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal("NaN")
+    if not value.is_finite() or value < 0:
+        raise argparse.ArgumentTypeError(f"{text} er ikke en lengde")
+    return value
 
 
 def _pair(text: str) -> tuple[str, str]:
@@ -168,6 +187,18 @@ def _control(args: argparse.Namespace, registry: Registry) -> int:
         for problem in found:
             print(f"  {problem}")
     return 0 if same and not result.geometry and not result.rules else 1
+
+
+def _topology(args: argparse.Namespace) -> int:
+    document = Document.read(args.fil)
+    faults = find_faults(document, args.toleranse)
+    print(f"Feil i topologien: {len(faults)}")
+    for fault in faults:
+        north, east = document.to_world(fault.ne)
+        print(f"  {fault.kind.name}: {fault.message}, ved {north:.2f} {east:.2f}")
+        for fix in fault.fixes:
+            print(f"    {fix.label}: --retting {' '.join(map(str, fix.steps))}")
+    return 1 if faults else 0
 
 
 def _overview(registry: Registry) -> int:

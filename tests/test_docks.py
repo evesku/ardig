@@ -15,7 +15,7 @@ from ardig.gui.docks import BOTTOM, HEADER, LEFT, RIGHT, STATE, TOP  # noqa: E40
 from ardig.gui.window import Window  # noqa: E402
 
 BUTTON = Qt.MouseButton.LeftButton
-LISTS = ["arbeidsliste", "skanning", "merknader", "sok"]
+LISTS = ["arbeidsliste", "skanning", "merknader", "sok", "topologi"]
 START = {LEFT: [LISTS, ["kartlag"]], RIGHT: [["egenskaper"], ["hurtigklasser"]], TOP: [], BOTTOM: []}
 
 
