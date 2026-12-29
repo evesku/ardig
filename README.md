@@ -183,7 +183,7 @@ Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flyt
 
 ### Kartlag
 
-Under «Kartlag» kan du slå på kart fra Kartverket, og legge til egne lag å støtte deg til: datasett fra filer med «Legg til fil …», og kart fra andre tjenester med «WMS/WMTS …». Lagene er bare til å se på, og ARDig endrer dem aldri. SOSI-filen du redigerer, må oppgi EUREF89 UTM som koordinatsystem.
+Under «Kartlag» kan du slå på flybilder fra Norge i bilder, og legge til egne lag å støtte deg til: datasett fra filer med «Legg til fil …», og kart fra andre tjenester med «WMS/WMTS …». Lagene er bare til å se på, og ARDig endrer dem aldri. SOSI-filen du redigerer, må oppgi EUREF89 UTM som koordinatsystem.
 
 - **Filer:** GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre formater QGIS kan lese. Har filen flere lag, velger du hvilke du vil ha. Lagene flyttes til koordinatsystemet i SOSI-filen din. Buer i SOSI-filer vises ikke.
 - **Filen du jobber i** står i listen med filnavnet. Fjern haken, eller trykk **H**, for å skjule alt som er tegnet fra den. Mens den er skjult, kan du flytte kartet og se på de andre lagene, men ikke velge, endre eller godkjenne noe. Den vises alltid når du åpner en fil. Vil du bare ha bort fargene, bruker du «Bare grenser» (B).
@@ -194,7 +194,7 @@ Under «Kartlag» kan du slå på kart fra Kartverket, og legge til egne lag å 
 - **Under pekeren:** Boksen nede til venstre viser hva lagene fra filer sier der pekeren er. Kodene for AR5 vises med navn. **I** slår boksen av og på.
 - **L** skjuler alle lagene du har lagt til, og viser dem igjen.
 
-ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og WMTS kommer fra QGIS, og viser tilkoblingene du har lagret i standardprofilen der.
+ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og WMTS kommer fra QGIS, og viser tilkoblingene du har lagret i standardprofilen der. Kartene fra Kartverket finner du på `https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml`.
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.
 

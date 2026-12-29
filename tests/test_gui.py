@@ -1,6 +1,7 @@
 """Kartvinduet, styrt med mus og tastatur. Hoppes over uten QGIS."""
 
 import gc
+import json
 import os
 import subprocess
 import sys
@@ -1577,12 +1578,16 @@ def item_named(panel, name):
     return item
 
 
-def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
-    monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
+def add_tiles(panel, server):
+    tiles = f"crs=EPSG:25833&format=image/png&layers=topograatone&styles=default&tileMatrixSet=utm33n&url={server}"
+    panel.add("Gråtonekart", f"{tiles}/WMTSCapabilities.xml")
+
+
+def test_tiles_lie_under_the_surfaces(window, server):
     panel = window._background
     assert panel.layers == [] and window._layers.surfaces.opacity() == 1
-    item_named(panel, "Kartverket, gråtone").setCheckState(Qt.CheckState.Checked)
-    assert message(window) == "Viser Kartverket, gråtone"
+    add_tiles(panel, server)
+    assert message(window) == "Viser Gråtonekart"
     assert window.canvas.layers()[-1].crs().authid() == "EPSG:25833"
     assert window._layers.surfaces.opacity() == pytest.approx(0.4)
     assert color_at(window, 6600130, 100100) == WMTS_COLOR
@@ -1592,14 +1597,25 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     # Kartet er på igjen neste gang en fil åpnes.
     assert window.open(FILE)
     assert len(panel.layers) == 1
-    item_named(panel, "Kartverket, gråtone").setCheckState(Qt.CheckState.Unchecked)
+    item_named(panel, "Gråtonekart").setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
     assert len(window.canvas.layers()) == 6
 
 
-def test_only_the_boundaries_are_left_with_one_key(window, server, monkeypatch):
-    monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
-    window._background._list.findItems("Kartverket, gråtone", Qt.MatchFlag.MatchExactly)[0].setCheckState(Qt.CheckState.Checked)
+def test_the_old_kartverket_maps_are_gone_from_a_saved_list(window):
+    settings, old = QgsSettings(), ["Kartverket, gråtone", "Kartverket, farger"]
+    assert window._background._list.count() == 2  # Filen og Norge i bilder.
+    settings.setValue(background.SOURCES, json.dumps([["Mitt kart", "url=mitt", "wms", ""], ["Eldre", "url=eldre"]]))
+    settings.setValue(background.VISIBLE, json.dumps([old[1], "url=mitt"]))
+    settings.setValue(background.ORDER, json.dumps(["url=mitt", old[0], "Flatene i filen", old[1], "Norge i bilder", "url=eldre"]))
+    panel = background.BackgroundPanel(window.canvas)
+    assert [(source.name, on) for source, on in panel._sources()] == [
+        ("Mitt kart", True), ("Flatene i filen", True), ("Norge i bilder", False), ("Eldre", False)
+    ]
+
+
+def test_only_the_boundaries_are_left_with_one_key(window, server):
+    add_tiles(window._background, server)
     inside, boundary = (6600080, 100030), (6600000, 100030)
     assert color_at(window, *inside) != WMTS_COLOR
     before = [layer.id() for layer in window.canvas.layers()]
