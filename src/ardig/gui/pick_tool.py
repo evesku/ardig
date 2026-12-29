@@ -9,8 +9,8 @@ from qgis.PyQt.QtGui import QColor
 
 from ..session import Session
 from ..sosi import Document
+from .common import ALLOWED, REACH, REJECTED
 from .layers import DocumentLayers
-from .move_tool import ALLOWED, REACH, REJECTED
 from .redraw_tool import changed_segments
 from .vertices import VertexFinder
 

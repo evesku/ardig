@@ -11,9 +11,8 @@ from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSig
 from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
+from .common import ADDING, Choice
 from .heights import MODELS, SYSTEMS, Heights, HeightService, np
-from .move_tool import ADDING
-from .properties_panel import Choice
 from .scene import Camera, Scene, SceneError, distance_for, place_at, project
 
 WAIT = 250

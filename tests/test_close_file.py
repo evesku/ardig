@@ -23,11 +23,11 @@ def state(window) -> dict:
     return {
         "knapper": {key: (c.action.isEnabled(), c.action.isVisible()) for key, c in window.shortcuts.commands.items()},
         "paneler": [(p.name, p.status, p.shown, p.visibleRegion().isEmpty()) for p in panels],
-        "arbeidsliste": (window._worklist_panel._title.text(), window._worklist_panel.status.text()),
-        "arbeid": window._worklist_panel._bar.value(),
-        "skanning": (window._scan_panel.status.text(), window._scan_panel.overview.isVisibleTo(window)),
+        "arbeidsliste": (window.workflow.worklist_panel._title.text(), window.workflow.worklist_panel.status.text()),
+        "arbeid": window.workflow.worklist_panel._bar.value(),
+        "skanning": (window.workflow.scan_panel.status.text(), window.workflow.scan_panel.overview.isVisibleTo(window)),
         "merknader": window._remarks_list.count,
-        "treff": len(window._search.hits),
+        "treff": len(window.workflow.search.hits),
         "klasser": window._quick.list.count(),
         "tegnforklaring": window._legend.count(),
         "registrering": (window._registration.use.isEnabled(), len(window._registration.choices)),
@@ -56,9 +56,9 @@ def test_window_looks_as_before_a_file_was_opened(window, application):
     fresh.dispose()
     fresh.deleteLater()
     window._island.trigger()
-    window._scan_action.trigger()
-    window._search.field.setText("fulldyrka")
-    window._search.search()
+    window.workflow.scan_action.trigger()
+    window.workflow.search.field.setText("fulldyrka")
+    window.workflow.search.search()
     QTest.mouseClick(window._file.button, Qt.MouseButton.LeftButton)
     application.processEvents()
     assert window.session is None and window.isVisible()

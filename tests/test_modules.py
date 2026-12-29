@@ -1,0 +1,95 @@
+"""Grensene mellom modulene i ARDig. Leser bare importene, så QGIS trengs ikke."""
+
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent / "src" / "ardig"
+
+MODULES = {
+    # Virker uten QGIS, og kjenner ingen moduler.
+    "kjerne": """__init__ builtin cli details evaluation extensions faults form island loose merge newparts properties
+        redraw repair rules session sosi split topology""",
+    # Det flere moduler i vinduet deler.
+    "felles": "gui.__init__ gui.common gui.keys gui.theme gui.vertices",
+    # Filen som er åpen og det som er valgt, og formen modulene har.
+    "arbeidsflate": "gui.module gui.workspace",
+    "filer": "gui.backup gui.progress",
+    "redigering": """gui.island_tool gui.line_tool gui.loose_tools gui.merge_tool gui.move_tool gui.pick_tool
+        gui.properties_panel gui.quick_classes gui.redraw_tool gui.registration_panel gui.split_tool""",
+    "kontroll": "gui.remarks_panel gui.topology_panel",
+    "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.module
+        gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
+    "visning": "fysak gui.control_layers gui.layers gui.panels gui.signatures gui.style",
+    "visualisering": """gui.background gui.compare_panel gui.heights gui.nib gui.projects gui.relief_panel gui.scene
+        gui.street_view gui.support""",
+    "innstillinger": "gui.docks gui.extension_tools gui.shortcuts gui.tool_form",
+    # Setter modulene sammen, og kan bruke alt.
+    "vindu": "gui.__main__ gui.redrawing gui.window",
+}
+OWNER = {file: module for module, files in MODULES.items() for file in files.split()}
+SHARED = {
+    "kjerne": set(),
+    "felles": {"kjerne"},
+    "visning": {"kjerne", "felles"},
+    "arbeidsflate": {"kjerne", "felles", "visning"},
+}
+"""Det disse kan bruke. De andre modulene kan bruke alle fire, men ikke hverandre."""
+
+EXCEPTIONS = {
+    # Panelet «Egenskaper» ligger sammen med tegnforklaringen til Redigering er skilt ut.
+    ("gui.panels", "gui.properties_panel"),
+    # Utvidelser bruker det samme verktøyet i kartet som Redigering.
+    ("gui.extension_tools", "gui.pick_tool"),
+}
+"""Avhengigheter fra før modulene fantes. Listen skal bare bli kortere."""
+
+
+def files() -> dict[str, Path]:
+    return {".".join(path.relative_to(ROOT).with_suffix("").parts): path for path in ROOT.rglob("*.py")}
+
+
+def imports(name: str, path: Path, known) -> set[str]:
+    """Filene i ARDig som denne filen importerer, også inni funksjoner."""
+    found = set()
+    for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+        if isinstance(node, ast.Import):
+            targets = [alias.name.split(".") for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = ["ardig", *name.split(".")][: -node.level] if node.level else []
+            base += node.module.split(".") if node.module else []
+            targets = [[*base, alias.name] for alias in node.names]
+        else:
+            continue
+        for package, *rest in targets:
+            if package != "ardig":
+                continue
+            # Det siste leddet kan være en fil, en pakke eller et navn i filen.
+            for parts in (rest, [*rest, "__init__"], rest[:-1], [*rest[:-1], "__init__"]):
+                if ".".join(parts) in known:
+                    found.add(".".join(parts))
+                    break
+    return found - {name}
+
+
+def test_every_file_belongs_to_a_module():
+    assert files().keys() == OWNER.keys()
+
+
+def test_modules_only_use_what_they_may():
+    known = files()
+    crossing = set()
+    for name, path in known.items():
+        module = OWNER[name]
+        if module == "vindu":
+            continue
+        allowed = SHARED.get(module, SHARED.keys()) | {module}
+        crossing |= {(name, used) for used in imports(name, path, known) if OWNER[used] not in allowed}
+    assert crossing == EXCEPTIONS
+
+
+def test_the_core_does_not_need_qgis():
+    for name, path in files().items():
+        if name.startswith("gui"):
+            continue
+        lines = path.read_text("utf-8").splitlines()
+        assert not [line for line in lines if line.split()[:1] in (["import"], ["from"]) and "qgis" in line], name

@@ -10,9 +10,9 @@ from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSig
 from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPen
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
+from .common import Choice
 from .nib import NibLogin
 from .projects import Project, ProjectService, pick
-from .properties_panel import Choice
 
 WAIT = 250
 """Millisekunder kartet skal ligge i ro før det hentes noe nytt."""

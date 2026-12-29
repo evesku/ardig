@@ -64,7 +64,7 @@ def test_escape_drops_the_text(opened):
     click(opened, *FIELD)
     write(opened, "feil", Qt.Key.Key_Escape)
     assert opened._surface.text.text() == "" and not opened.session.can_undo and opened.canvas.hasFocus()
-    assert opened._chosen
+    assert opened.workspace.chosen
 
 
 def test_unfinished_text_is_kept_when_the_user_goes_on(opened, tmp_path):
@@ -102,13 +102,13 @@ def test_text_is_shown_under_the_pointer_and_found(opened):
     write(opened, "sjekk grensen")
     renderer = opened._layers.controls.marks.renderer()
     assert [category.value() for category in renderer.categories()] == ["tekst"]
-    opened._select(None)
+    opened.workspace.select(None)
     move_mouse(opened, FIELD)
     assert "sjekk grensen" in shown(opened)
-    opened._search.field.setText("streng = *")
-    opened._search.search()
-    opened._select_hits.trigger()
-    assert [opened.session.document.groups[i].serial for i in opened._chosen] == [5]
+    opened.workflow.search.field.setText("streng = *")
+    opened.workflow.search.search()
+    opened.workflow.select_hits.trigger()
+    assert [opened.session.document.groups[i].serial for i in opened.workspace.chosen] == [5]
 
 
 def test_text_on_a_point_without_a_surface(loose):  # noqa: F811

@@ -9,13 +9,16 @@ bestemmer hva som skal skje.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 
 from .rules import FreeText, Specification, object_value
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote, unquote
 from .topology import Problem
+
+QUALITY = ("DATAFANGSTMETODE", "NØYAKTIGHET", "SYNBARHET")
+"""Rekkefølgen når verdiene står rett etter ..KVALITET, som i eldre filer."""
 
 PROTECTED = {"REF", "OBJTYPE", "KP", *COORDINATE_NAMES}
 
@@ -267,3 +270,23 @@ def _value_token(group: Group, name: str) -> Token:
     if names > 1 or len(found) != 1:
         raise SosiError(f"{group}: {name} må ha nøyaktig én verdi for å kunne endres")
     return found[0]
+
+
+def group_values(group: Group) -> Iterator[tuple[str, tuple[str, ...]]]:
+    """Egenskapene til objektet, uten koordinater og det som står på hvert punkt."""
+    found: dict[str, list[str]] = {}
+    name, inside = "", False
+    for token in group.tokens[1:]:
+        if token.kind == "name":
+            level = token.level
+            if level <= 2:
+                inside = token.name in COORDINATE_NAMES or token.name == "REF"
+            name = "" if inside else token.name
+            if name:
+                found.setdefault(name, [])  # ..IDENT har bare underegenskaper, men finnes likevel
+        elif name:
+            found[name].append(unquote(token.text))
+    for part, value in zip(QUALITY, found.get("KVALITET", ())):
+        found.setdefault(part, [value])
+    for name, values in found.items():
+        yield name, tuple(values)

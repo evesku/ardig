@@ -11,8 +11,8 @@ from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from ..evaluation import FAILURES, ToolRun
 from ..session import Session
 from ..topology import EditRejected
+from .common import ALLOWED, REACH, REJECTED, reason
 from .layers import DocumentLayers
-from .move_tool import ALLOWED, REACH, REJECTED, _reason
 from .vertices import VertexFinder
 
 
@@ -155,7 +155,7 @@ class LineTool(QgsMapTool):
             result = self.run(self.path())
         except FAILURES as error:
             self._preview(self.path())
-            self.message.emit(f"{self.REFUSED}. {_reason(error)}")
+            self.message.emit(f"{self.REFUSED}. {reason(error)}")
             return
         self.cancel()
         self.finished.emit(result)
@@ -206,7 +206,7 @@ class LineTool(QgsMapTool):
             if isinstance(error, EditRejected):
                 color = REJECTED
             if len(line) > 1:
-                self.message.emit(_reason(error))
+                self.message.emit(reason(error))
         self.valid = result is not None
         self._band.reset(Qgis.GeometryType.Line)
         self._band.setStrokeColor(color)

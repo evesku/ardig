@@ -13,12 +13,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import partial
 
-from qgis.PyQt.QtCore import QRectF, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QPainter, QPen
-from qgis.PyQt.QtWidgets import QComboBox, QGridLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
 from ..details import CODE, DATE, LONGEST, NUMBER, TEXT, kind_of, leaf, shown
 from ..rules import AllowedCombinations, Specification
+from .common import Choice, frame_missing
 
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
 DETAIL_TITLES = {
@@ -32,37 +32,11 @@ DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT = 31, 18, 18
 LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
 MISSING, SOME_MISSING, OPTIONAL = "Mangler", "Mangler på noen", "Valgfri"
-MISSING_COLOR = QColor("#e5484d")
-"""Rammen rundt et påkrevd felt uten verdi. Fargen synes både i lyst og mørkt utseende."""
 
 
 def with_code(name: str | None, code: str) -> str:
     """Navnet med koden bak, som «Innmarksbeite (23)». Bare koden når den ikke har noe navn."""
     return f"{name} ({code})" if name else code
-
-
-def _frame(field: QWidget) -> None:
-    """Tegn rød ramme oppå feltet. En ramme i stilarket ville endret resten av listen også."""
-    painter = QPainter(field)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(QPen(MISSING_COLOR, 2))
-    painter.drawRoundedRect(QRectF(field.rect()).adjusted(1, 1, -1, -1), 5, 5)
-    painter.end()
-
-
-class Choice(QComboBox):
-    """``missing`` er sann når egenskapen er påkrevd, og minst ett av objektene ikke har den."""
-
-    missing = False
-
-    def paintEvent(self, event) -> None:
-        super().paintEvent(event)
-        if self.missing:
-            _frame(self)
-
-    def wheelEvent(self, event) -> None:
-        # Hjulet skal rulle panelet, ikke endre egenskaper.
-        event.ignore()
 
 
 class TextField(QLineEdit):
@@ -98,7 +72,7 @@ class TextField(QLineEdit):
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         if self.missing:
-            _frame(self)
+            frame_missing(self)
 
     @property
     def old(self) -> str:

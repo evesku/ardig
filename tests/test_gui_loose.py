@@ -63,10 +63,10 @@ def test_every_sign_is_in_the_font_that_comes_with_ardig(loose):
 
 
 def test_points_are_found_and_selected_from_a_search(loose):
-    loose._search.field.setText("fulldyrka jord")
-    loose._search.search()
-    loose._select_hits.trigger()
-    assert [loose.session.document.groups[i].serial for i in loose._chosen] == [3]
+    loose.workflow.search.field.setText("fulldyrka jord")
+    loose.workflow.search.search()
+    loose.workflow.select_hits.trigger()
+    assert [loose.session.document.groups[i].serial for i in loose.workspace.chosen] == [3]
 
 
 def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):
@@ -110,7 +110,7 @@ def test_new_point_needs_a_class_and_can_be_deleted(loose):
     assert set(points(loose)) == {3, 4}
     assert loose.session.document.by_serial[4].values("ARTYPE") == ["22"]
     QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
-    loose._select(loose.session.document.groups.index(loose.session.document.by_serial[4]))
+    loose.workspace.select(loose.session.document.groups.index(loose.session.document.by_serial[4]))
     loose._delete.trigger()
     assert set(points(loose)) == {3}
     loose._delete.trigger()
@@ -126,9 +126,9 @@ def test_new_boundary_is_drawn_and_deleted(loose):
     QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
     assert not loose._boundary.isChecked()
     click(loose, 6600050, 100080)
-    assert loose._curve == new[0].serial
+    assert loose.workspace.curve == new[0].serial
     loose._delete.trigger()
-    assert new[0].serial not in loose.session.document.by_serial and loose._curve is None
+    assert new[0].serial not in loose.session.document.by_serial and loose.workspace.curve is None
 
 
 def test_forming_reports_places_and_can_be_undone(loose):
@@ -175,12 +175,12 @@ def test_surfaces_are_dissolved_and_formed(window):
 
 
 def test_worklist_and_scan_work_without_surfaces(loose):
-    loose._worklist_panel.suggestion.click()
+    loose.workflow.worklist_panel.suggestion.click()
     document = loose.session.document
-    assert document.groups[loose._selected].serial == 3
-    loose._scan_action.trigger()
-    assert loose._scan.cells and loose._scan.share == 0
-    loose._scan_action.trigger()
+    assert document.groups[loose.workspace.selected].serial == 3
+    loose.workflow.scan_action.trigger()
+    assert loose.workflow.scan.cells and loose.workflow.scan.share == 0
+    loose.workflow.scan_action.trigger()
 
 
 def test_dissolved_file_is_saved_and_opened(window, tmp_path):

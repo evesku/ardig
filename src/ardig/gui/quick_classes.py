@@ -29,7 +29,8 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..rules import AllowedCombinations, Specification
-from .panels import PROPERTIES, FittedList, swatch
+from .common import FittedList
+from .panels import PROPERTIES, swatch
 from .properties_panel import PropertyEditor
 from .style import AREA_TYPES
 

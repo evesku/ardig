@@ -263,6 +263,16 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 - **Ugyldige endringer avvises.** Flatene som berøres kontrolleres for brudd i avgrensningen, kryssende grenser, øyer utenfor flaten og feilplassert representasjonspunkt.
 - **Bare det som endres kontrolleres.** En flytting tolker bare de berørte gruppene på nytt, og en flate som var gyldig kontrolleres bare rundt punktet. Kjør `check` når filen åpnes, så er alle flatene kontrollert på forhånd. Kartvinduet kaller også `gc.freeze()` da, ellers kan Pythons minneopprydding gi korte stopp i store filer.
 
+### Moduler i kartvinduet
+
+Funksjonene er i ferd med å bli delt i moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Arbeidsflyt, med søk, arbeidsliste og skanning, er den første som er skilt ut, og ligger i [gui/workflow](src/ardig/gui/workflow). De andre ligger fortsatt delvis i [window.py](src/ardig/gui/window.py).
+
+- **[Arbeidsflaten](src/ardig/gui/workspace.py)** har filen som er åpen, kartet og det som er valgt. Modulene kjenner den, men ikke hverandre.
+- **[Module](src/ardig/gui/module.py)** er formen en modul har. Den melder inn funksjoner med ikon og hurtigtast, og paneler, og får vite når en fil åpnes, endres eller lukkes.
+- **[test_modules.py](tests/test_modules.py)** sier hvilken modul hver fil hører til, og stopper avhengigheter på tvers.
+
+En ny modul legges til i `self._modules` i vinduet, og panelene får plass i `PLACES`.
+
 ## Kontrollregler
 
 `kontroll` kan også prøve objektene mot en spesifikasjon i YAML:

@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..rules import Specification
-from .properties_panel import Choice
+from .common import Choice
 
 KEEP = "Behold"
 OFF = "Verdiene på det du endrer blir stående."

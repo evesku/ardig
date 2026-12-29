@@ -6,12 +6,11 @@ import gc
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date
-from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
-from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsRectangle, QgsSettings
-from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand, QgsVertexMarker
+from qgis.core import QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsSettings
+from qgis.gui import QgsCredentialDialog, QgsMapCanvas
 from qgis.PyQt.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
 from qgis.PyQt.QtWidgets import (
@@ -36,14 +35,12 @@ from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..rules import AllowedCombinations, FreeText, Specification, object_value
 from ..merge import neighbours
 from ..properties import free_text, with_initials
-from ..query import QueryError, Record
-from ..scan import Scan, Tile
 from ..session import Session
 from ..sosi import Document, Group, SosiError
 from ..topology import CURVES, is_area_point, surface_area
-from ..worklist import SavedLists, Worklist
 from .background import KEYS, BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
+from .common import REACH, reason
 from .compare_panel import ComparePanel
 from .docks import LEFT, RIGHT, Panels
 from .extension_tools import ExtensionTools
@@ -53,7 +50,8 @@ from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
-from .move_tool import ON_LINE, REACH, MoveTool, _reason
+from .module import Function, Module, Page
+from .move_tool import ON_LINE, MoveTool
 from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, PropertiesPanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .redrawing import Redrawing
@@ -62,8 +60,6 @@ from .progress import read_progress, write_progress
 from .registration_panel import RegistrationPanel
 from .relief_panel import ReliefPanel
 from .remarks_panel import RemarksPanel
-from .scan_panel import ScanPanel
-from .search_panel import SearchPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .street_view import StreetView
@@ -72,7 +68,8 @@ from .support import LayerBox, SupportBox, Words
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .topology_panel import TopologyPanel
 from .vertices import VertexFinder
-from .worklist_panel import WorklistPanel
+from .workflow.module import Workflow
+from .workspace import CLOSEST, Workspace
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
@@ -88,20 +85,17 @@ SHORT = {"Vis uten flater": "Uten flater", "Støttelag under pekeren": "Støttel
 ALTERNATIVES = {"zoom_inn": "PgUp", "zoom_ut": "PgDown"}
 """Taster som virker i tillegg til den brukeren kan velge."""
 START = "Åpne en SOSI-fil for å begynne"
-
-
-CLOSEST = 1000
-"""Nærmeste målestokk når kartet går til en flate."""
-FAR = 5000
-"""Fjerneste målestokk når kartet går til et punkt."""
-FIT, SMALLEST = 1.3, 0.2
-"""Plassen rundt en flate i arbeidslisten, og hvor lite av kartet den kan fylle før det zoomer inn."""
-WORKLISTS, SCAN = "arbeidslister", "skanning"
-"""Navnene i filen med fremdriften."""
-NO_LIST = "Ingen arbeidsliste ennå. Søk med Ctrl+F, og trykk på «Lag arbeidsliste»"
-OLD_WORKLIST = "arbeidsliste"
-"""Godkjenningene fra da alle filer hadde den samme arbeidslisten."""
-OBJECTS = {"flater": "Flate", "grenser": "Grense"}
+PLACES = {
+    "arbeidsliste": {"side": LEFT, "size": (360, 360)},
+    "skanning": {"beside": "arbeidsliste"},
+    "merknader": {"beside": "arbeidsliste"},
+    "sok": {"beside": "arbeidsliste"},
+    "topologi": {"beside": "arbeidsliste"},
+    "kartlag": {"side": LEFT, "size": (360, 370)},
+    "egenskaper": {"side": RIGHT, "size": (320, 465), "scrolls": False},
+    "hurtigklasser": {"side": RIGHT, "size": (320, 265)},
+}
+"""Hvor panelene ligger i standardoppsettet, i rekkefølgen fanene får."""
 
 
 @contextmanager
@@ -120,9 +114,6 @@ class Window(QMainWindow):
         theme = DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT
         # Knapper som lages før skriften er satt, kan beholde størrelsen fra systemet.
         apply(QApplication.instance(), theme)
-        self.session: Session | None = None
-        self._layers: DocumentLayers | None = None
-        self._finder: VertexFinder | None = None
         self._tool: MoveTool | None = None
         self._split_tool: SplitTool | None = None
         self._merge_tool: MergeTool | None = None
@@ -130,7 +121,6 @@ class Window(QMainWindow):
         self._island_tool: IslandTool | None = None
         self._boundary_tool: BoundaryTool | None = None
         self._point_tool: PointTool | None = None
-        self._pointer: QgsPointXY | None = None
         self._editing = False
         self._registry, errors = load_registry()
         self._backup = BackupKeeper(self)
@@ -142,6 +132,10 @@ class Window(QMainWindow):
         self.canvas.setCachingEnabled(True)
         self.canvas.setParallelRenderingEnabled(True)
         self._redrawing = Redrawing(self.canvas)
+        self.workspace = Workspace(self.canvas, self, self)
+        self.workspace.message.connect(self.statusBar().showMessage)
+        self.workflow = Workflow(self.workspace, self)
+        self._modules: tuple[Module, ...] = (self.workflow,)
         self.resize(1280, 820)
 
         bar = self._bar = self.addToolBar("Fil og redigering")
@@ -212,18 +206,11 @@ class Window(QMainWindow):
         self._delete.setToolTip("Slett grensen eller punktet som er valgt, der flatene ikke er dannet")
         self._delete.setAutoRepeat(False)
         self.addActions([self._next, self._previous, self._delete])
-        self._search_action = QAction("Søk", self, triggered=lambda: self._start_search())
-        self._search_action.setToolTip("Finn flater, grenser og punkter etter egenskaper og størrelse")
-        self._next_hit = QAction("Neste treff", self, triggered=lambda: self._step_hit(True))
-        self._previous_hit = QAction("Forrige treff", self, triggered=lambda: self._step_hit(False))
-        self._select_hits = QAction("Velg alle treff", self, triggered=lambda: self._select_all_hits())
-        self._select_hits.setToolTip("Velg alle flatene i treffene, så du kan endre dem samlet")
-        self.addActions([self._search_action, self._next_hit, self._previous_hit, self._select_hits])
         self._relief_action = QAction("3D", self, triggered=lambda: self._relief_changed())
         self._relief_action.setCheckable(True)
         self._relief_action.setAutoRepeat(False)
         self._relief_action.setToolTip("Vis kartet i 3D, over terrenget fra Kartverket")
-        self._street_action = QAction("Street View", self, triggered=lambda: self._street.use(self._pointer))
+        self._street_action = QAction("Street View", self, triggered=lambda: self._street.use(self.workspace.pointer))
         self._street_action.setCheckable(True)
         self._street_action.setAutoRepeat(False)
         self._street_action.setToolTip(
@@ -282,25 +269,6 @@ class Window(QMainWindow):
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
         self._legend_box.setVisible(self._legend_action.isChecked())
 
-        self._forward = QAction("Neste i arbeidslisten", self, triggered=lambda: self._step_forward())
-        self._forward.setToolTip("Gå til den neste i arbeidslisten, eller til den neste ruten i skanningen")
-        self._forward.setAutoRepeat(False)
-        self._back = QAction("Forrige i arbeidslisten", self, triggered=lambda: self._step_back())
-        self._back.setToolTip("Gå til den forrige i arbeidslisten, eller til den forrige ruten i skanningen")
-        self._approve = QAction("Godkjenn", self, triggered=lambda: self._approve_chosen())
-        self._approve.setCheckable(True)
-        self._approve.setToolTip("Godkjenn det som er valgt i arbeidslisten, eller fjern godkjenningen")
-        self._make_list = QAction("Lag arbeidsliste", self, triggered=lambda: self._list_hits())
-        self._make_list.setToolTip("Gå gjennom treffene ett etter ett, med Neste og Forrige")
-        self._restart = QAction("Begynn på nytt", self, triggered=lambda: self._restart_worklist())
-        self._restart.setToolTip("Begynn på arbeidslisten på nytt")
-        self._scan_action = QAction("Skann kartet", self, triggered=lambda: self._scan_changed())
-        self._scan_action.setCheckable(True)
-        self._scan_action.setToolTip("Gå gjennom hele kartet rute for rute, i målestokken det har nå")
-        self._restart_scan = QAction("Begynn på nytt", self, triggered=lambda: self._restart_scanning())
-        self._restart_scan.setToolTip("Begynn på skanningen på nytt")
-        self.addActions([self._forward, self._back, self._approve, self._make_list, self._scan_action])
-
         self._toggle_panels = QAction("Skjul eller vis alle paneler", self, triggered=lambda: self._panels.toggle_all())
         self._toggle_panels.setAutoRepeat(False)
         self.addAction(self._toggle_panels)
@@ -342,6 +310,10 @@ class Window(QMainWindow):
         self.addActions(class_actions)
 
         redo = QKeySequence(QKeySequence.StandardKey.Redo).toString()  # Ctrl+Y på Windows
+        module_keys = [
+            (function.key, function.action, function.default) for function in self._module_functions if function.key
+        ]
+        self.addActions([action for _, action, _ in module_keys])
         self.shortcuts = Shortcuts()
         for key, action, default in (
             ("apne", self._open, "Ctrl+O"),
@@ -376,19 +348,11 @@ class Window(QMainWindow):
             ("street_view", self._street_action, "Æ"),
             ("neste_merknad", self._next, "F8"),
             ("forrige_merknad", self._previous, "Shift+F8"),
-            ("sok", self._search_action, "Ctrl+F"),
-            ("neste_treff", self._next_hit, "F3"),
-            ("forrige_treff", self._previous_hit, "Shift+F3"),
-            ("velg_treff", self._select_hits, "Ctrl+A"),
+            *module_keys,
             *((f"klasse_{number}", action, str(number)) for number, action in self._class_actions.items()),
             ("hent_klasse", self._fetch_class, "C"),
             ("gjenta_klasse", self._repeat_class, "V"),
             ("streng", self._write, "K"),
-            ("lag_arbeidsliste", self._make_list, "Ctrl+Return"),
-            ("neste_i_listen", self._forward, "Space"),
-            ("forrige_i_listen", self._back, "Shift+Space"),
-            ("godkjenn", self._approve, "Z"),
-            ("skann", self._scan_action, "R"),
             ("eldre_bilde", self._older, "Q"),
             ("nyere_bilde", self._newer, "E"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
@@ -413,16 +377,9 @@ class Window(QMainWindow):
         self._extensions.left.connect(self._stop_tool)
         self._extensions.add_requested.connect(self._add_extension)
 
-        self._worklist: Worklist | None = None
-        self._lists = SavedLists()
-        self._scan: Scan | None = None
-        self._scan_scale = 0.0
-        """Målestokken for rutene i skanningen."""
         self._warned_progress = False
         self._saved_to: list[Path] = []
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
-        self._chosen: list[int] = []
-        """Gruppenumrene til flatene som er valgt."""
         self._chosen_before: list[int] = []
         """Flatene som var valgt da filen ble skjult."""
         self._last_class: Class | None = None
@@ -431,22 +388,14 @@ class Window(QMainWindow):
         """Klassen de neste nye flatene får, valgt før eller mens de tegnes."""
         self._drawn: int | None = None
         """Gruppenummeret til flaten som nettopp ble tegnet, til verktøyet avsluttes."""
-        self._outline = QgsRubberBand(self.canvas, Qgis.GeometryType.Polygon)
-        self._outline.setFillColor(QColor(0, 0, 0, 0))
-        self._outline.setStrokeColor(QColor(0, 90, 200))
-        self._outline.setSecondaryStrokeColor(QColor(255, 255, 255))
-        self._outline.setWidth(3)
-        self._chosen_marks: list[QgsVertexMarker] = []
-        """Ringene rundt punktene som er valgt."""
-        self._curve: int | None = None
-        """Serienummeret til grensen som er valgt, der flatene ikke er dannet."""
-        self._curve_band = QgsRubberBand(self.canvas, Qgis.GeometryType.Line)
-        self._curve_band.setStrokeColor(QColor(0, 90, 200))
-        self._curve_band.setSecondaryStrokeColor(QColor(255, 255, 255))
-        self._curve_band.setWidth(4)
         self._incomplete = False
         """Om noe måtte rettes før resten av flatene kunne dannes."""
         self._surface = SurfacePanel()
+        self.workspace.leaving.connect(self._surface.commit)
+        self.workspace.chosen_changed.connect(self._chosen_changed)
+        self.workspace.curve_changed.connect(self._curve_changed)
+        self.workspace.description_outdated.connect(lambda: self._show_surface(self.workspace.pointer))
+        self.workspace.actions_outdated.connect(self._refresh_actions)
         self._surface.editor.chosen.connect(self._change_properties)
         self._surface.text.written.connect(self._change_text)
         self._surface.text.left.connect(self.canvas.setFocus)
@@ -491,29 +440,11 @@ class Window(QMainWindow):
         properties = PropertiesPanel(self._surface, self._extensions.form, self._registration_fold, self._registration)
         self._extensions.opened.connect(properties.show_form)
         self._extensions.close()
-        self._worklist_panel = WorklistPanel()
-        for action in (self._back, self._forward, self._restart):
-            self._worklist_panel.add_button(action)
-        self._worklist_panel.add_button(self._approve, named=True)
-        self._worklist_panel.suggested.connect(lambda: self._start_list(self._worklist_panel.suggestion.text()))
-        self._scan_panel = ScanPanel()
-        self._scan_panel.add_button(self._scan_action)
-        self._scan_panel.add_button(self._restart_scan, below=True)
-        self._scan_panel.overview.clicked.connect(lambda n, e: self._center_on(QgsPointXY(e, n)))
-        self.canvas.extentsChanged.connect(lambda: self._scan_panel.overview.show_view(self.canvas.extent()))
         self._registration.changed.connect(self._registration_changed)
         self._remarks_list = RemarksPanel()
         self._remarks_list.add_button(self._previous)
         self._remarks_list.add_button(self._next)
         self._remarks_list.chosen.connect(self._go_to)
-        self._search = SearchPanel(self.canvas)
-        for action in (self._previous_hit, self._next_hit, self._select_hits):
-            self._search.add_button(action)
-        self._search.add_main_button(self._make_list)
-        self._search.listed.connect(self._list_hits)
-        self._search.chosen.connect(self._go_to_hit)
-        self._search.changed.connect(self._show_hits)
-        self._search.left.connect(self.canvas.setFocus)
         self._topology = TopologyPanel(self.canvas, *self._topology_actions)
         self._topology.add_button(self._form)
         self._topology.visited.connect(self._visit_fault)
@@ -526,18 +457,26 @@ class Window(QMainWindow):
         ]
         for place, line in enumerate(lines, 1):
             self._background.layout().insertWidget(place, line)
-        panels = self._panels = Panels(self)
-        panels.add("arbeidsliste", "Arbeidsliste", self._worklist_panel, LEFT, size=(360, 360))
-        panels.add("skanning", "Skanning", self._scan_panel, beside="arbeidsliste")
-        panels.add("merknader", "Merknader", self._remarks_list, beside="arbeidsliste")
-        panels.add("sok", "Søk", self._search, beside="arbeidsliste")
-        panels.add("topologi", "Topologi", self._topology, beside="arbeidsliste")
-        panels.add("kartlag", "Kartlag", self._background, LEFT, size=(360, 370))
-        panels.add("egenskaper", "Egenskaper", properties, RIGHT, size=(320, 465), scrolls=False)
-        panels.add("hurtigklasser", "Hurtigklasser", self._quick, RIGHT, size=(320, 265))
-        panels.set_status(self._search, "–")
+        panels = self._panels = self.workspace.pages = Panels(self)
+        pages = [
+            Page("merknader", "Merknader", self._remarks_list),
+            Page("topologi", "Topologi", self._topology),
+            Page("kartlag", "Kartlag", self._background),
+            Page("egenskaper", "Egenskaper", properties),
+            Page("hurtigklasser", "Hurtigklasser", self._quick),
+            *(page for module in self._modules for page in module.pages),
+        ]
+        by_key = {page.key: page for page in pages}
+        for key, place in PLACES.items():
+            page = by_key.pop(key)
+            panels.add(key, page.name, page.content, **place)
+            panels.set_status(page.content, page.status)
+        assert not by_key, f"Panelene {', '.join(by_key)} mangler plass"
         self._show_fault_count()
         self._registration_changed()
+        for module in self._modules:
+            module.layers_changed.connect(self._show_background)
+            module.state_changed.connect(self._save_progress)
         self._show_background()
         center = QWidget()
         row = QHBoxLayout(center)
@@ -555,7 +494,6 @@ class Window(QMainWindow):
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
         self.setCentralWidget(center)
-        FieldKey(self._search.field, self._search_action)
         FieldKey(self._surface.text, self._write)
         self._button_keys = show_keys(self, (command.action for command in self.shortcuts.commands.values()))
 
@@ -578,6 +516,22 @@ class Window(QMainWindow):
         if errors:
             self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)
+
+    @property
+    def session(self) -> Session | None:
+        return self.workspace.session
+
+    @property
+    def _layers(self) -> DocumentLayers | None:
+        return self.workspace.layers
+
+    @property
+    def _finder(self) -> VertexFinder | None:
+        return self.workspace.finder
+
+    @property
+    def _module_functions(self) -> list[Function]:
+        return [function for module in self._modules for function in module.functions]
 
     def _add_view_bar(self) -> None:
         """Linjen under verktøyene. Den øverste endrer dataene, og denne endrer bare hva som vises."""
@@ -622,18 +576,13 @@ class Window(QMainWindow):
 
         self._close_document()
         self._backup.remove()
-        self.session, self._layers, self._finder = session, layers, finder
+        self.workspace.open(session, layers, finder)
         self._redrawing.follow(layers.all)
         QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
         self._registration.reset(session.specification)
         self._quick.open(session.specification)
         self._saved_to, self._warned_progress = [Path(path)], False
-        progress = read_progress(Path(path))
-        if progress.get(SCAN):
-            self._scan = Scan(session.document)
-            self._scan.restore(progress[SCAN])
-        self._fill_scan()
         layers.show_plain(self._plain.isChecked())
         self._unformed.setChecked(False)
         layers.show_signs(self._signs.isChecked())
@@ -678,9 +627,10 @@ class Window(QMainWindow):
         self._extensions.open_document(session, finder, layers)
         self.canvas.setMapTool(self._tool)
         self._show_kind()
-        self._search.open(session, layers)
         self._topology.open(session)
-        self._open_lists(progress)
+        saved = read_progress(Path(path))
+        for module in self._modules:
+            module.open(saved)
         self._fill_remarks()
         self._zoom_to_all()
         self._refresh_actions()
@@ -784,11 +734,10 @@ class Window(QMainWindow):
         self._saved_to, self._last_class = [], None
         self._registration.reset(None)
         self._quick.open(None)
-        self._worklist_panel.clear()
-        self._panels.bring_forward(self._worklist_panel)
-        self._fill_scan()
-        for page, status in ((self._worklist_panel, ""), (self._scan_panel, ""), (self._remarks_list, ""), (self._search, "–")):
-            self._panels.set_status(page, status)
+        for module in self._modules:
+            for page in module.pages:
+                self._panels.set_status(page.content, page.status)
+        self._panels.set_status(self._remarks_list, "")
         self._legend.fill(set())
         self._show_background()
         self._color_canvas()
@@ -899,7 +848,7 @@ class Window(QMainWindow):
     def _tool_message(self, text: str) -> None:
         self.statusBar().showMessage(text)
         if not self._tool.dragging:
-            self._show_surface(self._pointer)
+            self._show_surface(self.workspace.pointer)
 
     def _after_move(self, result) -> None:
         text = self._describe(result)
@@ -911,13 +860,13 @@ class Window(QMainWindow):
         self._after_move(result)
         place = self._tool.dropped
         found = self._finder.nearest(place.y(), place.x(), REACH * self.canvas.mapUnitsPerPixel())
-        if self._curve is None or found is None:
+        if self.workspace.curve is None or found is None:
             return
         by_serial = self.session.document.by_serial
         serial, index = found
-        if by_serial[serial].coordinates[index] not in by_serial[self._curve].coordinates:
-            self._choose_curve(serial)
-            self._show_surface(self._pointer)
+        if by_serial[serial].coordinates[index] not in by_serial[self.workspace.curve].coordinates:
+            self.workspace.choose_curve(serial)
+            self._show_surface(self.workspace.pointer)
 
     def _describe(self, result: ToolRun) -> str:
         """Arealet før og etter for flatene som endres, merknadene og meldingene fra verktøyet."""
@@ -939,7 +888,7 @@ class Window(QMainWindow):
         if self.session:
             self.session.photo_date = self._registration.date
             self.session.registration = self._registration.values
-            if self._chosen:
+            if self.workspace.chosen:
                 self._show_texts()
 
     def _use_photo_date(self, chosen: date) -> None:
@@ -972,18 +921,18 @@ class Window(QMainWindow):
 
     def _point_in_relief(self, place: QgsPointXY | None) -> None:
         self._compare.view.point(place)
-        if self._layers and not self._drawing:
+        if self._layers and not self.drawing:
             self._show_surface(place)
 
     def _click_in_relief(self, place: QgsPointXY, adding: bool) -> None:
         """Velg det samme som et klikk på stedet i kartet ville gjort. Tegningen foregår bare i kartet."""
-        if self.canvas.mapTool() is self._tool and not self._drawing:
+        if self.canvas.mapTool() is self._tool and not self.drawing:
             self._click(place, adding)
         else:
             self.statusBar().showMessage("Avslutt verktøyet med Esc før du velger i 3D")
 
     def _show_chosen_in_relief(self) -> None:
-        self._relief.show_chosen([self._outline.asGeometry(), self._curve_band.asGeometry()])
+        self._relief.show_chosen([self.workspace.outline.asGeometry(), self.workspace.curve_band.asGeometry()])
 
     def _split_changed(self) -> None:
         if not self._split.isChecked():
@@ -1000,19 +949,19 @@ class Window(QMainWindow):
         self._release(self._split, self._redraw, self._island, self._boundary, self._new_point)
         self._choose_class(None)
         document, pointed = self.session.document, None
-        if self._pointer:
-            pointed = self._layers.surface_at(self._pointer)
-        kept = self._selected
+        if self.workspace.pointer:
+            pointed = self._layers.surface_at(self.workspace.pointer)
+        kept = self.workspace.selected
         if pointed is not None and (kept is None or pointed not in neighbours(document, document.groups[kept])):
             kept = pointed
         self._pick_for_merge(kept)
 
     def _pick_for_merge(self, index: int | None) -> None:
         """Velg flaten som skal utvides. Er pekeren over en nabo, vises resultatet med en gang."""
-        if index != self._selected:
-            self._select(index)
-        self._merge_tool.begin(index, self._pointer)
-        self._show_surface(self._pointer)
+        if index != self.workspace.selected:
+            self.workspace.select(index)
+        self._merge_tool.begin(index, self.workspace.pointer)
+        self._show_surface(self.workspace.pointer)
 
     def _redraw_changed(self) -> None:
         if not self._redraw.isChecked():
@@ -1033,7 +982,7 @@ class Window(QMainWindow):
     def _show_island(self, result: ToolResult | None) -> None:
         """Arealet av den nye flaten, og hva som er igjen av de andre, mens den tegnes."""
         if result is None:
-            self._show_surface(self._pointer)
+            self._show_surface(self.workspace.pointer)
             return
         document, old = result.document, self.session.document
         *_, new, _ = document.groups  # den nye flaten står sist, foran .SLUTT
@@ -1062,9 +1011,9 @@ class Window(QMainWindow):
 
     def _finish_new(self, new: int, text: str, which: str, result: ToolRun) -> None:
         """Velg den nye flaten. Verktøyet er fortsatt på, for det er ofte flere som skal tegnes."""
-        self._select(new)
+        self.workspace.select(new)
         self._drawn = new
-        self._show_surface(self._pointer)
+        self._show_surface(self.workspace.pointer)
         if self._new_class:
             text = f"{text}. {which} ble {self._quick.name(self._new_class)}"
         else:
@@ -1088,7 +1037,7 @@ class Window(QMainWindow):
             return
         self._release(self._split, self._merge, self._redraw, self._island, self._boundary)
         self._drawn = None
-        self._select(None)
+        self.workspace.select(None)
         self._point_tool.start()
         # Det neste punktet har ofte samme klasse som det forrige.
         if self._last_class and not self._new_class:
@@ -1100,23 +1049,23 @@ class Window(QMainWindow):
 
     def _after_point(self, result: ToolRun) -> None:
         self._after_loose(result)
-        self._select(len(self.session.document.groups) - 2)  # det nye punktet står rett foran .SLUTT
-        self._show_surface(self._pointer)
+        self.workspace.select(len(self.session.document.groups) - 2)  # det nye punktet står rett foran .SLUTT
+        self._show_surface(self.workspace.pointer)
 
     def _delete_chosen(self) -> None:
         if not self.session or self._busy():
             return
         document = self.session.document
-        serials = [self._curve] if self._curve is not None else [document.groups[i].serial for i in self._chosen]
+        serials = [self.workspace.curve] if self.workspace.curve is not None else [document.groups[i].serial for i in self.workspace.chosen]
         if not serials:
             self.statusBar().showMessage("Velg en grense eller et punkt først. Flater slås sammen med «Slå sammen»")
             return
         try:
             result = self.session.run("slett", {"objekt": serials})
         except FAILURES as error:
-            self.statusBar().showMessage(f"Ikke slettet. {_reason(error)}")
+            self.statusBar().showMessage(f"Ikke slettet. {reason(error)}")
             return
-        self._select(None)
+        self.workspace.select(None)
         self._after_loose(result)
 
     def _form_or_dissolve(self) -> None:
@@ -1129,7 +1078,7 @@ class Window(QMainWindow):
         try:
             result = self.session.run("dann-flater" if forming else "fjern-flater", {})
         except FAILURES as error:
-            self.statusBar().showMessage(f"{'Ingen flater dannet' if forming else 'Ikke fjernet'}. {_reason(error)}")
+            self.statusBar().showMessage(f"{'Ingen flater dannet' if forming else 'Ikke fjernet'}. {reason(error)}")
             return
         finally:
             self.unsetCursor()
@@ -1151,35 +1100,22 @@ class Window(QMainWindow):
             self._topology.find()
 
     def _step_fault(self, forward: bool) -> None:
-        if self.session and self._ready_to_move():
+        if self.session and self.workspace.ready_to_move():
             self._panels.show_page(self._topology)
             self._topology.step(forward)
 
     def _repair_fault(self) -> None:
-        if self.session and self._ready_to_move():
+        if self.session and self.workspace.ready_to_move():
             self._topology.repair()
 
     def _visit_fault(self, place: QgsPointXY, farthest: float) -> None:
-        self._keep_drawing()
-        self._select(None)
-        self._show_spot(place, farthest)
+        self.keep_drawing()
+        self.workspace.select(None)
+        self.workspace.show_spot(place, farthest)
 
     def _show_fault_count(self) -> None:
         faults = self._topology.faults
         self._panels.set_status(self._topology, "–" if faults is None else str(len(faults) or "ingen"))
-
-    def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
-        north, east = self._finder.world(ne)
-        return QgsPointXY(east, north)
-
-    def _choose_curve(self, serial: int | None) -> None:
-        self._curve = serial
-        self._curve_band.reset(Qgis.GeometryType.Line)
-        if serial is not None:
-            for ne in self.session.document.by_serial[serial].coordinates:
-                self._curve_band.addPoint(self._map_point(ne))
-        self._show_details()
-        self._show_chosen_in_relief()
 
     def _boundary_at(self, point: QgsPointXY) -> int | None:
         """Grensen rett under pekeren, også når den hører til en flate."""
@@ -1248,21 +1184,21 @@ class Window(QMainWindow):
     def _show_redraw(self, result: ToolRun | None) -> None:
         """Arealene mens den nye grensen tegnes."""
         if result is None:
-            self._show_surface(self._pointer)
+            self._show_surface(self.workspace.pointer)
             return
         self.statusBar().showMessage(f"Høyreklikk eller Enter tegner om grensen. {self._describe(result)}")
 
     def _after_redraw(self, result: ToolRun) -> None:
         """Verktøyet er fortsatt på, for det er ofte flere grenser som skal rettes."""
         self._after_move(result)
-        self._show_surface(self._pointer)
+        self._show_surface(self.workspace.pointer)
 
     def _show_merge(self, document: Document | None) -> None:
         """Flaten slik den blir når naboen under pekeren er med."""
         if document is None:
-            self._show_surface(self._pointer)
+            self._show_surface(self.workspace.pointer)
             return
-        surface = document.groups[self._selected]
+        surface = document.groups[self.workspace.selected]
         kind = object_value(surface, "ARTYPE") or ""
         area = surface_area(document, surface)
         self._surface.show_merge(area, AREA_TYPES.get(kind, (kind,))[0], self._remarks_for(document, [surface]))
@@ -1278,7 +1214,7 @@ class Window(QMainWindow):
     def _after_merge(self, result: ToolRun) -> None:
         self._show(self.session.previous)
         self._stop_tool()
-        text = f"{result.messages[0]}, som nå er {area_text(self._layers.areas[self._selected])}"
+        text = f"{result.messages[0]}, som nå er {area_text(self._layers.areas[self.workspace.selected])}"
         text = ". ".join([text, *result.messages[2:]])
         findings = map(str, (*result.new.rules, *result.new.findings))
         self.statusBar().showMessage(". ".join([text, *findings]))
@@ -1289,13 +1225,13 @@ class Window(QMainWindow):
         self._choose_class(None)
         self._drawn = None
         self.canvas.setMapTool(self._tool)
-        self._show_surface(self._pointer)
+        self._show_surface(self.workspace.pointer)
         self.statusBar().clearMessage()
 
     def _show_split(self, result: ToolResult | None) -> None:
         """Arealet av delene mens linjen tegnes, og hvilke merknader de ville fått."""
         if result is None:
-            self._show_surface(self._pointer)
+            self._show_surface(self.workspace.pointer)
             return
         document = result.document
         parts = self._parts(document, self._split_tool.surface)
@@ -1321,11 +1257,6 @@ class Window(QMainWindow):
         # Den minste delen er oftest den som skal få nye egenskaper.
         self._finish_new(new[-1], text, "Den minste", result)
 
-    @property
-    def _selected(self) -> int | None:
-        """Gruppenummeret til den valgte flaten. None når ingen eller flere er valgt."""
-        return self._chosen[0] if len(self._chosen) == 1 else None
-
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
         if point is None and self._pick_layers.isChecked():  # Esc
             self._pick_layers.setChecked(False)
@@ -1340,36 +1271,20 @@ class Window(QMainWindow):
                 curve = self._boundary_at(point)
                 if curve is None and index is None:
                     curve = self._loose_curve_at(point)
-            self._select(index if curve is None else None)
+            self.workspace.select(index if curve is None else None)
             if curve is not None:
-                self._choose_curve(curve)
+                self.workspace.choose_curve(curve)
                 self.statusBar().showMessage(f"Grense {curve} er valgt. Dra i et punkt på den for å flytte det")
-        elif index in self._chosen:
-            self._choose([other for other in self._chosen if other != index])
+        elif index in self.workspace.chosen:
+            self.workspace.choose([other for other in self.workspace.chosen if other != index])
         elif index is not None:
-            self._choose([*self._chosen, index])
-        self._show_surface(self._pointer)
+            self.workspace.choose([*self.workspace.chosen, index])
+        self._show_surface(self.workspace.pointer)
 
-    def _select(self, index: int | None) -> None:
-        """Velg flaten som skal kunne endres. None fjerner valget."""
-        self._choose([] if index is None else [index])
-
-    def _choose(self, indexes: list[int]) -> None:
-        """Velg flatene som skal kunne endres samlet."""
-        if indexes != self._chosen or self._curve is not None:
-            self._surface.commit()
-        self._chosen = indexes
+    def _chosen_changed(self) -> None:
+        """Vis egenskapene til det som er valgt, der de kan endres."""
+        indexes = self.workspace.chosen
         self._remarks_list.follow(indexes[-1] if indexes else None)
-        self._outline.reset(Qgis.GeometryType.Polygon)
-        self._choose_curve(None)
-        for mark in self._chosen_marks:
-            self.canvas.scene().removeItem(mark)
-        self._chosen_marks = []
-        for index in indexes:
-            if index in self._layers.areas:
-                self._outline.addGeometry(self._layers.outline(index), self._layers.surfaces)
-            elif is_area_point(self.session.document.groups[index]):
-                self._chosen_marks.append(self._mark_point(self._layers.outline(index).asPoint()))
         found = [self._editable(index) for index in indexes]
         rule = found[0][0] if found else None
         if any(other is not rule for other, _ in found):
@@ -1379,9 +1294,13 @@ class Window(QMainWindow):
         elif indexes:
             which = "flaten" if len(indexes) == 1 else "disse flatene samlet"
             self.statusBar().showMessage(f"Egenskapene til {which} kan ikke endres her")
-        if self._selected is None and self._merge.isChecked():
+        if self.workspace.selected is None and self._merge.isChecked():
             self._stop_tool()
         self._editing = rule is not None
+        self._show_details()
+        self._show_chosen_in_relief()
+
+    def _curve_changed(self) -> None:
         self._show_details()
         self._show_chosen_in_relief()
 
@@ -1391,9 +1310,9 @@ class Window(QMainWindow):
         if not self.session:
             return []
         document = self.session.document
-        if self._curve is not None:
-            return [document.by_serial[self._curve]]
-        return [document.groups[index] for index in self._chosen]
+        if self.workspace.curve is not None:
+            return [document.by_serial[self.workspace.curve]]
+        return [document.groups[index] for index in self.workspace.chosen]
 
     def _show_details(self) -> None:
         """Vis resten av egenskapene til det som er valgt, og gi dem plass. De valgfrie står nederst."""
@@ -1409,7 +1328,7 @@ class Window(QMainWindow):
             values = [[_detail(group, name) for name in names] for group in groups] if names else []
             editor.edit(specification, names, key, values)
         self._show_texts()
-        self._surface.set_editing(self._editing, self._curve is not None)
+        self._surface.set_editing(self._editing, self.workspace.curve is not None)
 
     def _change_detail(self, name: str, text: str) -> None:
         """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
@@ -1420,25 +1339,16 @@ class Window(QMainWindow):
             self.session.run("påkrevd", {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
         except FAILURES as error:
             self._show_details()
-            self.statusBar().showMessage(f"Ikke endret. {_reason(error)}")
+            self.statusBar().showMessage(f"Ikke endret. {reason(error)}")
             return
         if self.session.document is before:
             self._show_details()
             return
         self._show(before)
-        kind = "Grense" if self._curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
+        kind = "Grense" if self.workspace.curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
         which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
         said = specification.codes.get(leaf(name), {}).get(value, text.strip())
         self.statusBar().showMessage(f"{which} er endret: {leaf(name).capitalize()} {said or 'er fjernet'}")
-
-    def _mark_point(self, place: QgsPointXY) -> QgsVertexMarker:
-        mark = QgsVertexMarker(self.canvas)
-        mark.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
-        mark.setIconSize(26)
-        mark.setPenWidth(3)
-        mark.setColor(QColor(0, 90, 200))
-        mark.setCenter(place)
-        return mark
 
     def _editable(self, index: int) -> tuple[AllowedCombinations | None, list[str | None]]:
         """Regelen for lovlige valg og verdiene nå, None der en mangler. Uten regel når en står flere ganger."""
@@ -1450,7 +1360,7 @@ class Window(QMainWindow):
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.canvas and event.type() == QEvent.Type.Leave:
-            self._pointer = None  # Ellers virker tastene på flaten pekeren var over sist.
+            self.workspace.pointer = None  # Ellers virker tastene på flaten pekeren var over sist.
             self._show_support()
         elif watched is self.canvas and event.type() == QEvent.Type.Resize:
             self._support_box.place()
@@ -1473,13 +1383,13 @@ class Window(QMainWindow):
         """Hent klassen fra flaten under pekeren. Er andre flater valgt, får de den med en gang."""
         if not self.session or self._busy():
             return
-        index = self._object_at(self._pointer) if self._pointer else None
+        index = self._object_at(self.workspace.pointer) if self.workspace.pointer else None
         values = self._class_of(index) if index is not None else None
         if not values:
             self.statusBar().showMessage("Pek på en flate i kartet for å hente klassen")
             return
         self._last_class = values
-        if self._choosing_class or any(other != index for other in self._chosen):
+        if self._choosing_class or any(other != index for other in self.workspace.chosen):
             self._set_class(values)
         else:
             self.statusBar().showMessage(f"Hentet {self._quick.name(values)}")
@@ -1495,9 +1405,9 @@ class Window(QMainWindow):
         if self._choosing_class:
             self._choose_class(None if values == self._new_class else values)
             return
-        indexes = self._chosen
-        if not indexes and pointing and self._pointer:
-            found = self._object_at(self._pointer)
+        indexes = self.workspace.chosen
+        if not indexes and pointing and self.workspace.pointer:
+            found = self._object_at(self.workspace.pointer)
             indexes = [] if found is None else [found]
         if not indexes:
             self.statusBar().showMessage("Velg en flate først, eller pek på den og bruk hurtigtasten")
@@ -1523,7 +1433,7 @@ class Window(QMainWindow):
     def _choosing_class(self) -> bool:
         """Om en klasse gjelder de neste nye flatene, og ikke den som nettopp ble tegnet."""
         tool = self._surface_tool
-        just_drawn = self._drawn is not None and self._drawn == self._selected
+        just_drawn = self._drawn is not None and self._drawn == self.workspace.selected
         return tool is not None and (tool.drawing or self._new_class is not None or not just_drawn)
 
     def _choose_class(self, values: Class | None) -> None:
@@ -1547,6 +1457,17 @@ class Window(QMainWindow):
                 else "Nye flater får samme klasse som flaten de kommer fra"
             )
 
+    @property
+    def drawing(self) -> bool:
+        tools = (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool)
+        return self._tool.dragging or any(tool.drawing for tool in tools)
+
+    def keep_drawing(self) -> None:
+        """La verktøyet stå på når kartet går videre, så brukeren kan tegne på det neste stedet med en gang."""
+        tool = self.canvas.mapTool()
+        if not isinstance(tool, LineTool) or tool.drawing:
+            self._stop_tool()
+
     def _busy(self) -> bool:
         """Om et verktøy er i bruk, så flatene ikke bør endres nå."""
         tool = self.canvas.mapTool()
@@ -1562,7 +1483,7 @@ class Window(QMainWindow):
         return tuple(values) if rule and rule is self._quick.rule and None not in values else None
 
     def _edit_quick_classes(self) -> None:
-        self._quick.edit(self._class_of(self._selected) if self._selected is not None else None, self).exec()
+        self._quick.edit(self._class_of(self.workspace.selected) if self.workspace.selected is not None else None, self).exec()
 
     def _show_class_keys(self) -> None:
         form = QKeySequence.SequenceFormat.NativeText
@@ -1570,7 +1491,7 @@ class Window(QMainWindow):
 
     def _change_properties(self, values: list[dict[str, str]], indexes: list[int] | None = None) -> None:
         """Gi hver flate sine nye verdier, i ett steg som kan angres. Uten ``indexes`` gjelder det de valgte."""
-        indexes = self._chosen if indexes is None else indexes
+        indexes = self.workspace.chosen if indexes is None else indexes
         together: dict[tuple[tuple[str, str], ...], list[int]] = {}
         for index, new in zip(indexes, values):
             if new:
@@ -1582,7 +1503,7 @@ class Window(QMainWindow):
         try:
             result = self.session.run("endre", *steps)
         except FAILURES as error:
-            self._choose(self._chosen)
+            self.workspace.choose(self.workspace.chosen)
             self.statusBar().showMessage(f"Ikke endret. {error}")
             return
         self._show(self.session.previous)
@@ -1618,12 +1539,12 @@ class Window(QMainWindow):
 
     def _show_texts(self) -> None:
         """Vis friteksten til flatene som er valgt."""
-        definition = self._free_text if self._editing and self._curve is None else None
+        definition = self._free_text if self._editing and self.workspace.curve is None else None
         self._surface.optional.show_text(self._title_of(definition.property) if definition else "")
         if definition:
             initials = self._registration.initials.text()
             hint = f"{initials} fritekst" if initials else "Fritekst"
-            self._surface.text.show_texts(tuple(self._chosen), [self._text_of(i) for i in self._chosen], hint)
+            self._surface.text.show_texts(tuple(self.workspace.chosen), [self._text_of(i) for i in self.workspace.chosen], hint)
 
     def _write_text(self) -> None:
         """Gå til feltet for fritekst. Er ingen flate valgt, gjelder det den under pekeren."""
@@ -1632,13 +1553,13 @@ class Window(QMainWindow):
         if not self._free_text:
             self.statusBar().showMessage("Spesifikasjonen for filen har ingen fritekst")
             return
-        if not self._chosen:
-            index = self._object_at(self._pointer) if self._pointer else None
+        if not self.workspace.chosen:
+            index = self._object_at(self.workspace.pointer) if self.workspace.pointer else None
             if index is None:
                 self.statusBar().showMessage("Velg en flate først, eller pek på den og bruk hurtigtasten")
                 return
-            self._select(index)
-            self._show_surface(self._pointer)
+            self.workspace.select(index)
+            self._show_surface(self.workspace.pointer)
         if self._editing:
             self._surface.text.setFocus()
             self._surface.text.end(False)
@@ -1647,7 +1568,7 @@ class Window(QMainWindow):
         """Skriv friteksten på flatene som er valgt, med initialene foran."""
         field = self._surface.text
         text = with_initials(text, self._registration.initials.text(), field.old)
-        serials = [self.session.document.groups[index].serial for index in self._chosen]
+        serials = [self.session.document.groups[index].serial for index in self.workspace.chosen]
         before = self.session.document
         try:
             self.session.run("streng", {"objekt": serials, "tekst": text})
@@ -1661,7 +1582,7 @@ class Window(QMainWindow):
         self._show(before)
         name = self._title_of(self._free_text.property)
         which = f"flate {serials[0]}" if len(serials) == 1 else f"{len(serials)} flater"
-        if not all(index in self._layers.areas for index in self._chosen):
+        if not all(index in self._layers.areas for index in self.workspace.chosen):
             which = which.replace("flate ", "punkt ").replace("flater", "punkt")
         self.statusBar().showMessage(f"{name} på {which}: {text}" if text else f"{name} på {which} er fjernet")
 
@@ -1672,226 +1593,30 @@ class Window(QMainWindow):
             # Et verktøy fra en utvidelse har byttet om objekter, så alt må tegnes på nytt. En gruppe
             # som har gått fra grense til flate fjernes i første runde og legges til i den andre.
             changed = set(range(max(len(before.groups), len(document.groups))))
-            self._select(None)
+            self.workspace.select(None)
             self._layers.update(document, changed)
         self._layers.update(document, changed)
         self._finder.update(document, changed)
         self._show_kind()
         self._fill_remarks()
-        self._search.update_document(changed)
+        for module in self._modules:
+            module.update(changed)
         self._topology.update_document()
-        if self._worklist is not None:
-            self._worklist.update()
-            self._fill_worklist()
-        if changed.intersection(self._chosen):
+        if changed.intersection(self.workspace.chosen):
             groups = document.groups
-            self._choose(
-                [i for i in self._chosen if i < len(groups) and (groups[i].name == "FLATE" or is_area_point(groups[i]))]
+            self.workspace.choose(
+                [i for i in self.workspace.chosen if i < len(groups) and (groups[i].name == "FLATE" or is_area_point(groups[i]))]
             )
-        if self._curve is not None:
-            curve = document.by_serial.get(self._curve)
-            self._choose_curve(self._curve if curve and curve.name in CURVES else None)
-        self._show_surface(self._pointer)
+        if self.workspace.curve is not None:
+            curve = document.by_serial.get(self.workspace.curve)
+            self.workspace.choose_curve(self.workspace.curve if curve and curve.name in CURVES else None)
+        self._show_surface(self.workspace.pointer)
         self._refresh_actions()
 
-    # Arbeidsliste og skanning
-
-    def _open_lists(self, progress: dict) -> None:
-        """Hent arbeidslisten brukeren holdt på med. Uten en er panelet tomt til brukeren lager den."""
-        definition = self.session.specification.worklist if self.session.specification else None
-        name = definition.name if definition else ""
-        self._lists = SavedLists(progress.get(WORKLISTS), progress.get(OLD_WORKLIST), name)
-        self._worklist_panel.clear(name)
-        self._panels.set_status(self._worklist_panel, "ingen")
-        self._panels.bring_forward(self._worklist_panel)
-        if search := self._lists.search:
-            try:
-                self._set_list(search)
-            except QueryError as error:
-                self.statusBar().showMessage(f"Arbeidslisten «{search}» kan ikke brukes. {error}")
-
-    def _set_list(self, search: str) -> None:
-        """Bytt til treffene i dette søket. Framdriften i den forrige listen huskes."""
-        if self._worklist is not None:
-            self._lists.keep(self._worklist)
-        finder = self._search.finder
-        worklist = Worklist(finder, finder.parse(search), search)
-        self._lists.open(worklist)
-        self._worklist = worklist
-        self._fill_worklist()
-
-    def _list_hits(self) -> None:
-        if not self.session:
-            return
-        if text := self._search.take_text():
-            self._start_list(text)
-        else:
-            self.statusBar().showMessage("Ingen treff å lage arbeidsliste av. Skriv hva du vil finne i søkefeltet")
-
-    def _start_list(self, search: str) -> None:
-        """Lag listen, og gå til den første, eller dit brukeren var sist."""
-        self._stop_scanning()
-        if not self._ready_to_move():
-            return
-        self._set_list(search)
-        self._refresh_actions()
-        self.canvas.setFocus()
-        self._visit(self._worklist.next())
-
-    def _step_forward(self) -> None:
-        if not self._can_visit():
-            return
-        if self._scanning:
-            # Er kartet flyttet litt, er det også sett. Er det zoomet ut, vises det for smått til det.
-            close = self.canvas.scale() <= self._scan_scale * 1.01
-            self._scan.approve(*([self._tile_in_view()] if close else []))
-            self._show_tile(self._next_tile())
-            self._save_progress()
-            return
-        if self._worklist.current is None and (chosen := self._chosen_in_list()):
-            self._worklist.visit(chosen[-1])
-        self._visit(self._worklist.next())
-
-    def _step_back(self) -> None:
-        if not self._can_visit():
-            return
-        if self._scanning:
-            if tile := self._scan.back():
-                self._show_tile(tile)
-                self._save_progress()
-            else:
-                self.statusBar().showMessage("Dette er den første ruten")
-            return
-        self._visit(self._worklist.previous())
-
-    def _chosen_in_list(self) -> list[int]:
-        """Serienumrene til det som er valgt i kartet og er med i arbeidslisten."""
-        serials = [self.session.document.groups[index].serial for index in self._chosen]
-        return [serial for serial in serials if serial in self._worklist]
-
-    def _approve_chosen(self) -> None:
-        """Godkjenn det som er valgt, eller det listen står på når ingenting er valgt. Kartet blir stående."""
-        self._approve.setChecked(False)  # Knappen viser om objektet er godkjent, og settes av _fill_worklist.
-        if not self.session:
-            return
-        if self._worklist is None:
-            self.statusBar().showMessage(NO_LIST)
-            return
-        serials = self._chosen_in_list()
-        if not serials and not self._chosen and self._worklist.current in self._worklist:
-            serials = [self._worklist.current]
-        if not serials:
-            self._fill_worklist()
-            self.statusBar().showMessage("Det som er valgt, er ikke med i arbeidslisten")
-            return
-        approved = self._worklist.toggle(*serials)
-        self._fill_worklist()
-        which = self._object_name(serials[0]) if len(serials) == 1 else f"{len(serials)} objekter"
-        self.statusBar().showMessage(f"{which} er godkjent" if approved else f"{which} er ikke godkjent lenger")
-        self._save_progress()
-
-    def _object_name(self, serial: int) -> str:
-        return f"{OBJECTS.get(self._worklist[serial].kind, 'Punkt')} {serial}"
-
-    def _restart_worklist(self) -> None:
-        if self._worklist is None:
-            return
-        count = len(self._worklist.approved)
-        if not count or self._confirm(f"Vil du fjerne godkjenningen av {count} objekter, og begynne på arbeidslisten på nytt?"):
-            self._worklist.restart()
-            self._fill_worklist()
-            self._save_progress()
-
-    def _fill_worklist(self) -> None:
-        worklist = self._worklist
-        self._worklist_panel.fill(worklist)
-        here = f"{worklist.position} av " if worklist.position else ""
-        self._panels.set_status(self._worklist_panel, f"{here}{len(worklist)}")
-        self._approve.setChecked(worklist.current in worklist.approved)
-
-    def _fill_scan(self) -> None:
-        self._scan_panel.fill(self._scan)
-        done = self._scan is not None and self._scan.seen >= self._scan.cells
-        share = f"{int(self._scan.share * 100)} % sett" if self._scan else "ikke startet"
-        self._panels.set_status(self._scan_panel, "ferdig" if done else share)
-
-    @property
-    def _drawing(self) -> bool:
-        tools = (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool)
-        return self._tool.dragging or any(tool.drawing for tool in tools)
-
-    def _can_visit(self) -> bool:
-        if not self.session:
-            return False
-        if self._worklist is None and not self._scanning:
-            self.statusBar().showMessage(NO_LIST)
-            return False
-        return self._ready_to_move()
-
-    def _ready_to_move(self) -> bool:
-        if self._drawing:
-            self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
-            return False
-        return True
-
-    def _visit(self, serial: int | None) -> None:
-        self._fill_worklist()
-        self._panels.show_page(self._worklist_panel)
-        if serial is None:
-            empty = "er tom" if not len(self._worklist) else "er gjennomgått, og alle er godkjent"
-            self.statusBar().showMessage(f"Arbeidslisten {empty}")
-            return
-        record = self._worklist[serial]
-        self._show_object(record)
-        if record.kind == "grenser":
-            self._choose_curve(serial)
-            self._show_surface(self._pointer)
-        self.statusBar().showMessage(f"{self._object_name(serial)}. {self._worklist_panel.status.text()}")
-        self._save_progress()
-
-    def _show_object(self, record: Record) -> None:
-        """Vis objektet i den målestokken brukeren har, hvis det får plass. En flate blir også valgt."""
-        self._keep_drawing()
-        point = is_area_point(record.group)
-        self._select(record.index if record.kind == "flater" or point else None)
-        if point:
-            self._show_spot(self._layers.outline(record.index).asPoint())
-        elif geometry := self._search.geometry(record):
-            extent = geometry.boundingBox()
-            extent.grow(1)  # Et punkt og en rett linje har ingen flate å zoome til.
-            self._show_extent(extent)
-        self._show_surface(self._pointer)
-
-    def _keep_drawing(self) -> None:
-        """La verktøyet stå på når kartet går videre, så brukeren kan tegne på det neste stedet med en gang."""
-        tool = self.canvas.mapTool()
-        if not isinstance(tool, LineTool) or tool.drawing:
-            self._stop_tool()
-
-    def _show_extent(self, extent: QgsRectangle) -> None:
-        extent.scale(FIT)
-        view = self.canvas.extent()
-        filled = max(extent.width() / view.width(), extent.height() / view.height())
-        if SMALLEST <= filled <= 1 or (filled < SMALLEST and self.canvas.scale() <= CLOSEST * 1.01):
-            self.canvas.setCenter(extent.center())
-        else:
-            self.canvas.setExtent(extent)
-            if self.canvas.scale() < CLOSEST:
-                self.canvas.zoomScale(CLOSEST)
-        self.canvas.refresh()
-
-    def _show_spot(self, place: QgsPointXY, farthest: float = FAR) -> None:
-        """Vis et sted som ikke har noen utstrekning, i den målestokken brukeren har når den er nær nok."""
-        self.canvas.setCenter(place)
-        if self.canvas.scale() > farthest * 1.01:
-            self.canvas.zoomScale(farthest)
-        self.canvas.refresh()
+    # Fremdriften
 
     def _save_progress(self) -> None:
-        if self._worklist is not None:
-            self._lists.keep(self._worklist)
-        parts = {WORKLISTS: self._lists, SCAN: self._scan}
-        data = {name: state for name, part in parts.items() if part and (state := part.state())}
+        data = {name: state for module in self._modules for name, state in module.state().items()}
         if not data:
             return
         try:
@@ -1902,71 +1627,6 @@ class Window(QMainWindow):
                 )
         except OSError as error:
             self.statusBar().showMessage(f"Fremdriften ble ikke lagret: {error}")
-
-    @property
-    def _scanning(self) -> bool:
-        return self._scan_action.isChecked()
-
-    def _scan_changed(self) -> None:
-        """Start, bytt målestokk, eller avslutt når kartet er i målestokken det skannes i."""
-        changed = abs(self.canvas.scale() / self._scan_scale - 1) > 0.01 if self._scan_scale else True
-        if not self._scanning and not changed:
-            self._stop_scanning()
-            self.statusBar().showMessage("Skanningen er avsluttet. ARDig husker hva du har sett")
-            return
-        self._scan_action.setChecked(True)
-        if not self._can_visit():
-            self._scan_action.setChecked(self._scan_scale > 0)
-            return
-        self._scan = self._scan or Scan(self.session.document)
-        self._scan_scale = self.canvas.scale()
-        self._show_tile(self._next_tile())
-
-    def _stop_scanning(self) -> None:
-        self._scan_action.setChecked(False)
-        self._scan_scale = 0.0
-
-    def _next_tile(self) -> Tile | None:
-        # Er kartet zoomet for å se nærmere på noe, har rutene likevel målestokken fra starten.
-        self.canvas.zoomScale(self._scan_scale)
-        view = self._tile_in_view()
-        return self._scan.move(view.height, view.width)
-
-    def _tile_in_view(self) -> Tile:
-        view = self.canvas.extent()
-        return Tile(view.center().y(), view.center().x(), view.height(), view.width())
-
-    def _show_tile(self, tile: Tile | None) -> None:
-        self._fill_scan()
-        self._panels.show_page(self._scan_panel)
-        if tile is None:
-            self._stop_scanning()
-            self.statusBar().showMessage("Hele kartet er sett")
-            return
-        self._keep_drawing()
-        # Ellers ville hurtigklassene gjelde en flate som ikke vises lenger.
-        self._select(None)
-        self.canvas.zoomScale(self._scan_scale)
-        self._center_on(QgsPointXY(tile.east, tile.north))
-        scale = f"{self._scan_scale:,.0f}".replace(",", " ")
-        self.statusBar().showMessage(f"Skanner i 1:{scale}. {self._scan_panel.status.text()}")
-
-    def _center_on(self, place: QgsPointXY) -> None:
-        self.canvas.setCenter(place)
-        self.canvas.refresh()
-
-    def _restart_scanning(self) -> None:
-        if not self._scan or not self._confirm("Vil du fjerne det du har sett, og begynne på skanningen på nytt?"):
-            return
-        self._scan.restart()
-        self._stop_scanning()
-        self._fill_scan()
-        self._save_progress()
-
-    def _confirm(self, question: str) -> bool:
-        buttons = QMessageBox.StandardButton
-        chosen = buttons.Yes | buttons.Cancel
-        return QMessageBox.question(self, "Begynn på nytt", question, chosen, buttons.Cancel) == buttons.Yes
 
     # Merknader
 
@@ -1982,11 +1642,11 @@ class Window(QMainWindow):
 
     def _go_to(self, index: int) -> None:
         """Velg flaten, og vis den med litt av det som ligger rundt."""
-        self._keep_drawing()
-        self._select(index)
+        self.keep_drawing()
+        self.workspace.select(index)
         if index not in self._layers.areas and is_area_point(self.session.document.groups[index]):
-            self._show_spot(self._layers.outline(index).asPoint())
-            self._show_surface(self._pointer)
+            self.workspace.show_spot(self._layers.outline(index).asPoint())
+            self._show_surface(self.workspace.pointer)
             return
         extent = self._layers.outline(index).boundingBox()
         if not extent.isNull():
@@ -1995,49 +1655,7 @@ class Window(QMainWindow):
             if self.canvas.scale() < CLOSEST:
                 self.canvas.zoomScale(CLOSEST)
             self.canvas.refresh()
-        self._show_surface(self._pointer)
-
-    # Søk
-
-    def _start_search(self) -> None:
-        if self.session:
-            self._panels.show_page(self._search)
-            self._search.start()
-
-    def _step_hit(self, forward: bool) -> None:
-        if not self.session:
-            return
-        self._panels.show_page(self._search)
-        if self._search.step(forward) is None:
-            self.statusBar().showMessage("Ingen treff å gå til. Skriv hva du vil finne i søkefeltet")
-
-    def _go_to_hit(self, record: Record) -> None:
-        self._show_object(record)
-        hits = self._search.hits
-        self.statusBar().showMessage(f"Treff {hits.row + 1} av {len(hits)}")
-
-    def _select_all_hits(self) -> None:
-        if not self.session:
-            return
-        groups = self.session.document.groups
-        indexes = [
-            record.index
-            for record in self._search.hits.records
-            if record.kind == "flater" or is_area_point(groups[record.index])
-        ]
-        if not indexes:
-            self.statusBar().showMessage("Ingen flater i treffene å velge")
-            return
-        self._keep_drawing()
-        self._choose(indexes)
-        self._show_surface(self._pointer)
-        self.canvas.setFocus()
-        self.statusBar().showMessage(f"{len(indexes)} flater er valgt. Hurtigklassene og listene i panelet gjelder alle")
-
-    def _show_hits(self) -> None:
-        count = len(self._search.hits)
-        self._panels.set_status(self._search, str(count) if self._search.searching else "–")
-        self._show_background()
+        self._show_surface(self.workspace.pointer)
 
     # Visning
 
@@ -2073,11 +1691,6 @@ class Window(QMainWindow):
         self._redo.setEnabled(session is not None and session.can_redo)
         for action in (self._split, self._merge):
             action.setEnabled(surfaces)
-        self._restart.setEnabled(self._worklist is not None)
-        for action in (self._forward, self._back, self._approve, self._make_list, self._scan_action, self._restart_scan):
-            action.setEnabled(session is not None)
-        for action in (self._search_action, self._next_hit, self._previous_hit, self._select_hits):
-            action.setEnabled(session is not None)
         for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
         self._hide_file.setEnabled(session is not None)
@@ -2097,13 +1710,13 @@ class Window(QMainWindow):
             action.setEnabled(picking)
         if hidden:
             tools = (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point)
-            steps = (self._forward, self._back, self._approve, self._make_list, self._restart)
-            scans = (self._scan_action, self._restart_scan)
-            finds = (self._next, self._previous, self._search_action, self._next_hit, self._previous_hit, self._select_hits)
-            for action in (*tools, *steps, *scans, *finds, self._undo, self._redo, self._delete, self._form):
+            finds = (self._next, self._previous)
+            for action in (*tools, *finds, self._undo, self._redo, self._delete, self._form):
                 action.setEnabled(False)
-        for widget in (self._quick, self._worklist_panel, self._scan_panel, self._remarks_list, self._search, self._topology):
+        for widget in (self._quick, self._remarks_list, self._topology):
             widget.setEnabled(not hidden)
+        for module in self._modules:
+            module.refresh(hidden)
         self._extensions.block(hidden)
         self._fit_toolbars()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
@@ -2196,14 +1809,14 @@ class Window(QMainWindow):
         if not self.session:
             self._background.show_file(True)
             return
-        if on and self._drawing:
+        if on and self.drawing:
             self._background.show_file(True)
             self._hide_file.setChecked(False)
             self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
             return
         if on:
-            self._chosen_before = self._chosen
-            self._select(None)  # Lagrer også fritekst som er skrevet.
+            self._chosen_before = self.workspace.chosen
+            self.workspace.select(None)  # Lagrer også fritekst som er skrevet.
             self._stop_tool()
         self._background.show_file(not on)
         self._tool.locked = on
@@ -2212,8 +1825,8 @@ class Window(QMainWindow):
         self._refresh_actions()
         self._show_background()
         if not on:
-            self._choose(self._chosen_before)
-        self._show_surface(self._pointer)
+            self.workspace.choose(self._chosen_before)
+        self._show_surface(self.workspace.pointer)
         name = self.session.path.name
         self.statusBar().showMessage(f"{name} er skjult, og kan ikke endres før den vises igjen" if on else f"Viser {name}")
 
@@ -2240,7 +1853,8 @@ class Window(QMainWindow):
         fills = [layer for layer in layers if layer in (self._layers.controls.fills, self._layers.surfaces)]
         lines = [layer for layer in layers if layer not in fills]
         background = self._background
-        self.canvas.setLayers([*self._search.layers, *lines, *background.above, *fills, *background.below])
+        top = [layer for module in self._modules for layer in module.layers]
+        self.canvas.setLayers([*top, *lines, *background.above, *fills, *background.below])
 
     def _support_hidden(self) -> None:
         on = self._hide_support.isChecked()
@@ -2254,17 +1868,17 @@ class Window(QMainWindow):
     def _show_support(self) -> None:
         """Vis hva støttelagene sier under pekeren."""
         self._support_timer.stop()
-        on = self._info_action.isChecked() and self._layers and self._pointer
+        on = self._info_action.isChecked() and self._layers and self.workspace.pointer
         reach = REACH * self.canvas.mapUnitsPerPixel()
         if not on:
             self._support_box.show_found(())
             return
-        pointer = self.canvas.getCoordinateTransform().transform(self._pointer).toQPointF().toPoint()
-        self._support_box.show_found(self._background.found_at(self._pointer, reach, self._words), pointer)
+        pointer = self.canvas.getCoordinateTransform().transform(self.workspace.pointer).toQPointF().toPoint()
+        self._support_box.show_found(self._background.found_at(self.workspace.pointer, reach, self._words), pointer)
 
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis den valgte flaten i panelet, og ellers den under pekeren."""
-        self._pointer = point
+        self.workspace.pointer = point
         if self._file_is_hidden:
             key = self._hide_file.shortcut().toString()
             self._surface.clear(
@@ -2275,17 +1889,17 @@ class Window(QMainWindow):
             return  # Panelet viser arealet før og etter så lenge punktet dras.
         if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)):
             return  # Panelet viser arealet slik det blir.
-        if len(self._chosen) > 1:
-            areas = [self._layers.areas[index] for index in self._chosen if index in self._layers.areas]
-            with_remarks = sum(index in self._layers.remarks for index in self._chosen)
-            self._surface.show_selection(len(self._chosen), sum(areas) if areas else None, with_remarks, self._editing)
+        if len(self.workspace.chosen) > 1:
+            areas = [self._layers.areas[index] for index in self.workspace.chosen if index in self._layers.areas]
+            with_remarks = sum(index in self._layers.remarks for index in self.workspace.chosen)
+            self._surface.show_selection(len(self.workspace.chosen), sum(areas) if areas else None, with_remarks, self._editing)
             return
-        if self._curve is not None:
-            kind = object_value(self.session.document.by_serial[self._curve], "ARAVGRTYPE") or ""
+        if self.workspace.curve is not None:
+            kind = object_value(self.session.document.by_serial[self.workspace.curve], "ARAVGRTYPE") or ""
             codes = self.session.specification.codes if self.session.specification else {}
-            self._surface.show_boundary(self._curve, codes.get("ARAVGRTYPE", {}).get(kind, "Grense"))
+            self._surface.show_boundary(self.workspace.curve, codes.get("ARAVGRTYPE", {}).get(kind, "Grense"))
             return
-        index = self._selected
+        index = self.workspace.selected
         if index is None and self._layers and point:
             index = self._object_at(point)
         if index is None:
@@ -2351,28 +1965,19 @@ class Window(QMainWindow):
             (self._legend_action, "legend"),
             (self._previous, "previous"),
             (self._next, "next"),
-            (self._search_action, "search"),
-            (self._previous_hit, "previous"),
-            (self._next_hit, "next"),
-            (self._select_hits, "select"),
             (self._edit_classes, "edit"),
-            (self._approve, "check"),
-            (self._back, "back"),
-            (self._forward, "skip"),
-            (self._make_list, "list"),
-            (self._restart, "restart"),
-            (self._scan_action, "scan"),
-            (self._restart_scan, "restart"),
             (self._previous_fault, "previous"),
             (self._next_fault, "next"),
             (self._extensions_action, "extension"),
             (self._keys_action, "keyboard"),
+            *((function.action, function.icon) for function in self._module_functions),
             (self._theme_action, "sun" if theme is DARK else "moon"),
         ):
             action.setIcon(icon(name, theme))
             # Litt luft mellom ikon og tekst.
             action.setIconText(f" {SHORT.get(action.text(), action.text())}")
-        self._scan_panel.overview.set_theme(theme)
+        for module in self._modules:
+            module.set_theme(theme)
         self._registration_fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
         self._panels_button.setIcon(icon("panels", theme))
         for panel in self._panels.all.values():
@@ -2397,7 +2002,7 @@ class Window(QMainWindow):
         self._extensions.close_document()
         self._street.stop()
         self._stop_tool()
-        self._select(None)
+        self.workspace.select(None)
         self._incomplete = False
         tools = (self._tool, self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)
         for tool in (*tools, self._boundary_tool, self._point_tool):
@@ -2410,13 +2015,14 @@ class Window(QMainWindow):
         self._show_surface(None)
         self._show_support()
         self._remarks_list.clear()
-        self._search.close_document()
+        for module in self._modules:
+            module.close()
         self._topology.close_document()
         self._redrawing.forget()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self._pick_layers.setChecked(False)
-        self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
-        self._stop_scanning()
+        self.workspace.close()
+        self._tool = None
         self._split_tool = self._merge_tool = self._redraw_tool = self._island_tool = None
         self._boundary_tool = self._point_tool = None
         gc.unfreeze()

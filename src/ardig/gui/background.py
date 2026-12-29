@@ -38,8 +38,8 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from .common import FittedList
 from .nib import MINUTES, LoginDialog, LoginRejected, NibError, NibLogin
-from .panels import FittedList
 from .support import COLORS, FILTER, Found, LoadError, Support, Words, load, style_file
 
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"

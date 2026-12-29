@@ -13,9 +13,9 @@ from ..evaluation import ToolRun
 from ..session import Session
 from ..sosi import Document
 from ..topology import CURVES, NE
+from .common import ALLOWED, REJECTED
 from .layers import DocumentLayers
 from .line_tool import LineTool, line_values
-from .move_tool import ALLOWED, REJECTED
 from .vertices import VertexFinder
 
 
