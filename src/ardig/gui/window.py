@@ -33,12 +33,12 @@ from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..rules import AllowedCombinations, FreeText, Specification, object_value
 from ..merge import neighbours
 from ..properties import free_text, with_initials
-from ..query import Record
+from ..query import QueryError, Record
 from ..scan import Scan, Tile
 from ..session import Session
 from ..sosi import Document, Group, SosiError
 from ..topology import CURVES, is_area_point, surface_area
-from ..worklist import Worklist
+from ..worklist import SavedLists, Worklist
 from .background import BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
 from .compare_panel import ComparePanel
@@ -83,8 +83,12 @@ FAR = 5000
 """Fjerneste målestokk når kartet går til et punkt."""
 FIT, SMALLEST = 1.3, 0.2
 """Plassen rundt en flate i arbeidslisten, og hvor lite av kartet den kan fylle før det zoomer inn."""
-WORKLIST, SCAN = "arbeidsliste", "skanning"
+WORKLISTS, SCAN = "arbeidslister", "skanning"
 """Navnene i filen med fremdriften."""
+NO_LIST = "Ingen arbeidsliste ennå. Søk med Ctrl+F, og trykk på «Lag arbeidsliste»"
+OLD_WORKLIST = "arbeidsliste"
+"""Godkjenningene fra da alle filer hadde den samme arbeidslisten."""
+OBJECTS = {"flater": "Flate", "grenser": "Grense"}
 
 
 @contextmanager
@@ -216,13 +220,16 @@ class Window(QMainWindow):
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
         self._legend_box.setVisible(self._legend_action.isChecked())
 
-        self._approve = QAction("Godkjenn og gå videre", self, triggered=lambda: self._approve_surface())
-        self._approve.setToolTip("Godkjenn flaten i arbeidslisten, eller ruten i skanningen, og gå til den neste")
-        self._approve.setAutoRepeat(False)
-        self._back = QAction("Angre godkjenning", self, triggered=lambda: self._step_back())
-        self._back.setToolTip("Angre den siste godkjenningen, og gå tilbake")
-        self._skip = QAction("Hopp over", self, triggered=lambda: self._skip_surface())
-        self._skip.setToolTip("Gå til den neste flaten i arbeidslisten uten å godkjenne")
+        self._forward = QAction("Neste i arbeidslisten", self, triggered=lambda: self._step_forward())
+        self._forward.setToolTip("Gå til den neste i arbeidslisten, eller til den neste ruten i skanningen")
+        self._forward.setAutoRepeat(False)
+        self._back = QAction("Forrige i arbeidslisten", self, triggered=lambda: self._step_back())
+        self._back.setToolTip("Gå til den forrige i arbeidslisten, eller til den forrige ruten i skanningen")
+        self._approve = QAction("Godkjenn", self, triggered=lambda: self._approve_chosen())
+        self._approve.setCheckable(True)
+        self._approve.setToolTip("Godkjenn det som er valgt i arbeidslisten, eller fjern godkjenningen")
+        self._make_list = QAction("Lag arbeidsliste", self, triggered=lambda: self._list_hits())
+        self._make_list.setToolTip("Gå gjennom treffene ett etter ett, med Neste og Forrige")
         self._restart = QAction("Begynn på nytt", self, triggered=lambda: self._restart_worklist())
         self._restart.setToolTip("Begynn på arbeidslisten på nytt")
         self._scan_action = QAction("Skann kartet", self, triggered=lambda: self._scan_changed())
@@ -230,7 +237,7 @@ class Window(QMainWindow):
         self._scan_action.setToolTip("Gå gjennom hele kartet rute for rute, i målestokken det har nå")
         self._restart_scan = QAction("Begynn på nytt", self, triggered=lambda: self._restart_scanning())
         self._restart_scan.setToolTip("Begynn på skanningen på nytt")
-        self.addActions([self._approve, self._back, self._skip, self._scan_action])
+        self.addActions([self._forward, self._back, self._approve, self._make_list, self._scan_action])
 
         self._older = QAction("Eldre bilde", self, triggered=lambda: self._compare.step(1))
         self._older.setToolTip("Vis et eldre flybilde ved siden av kartet")
@@ -286,9 +293,10 @@ class Window(QMainWindow):
             ("hent_klasse", self._fetch_class, "C"),
             ("gjenta_klasse", self._repeat_class, "V"),
             ("streng", self._write, "K"),
-            ("godkjenn", self._approve, "Space"),
-            ("angre_godkjenning", self._back, "Shift+Space"),
-            ("hopp_over", self._skip, "X"),
+            ("lag_arbeidsliste", self._make_list, "Ctrl+Return"),
+            ("neste_i_listen", self._forward, "Space"),
+            ("forrige_i_listen", self._back, "Shift+Space"),
+            ("godkjenn", self._approve, "Z"),
             ("skann", self._scan_action, "R"),
             ("sammenlign", self._compare_action, "W"),
             ("eldre_bilde", self._older, "Q"),
@@ -315,6 +323,7 @@ class Window(QMainWindow):
         self._extensions.add_requested.connect(self._add_extension)
 
         self._worklist: Worklist | None = None
+        self._lists = SavedLists()
         self._scan: Scan | None = None
         self._scan_scale = 0.0
         """Målestokken for rutene i skanningen."""
@@ -323,8 +332,6 @@ class Window(QMainWindow):
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self._chosen: list[int] = []
         """Gruppenumrene til flatene som er valgt."""
-        self._chosen_by_search: set[int] = set()
-        """Flatene «Velg alle treff» valgte. Brukeren har ikke sett på hver av dem."""
         self._last_class: Class | None = None
         """Klassen som sist ble satt eller hentet."""
         self._new_class: Class | None = None
@@ -392,9 +399,10 @@ class Window(QMainWindow):
         self._extensions.opened.connect(lambda shown: [widget.setVisible(shown) for widget in form])
         self._extensions.close()
         self._worklist_panel = WorklistPanel()
-        for action in (self._back, self._skip, self._approve):
+        for action in (self._back, self._forward, self._restart):
             self._worklist_panel.add_button(action)
-        self._worklist_panel.add_button(self._restart, below=True)
+        self._worklist_panel.add_button(self._approve, named=True)
+        self._worklist_panel.suggested.connect(lambda: self._start_list(self._worklist_panel.suggestion.text()))
         self._scan_panel = ScanPanel()
         self._scan_panel.add_button(self._scan_action)
         self._scan_panel.add_button(self._restart_scan, below=True)
@@ -408,6 +416,8 @@ class Window(QMainWindow):
         self._search = SearchPanel(self.canvas)
         for action in (self._previous_hit, self._next_hit, self._select_hits):
             self._search.add_button(action)
+        self._search.add_main_button(self._make_list)
+        self._search.listed.connect(self._list_hits)
         self._search.chosen.connect(self._go_to_hit)
         self._search.changed.connect(self._show_hits)
         self._search.left.connect(self.canvas.setFocus)
@@ -481,19 +491,12 @@ class Window(QMainWindow):
         self._quick.open(session.specification)
         for widget in self._quick_section:
             widget.setVisible(self._quick.rule is not None)
-        definition = session.specification.worklist if session.specification else None
-        self._worklist = Worklist(definition, session.document) if definition else None
         self._saved_to, self._warned_progress = [Path(path)], False
         progress = read_progress(Path(path))
         if progress.get(SCAN):
             self._scan = Scan(session.document)
             self._scan.restore(progress[SCAN])
         self._fill_scan()
-        self._tabs.set_available(self._worklist_panel, self._worklist is not None)
-        if self._worklist:
-            self._worklist.restore(progress.get(WORKLIST))
-            self._fill_worklist()
-            self._tabs.show_page(self._worklist_panel)
         layers.show_plain(self._plain.isChecked())
         self._labels_changed()
         self._vertices_changed()
@@ -536,6 +539,7 @@ class Window(QMainWindow):
         self.canvas.setMapTool(self._tool)
         self._show_kind()
         self._search.open(session, layers)
+        self._open_lists(progress)
         self._fill_remarks()
         self._zoom_to_all()
         self._refresh_actions()
@@ -639,7 +643,6 @@ class Window(QMainWindow):
         for widget in self._quick_section:
             widget.setVisible(True)
         self._worklist_panel.clear()
-        self._tabs.set_available(self._worklist_panel, True)
         self._tabs.show_page(self._worklist_panel)
         self._fill_scan()
         for page, status in ((self._worklist_panel, ""), (self._scan_panel, ""), (self._remarks_list, ""), (self._search, "–")):
@@ -1385,8 +1388,8 @@ class Window(QMainWindow):
         self._show_kind()
         self._fill_remarks()
         self._search.update_document(changed)
-        if self._worklist:
-            self._worklist.update(document)
+        if self._worklist is not None:
+            self._worklist.update()
             self._fill_worklist()
         if changed.intersection(self._chosen):
             groups = document.groups
@@ -1401,7 +1404,49 @@ class Window(QMainWindow):
 
     # Arbeidsliste og skanning
 
-    def _approve_surface(self) -> None:
+    def _open_lists(self, progress: dict) -> None:
+        """Hent arbeidslisten brukeren holdt på med. Uten en er panelet tomt til brukeren lager den."""
+        definition = self.session.specification.worklist if self.session.specification else None
+        name = definition.name if definition else ""
+        self._lists = SavedLists(progress.get(WORKLISTS), progress.get(OLD_WORKLIST), name)
+        self._worklist_panel.clear(name)
+        self._tabs.set_status(self._worklist_panel, "ingen")
+        self._tabs.show_page(self._worklist_panel)
+        if search := self._lists.search:
+            try:
+                self._set_list(search)
+            except QueryError as error:
+                self.statusBar().showMessage(f"Arbeidslisten «{search}» kan ikke brukes. {error}")
+
+    def _set_list(self, search: str) -> None:
+        """Bytt til treffene i dette søket. Framdriften i den forrige listen huskes."""
+        if self._worklist is not None:
+            self._lists.keep(self._worklist)
+        finder = self._search.finder
+        worklist = Worklist(finder, finder.parse(search), search)
+        self._lists.open(worklist)
+        self._worklist = worklist
+        self._fill_worklist()
+
+    def _list_hits(self) -> None:
+        if not self.session:
+            return
+        if text := self._search.take_text():
+            self._start_list(text)
+        else:
+            self.statusBar().showMessage("Ingen treff å lage arbeidsliste av. Skriv hva du vil finne i søkefeltet")
+
+    def _start_list(self, search: str) -> None:
+        """Lag listen, og gå til den første, eller dit brukeren var sist."""
+        self._stop_scanning()
+        if not self._ready_to_move():
+            return
+        self._set_list(search)
+        self._refresh_actions()
+        self.canvas.setFocus()
+        self._visit(self._worklist.next())
+
+    def _step_forward(self) -> None:
         if not self._can_visit():
             return
         if self._scanning:
@@ -1411,18 +1456,9 @@ class Window(QMainWindow):
             self._show_tile(self._next_tile())
             self._save_progress()
             return
-        found = len(self._chosen) > 1 and self._chosen_by_search.issuperset(self._chosen)
-        chosen = [self.session.document.groups[index].serial for index in ([] if found else self._chosen)]
-        if self._worklist.current is None and chosen and chosen[-1] in self._worklist:
+        if self._worklist.current is None and (chosen := self._chosen_in_list()):
             self._worklist.visit(chosen[-1])
-        # Det som er valgt ved siden av flaten, er også sett på.
-        self._visit(self._worklist.approve(self._worklist.current, *chosen))
-        self._save_progress()
-
-    def _skip_surface(self) -> None:
-        self._stop_scanning()
-        if self._can_visit():
-            self._visit(self._worklist.skip())
+        self._visit(self._worklist.next())
 
     def _step_back(self) -> None:
         if not self._can_visit():
@@ -1434,26 +1470,52 @@ class Window(QMainWindow):
             else:
                 self.statusBar().showMessage("Dette er den første ruten")
             return
-        serial = self._worklist.back()
-        if serial is None:
-            self.statusBar().showMessage("Ingen godkjenning å angre")
+        self._visit(self._worklist.previous())
+
+    def _chosen_in_list(self) -> list[int]:
+        """Serienumrene til det som er valgt i kartet og er med i arbeidslisten."""
+        serials = [self.session.document.groups[index].serial for index in self._chosen]
+        return [serial for serial in serials if serial in self._worklist]
+
+    def _approve_chosen(self) -> None:
+        """Godkjenn det som er valgt, eller det listen står på når ingenting er valgt. Kartet blir stående."""
+        self._approve.setChecked(False)  # Knappen viser om objektet er godkjent, og settes av _fill_worklist.
+        if not self.session:
             return
-        self._visit(serial)
+        if self._worklist is None:
+            self.statusBar().showMessage(NO_LIST)
+            return
+        serials = self._chosen_in_list()
+        if not serials and not self._chosen and self._worklist.current in self._worklist:
+            serials = [self._worklist.current]
+        if not serials:
+            self._fill_worklist()
+            self.statusBar().showMessage("Det som er valgt, er ikke med i arbeidslisten")
+            return
+        approved = self._worklist.toggle(*serials)
+        self._fill_worklist()
+        which = self._object_name(serials[0]) if len(serials) == 1 else f"{len(serials)} objekter"
+        self.statusBar().showMessage(f"{which} er godkjent" if approved else f"{which} er ikke godkjent lenger")
         self._save_progress()
 
+    def _object_name(self, serial: int) -> str:
+        return f"{OBJECTS.get(self._worklist[serial].kind, 'Punkt')} {serial}"
+
     def _restart_worklist(self) -> None:
-        if not self._worklist:
+        if self._worklist is None:
             return
         count = len(self._worklist.approved)
-        if self._confirm(f"Vil du fjerne godkjenningen av {count} flater, og begynne på arbeidslisten på nytt?"):
+        if not count or self._confirm(f"Vil du fjerne godkjenningen av {count} objekter, og begynne på arbeidslisten på nytt?"):
             self._worklist.restart()
             self._fill_worklist()
             self._save_progress()
 
     def _fill_worklist(self) -> None:
-        self._worklist_panel.fill(self._worklist)
-        left = len(self._worklist) - len(self._worklist.approved)
-        self._tabs.set_status(self._worklist_panel, f"{left} igjen" if left else "ferdig")
+        worklist = self._worklist
+        self._worklist_panel.fill(worklist)
+        here = f"{worklist.position} av " if worklist.position else ""
+        self._tabs.set_status(self._worklist_panel, f"{here}{len(worklist)}")
+        self._approve.setChecked(worklist.current in worklist.approved)
 
     def _fill_scan(self) -> None:
         self._scan_panel.fill(self._scan)
@@ -1464,9 +1526,12 @@ class Window(QMainWindow):
     def _can_visit(self) -> bool:
         if not self.session:
             return False
-        if not self._worklist and not self._scanning:
-            self.statusBar().showMessage("Filen har ingen arbeidsliste. Trykk på «Skann kartet» for å gå gjennom hele")
+        if self._worklist is None and not self._scanning:
+            self.statusBar().showMessage(NO_LIST)
             return False
+        return self._ready_to_move()
+
+    def _ready_to_move(self) -> bool:
         tools = (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool)
         if self._tool.dragging or any(tool.drawing for tool in tools):
             self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
@@ -1477,29 +1542,34 @@ class Window(QMainWindow):
         self._fill_worklist()
         self._tabs.show_page(self._worklist_panel)
         if serial is None:
-            self.statusBar().showMessage(f"{self._worklist.name}: {self._worklist_panel.status.text()}")
+            empty = "er tom" if not len(self._worklist) else "er gjennomgått, og alle er godkjent"
+            self.statusBar().showMessage(f"Arbeidslisten {empty}")
             return
+        record = self._worklist[serial]
+        self._show_object(record)
+        if record.kind == "grenser":
+            self._choose_curve(serial)
+        self.statusBar().showMessage(f"{self._object_name(serial)}. {self._worklist_panel.status.text()}")
+        self._save_progress()
+
+    def _show_object(self, record: Record) -> None:
+        """Vis objektet i den målestokken brukeren har, hvis det får plass. En flate blir også valgt."""
         self._keep_drawing()
-        index = self._worklist.index(serial)
-        self._select(index)
-        self._show_place(index)
+        point = is_area_point(record.group)
+        self._select(record.index if record.kind == "flater" or point else None)
+        if point:
+            self._show_spot(self._layers.outline(record.index).asPoint())
+        elif geometry := self._search.geometry(record):
+            extent = geometry.boundingBox()
+            extent.grow(1)  # Et punkt og en rett linje har ingen flate å zoome til.
+            self._show_extent(extent)
         self._show_surface(self._pointer)
-        self.statusBar().showMessage(f"Flate {serial}. {self._worklist_panel.status.text()}")
 
     def _keep_drawing(self) -> None:
         """La verktøyet stå på når kartet går videre, så brukeren kan tegne på det neste stedet med en gang."""
         tool = self.canvas.mapTool()
         if not isinstance(tool, LineTool) or tool.drawing:
             self._stop_tool()
-
-    def _show_place(self, index: int) -> None:
-        """Vis flaten i den målestokken brukeren har, hvis den får plass og ikke blir for liten."""
-        if index not in self._layers.areas:
-            self._show_spot(self._layers.outline(index).asPoint())
-            return
-        extent = self._layers.outline(index).boundingBox()
-        if not extent.isNull():
-            self._show_extent(extent)
 
     def _show_extent(self, extent: QgsRectangle) -> None:
         extent.scale(FIT)
@@ -1521,8 +1591,10 @@ class Window(QMainWindow):
         self.canvas.refresh()
 
     def _save_progress(self) -> None:
-        parts = {WORKLIST: self._worklist, SCAN: self._scan}
-        data = {name: part.state() for name, part in parts.items() if part}
+        if self._worklist is not None:
+            self._lists.keep(self._worklist)
+        parts = {WORKLISTS: self._lists, SCAN: self._scan}
+        data = {name: state for name, part in parts.items() if part and (state := part.state())}
         if not data:
             return
         try:
@@ -1650,14 +1722,7 @@ class Window(QMainWindow):
             self.statusBar().showMessage("Ingen treff å gå til. Skriv hva du vil finne i søkefeltet")
 
     def _go_to_hit(self, record: Record) -> None:
-        """Vis treffet i den målestokken brukeren har, hvis det får plass. En flate blir også valgt."""
-        self._keep_drawing()
-        self._select(record.index if record.kind == "flater" else None)
-        if geometry := self._search.geometry(record):
-            extent = geometry.boundingBox()
-            extent.grow(1)  # Et punkt og en rett linje har ingen flate å zoome til.
-            self._show_extent(extent)
-        self._show_surface(self._pointer)
+        self._show_object(record)
         hits = self._search.hits
         self.statusBar().showMessage(f"Treff {hits.row + 1} av {len(hits)}")
 
@@ -1674,7 +1739,6 @@ class Window(QMainWindow):
             self.statusBar().showMessage("Ingen flater i treffene å velge")
             return
         self._keep_drawing()
-        self._chosen_by_search = set(indexes)
         self._choose(indexes)
         self._show_surface(self._pointer)
         self.canvas.setFocus()
@@ -1713,9 +1777,8 @@ class Window(QMainWindow):
         self._redo.setEnabled(session is not None and session.can_redo)
         for action in (self._split, self._merge):
             action.setEnabled(surfaces)
-        for action in (self._skip, self._restart):
-            action.setEnabled(self._worklist is not None)
-        for action in (self._approve, self._back, self._scan_action, self._restart_scan):
+        self._restart.setEnabled(self._worklist is not None)
+        for action in (self._forward, self._back, self._approve, self._make_list, self._scan_action, self._restart_scan):
             action.setEnabled(session is not None)
         for action in (self._search_action, self._next_hit, self._previous_hit, self._select_hits):
             action.setEnabled(session is not None)
@@ -1883,7 +1946,8 @@ class Window(QMainWindow):
             (self._edit_classes, "edit"),
             (self._approve, "check"),
             (self._back, "back"),
-            (self._skip, "skip"),
+            (self._forward, "skip"),
+            (self._make_list, "list"),
             (self._restart, "restart"),
             (self._scan_action, "scan"),
             (self._restart_scan, "restart"),
@@ -1929,7 +1993,6 @@ class Window(QMainWindow):
         self._show_support()
         self._remarks_list.clear()
         self._search.close_document()
-        self._chosen_by_search = set()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
         self._stop_scanning()
