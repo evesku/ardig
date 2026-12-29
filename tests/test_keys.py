@@ -5,10 +5,13 @@ import pytest
 pytest.importorskip("qgis.gui")
 
 from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtGui import QKeySequence  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
 
 from ardig.gui.keys import KeyLine  # noqa: E402
 from ardig.gui.quick_classes import class_codes  # noqa: E402
+from ardig.gui.shortcuts import ShortcutDialog  # noqa: E402
 
 
 def button_key(window, action):
@@ -70,3 +73,48 @@ def test_buttons_without_text_keep_icons_on_one_line(window, application):
     buttons = [button for button in window._button_keys if button.parentWidget() is window._bar and button.isVisible()]
     assert {button.toolButtonStyle() for button in buttons} == {Qt.ToolButtonStyle.ToolButtonIconOnly}
     assert len({button.height() for button in buttons}) == 1
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        ("flate", {"del", "ny_flate"}),
+        ("ny fl", {"ny_flate"}),
+        ("shift+f8", {"forrige_merknad"}),
+        ("ctrl + f", {"sok"}),
+        ("mellomrom", {"neste_i_listen", "forrige_i_listen"}),
+        ("ctrl+enter", {"lag_arbeidsliste"}),
+        ("finnes ikke", set()),
+    ],
+)
+def test_shortcuts_can_be_searched_by_name_and_key(window, query, expected):
+    dialog = ShortcutDialog(window.shortcuts, window._theme, window)
+    dialog.show()
+    dialog.find.setText(query)
+    shown = {key for key, row in dialog.rows.items() if row.isVisible()}
+    assert expected <= shown and len(shown) < len(expected) + 5
+    assert dialog._nothing.isVisible() == (not expected)
+    dialog.find.clear()
+    assert all(row.isVisible() for row in dialog.rows.values())
+    dialog.reject()
+
+
+def test_a_key_match_comes_first_and_follows_unsaved_changes(window):
+    dialog = ShortcutDialog(window.shortcuts, window._theme, window)
+    dialog.show()
+
+    def first():
+        return next(key for key, row in dialog.rows.items() if row is dialog._layout.itemAt(0).widget())
+
+    QTest.keyClicks(dialog.find, "s")
+    assert first() == "sla_sammen" and not dialog.rows["punkter"].isVisible()
+    QTest.keyClick(dialog.find, Qt.Key.Key_F8)  # tasten kan trykkes i stedet for å skrives
+    assert dialog.find.text() == "F8" and first() == "neste_merknad"
+    dialog.edits["punkter"].setKeySequence(QKeySequence("F6"))
+    dialog.find.setText("F6")
+    assert first() == "punkter"
+    # Det som er skjult av søket, blir også lagret.
+    assert len(dialog.chosen()) == len(window.shortcuts.commands)
+    QTest.keyClick(dialog.find, Qt.Key.Key_Escape)
+    assert dialog.isVisible() and not dialog.find.text()
+    dialog.reject()

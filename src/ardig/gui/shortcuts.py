@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QEvent, QSize, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFrame,
-    QGridLayout,
+    QHBoxLayout,
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
@@ -26,6 +27,8 @@ from .theme import Theme, icon
 
 SETTING = "ardig/hurtigtaster"
 RESERVED = {"Esc": "avbryter en flytting"}
+ALIASES = {"mellomrom": "space", "enter": "return", "delete": "del", "slett": "del", "control": "ctrl", "tabulator": "tab"}
+"""Andre navn på tastene i et søk."""
 
 
 @dataclass(frozen=True)
@@ -82,18 +85,77 @@ class KeyEdit(QKeySequenceEdit):
     """Tar imot én kombinasjon. Feltet i Qt venter på flere trykk etter hverandre."""
 
     def keyPressEvent(self, event) -> None:
-        key, modifiers = event.key(), Qt.KeyboardModifier
-        if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
-            return
-        held = [m for m in (modifiers.ControlModifier, modifiers.AltModifier, modifiers.MetaModifier) if event.modifiers() & m]
-        # Shift er alt med i tegn som «!» og «?», men ikke i bokstaver og taster som F5.
-        text = event.text()
-        if event.modifiers() & modifiers.ShiftModifier and (held or not text.isprintable() or not text.strip() or text.isalpha()):
-            held.append(modifiers.ShiftModifier)
-        self.setKeySequence(QKeySequence(sum((_number(m) for m in held), key)))
+        if sequence := _pressed(event):
+            self.setKeySequence(sequence)
 
     def keyReleaseEvent(self, event) -> None:
         pass
+
+
+def _pressed(event) -> QKeySequence | None:
+    """Kombinasjonen som er trykket, eller None når det bare er en tast som Ctrl eller Shift."""
+    key, modifiers = event.key(), Qt.KeyboardModifier
+    if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
+        return None
+    held = [m for m in (modifiers.ControlModifier, modifiers.AltModifier, modifiers.MetaModifier) if event.modifiers() & m]
+    # Shift er alt med i tegn som «!» og «?», men ikke i bokstaver og taster som F5.
+    text = event.text()
+    if event.modifiers() & modifiers.ShiftModifier and (held or not text.isprintable() or not text.strip() or text.isalpha()):
+        held.append(modifiers.ShiftModifier)
+    return QKeySequence(sum((_number(m) for m in held), key))
+
+
+class FindField(QLineEdit):
+    """Søk etter navn eller tast. F-tastene og kombinasjoner med Ctrl kan trykkes i stedet for å skrives."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("find")
+        self.setPlaceholderText("Søk etter funksjon eller tast")
+        self.setAccessibleName("Søk etter funksjon eller tast")
+        self.setClearButtonEnabled(True)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ShortcutOverride:
+            event.accept()  # Trykket er et søk, og skal ikke starte funksjonen.
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event) -> None:
+        keys, held = Qt.Key, event.modifiers()
+        if event.key() == keys.Key_Escape and self.text():
+            self.clear()
+            return
+        control = held & Qt.KeyboardModifier.ControlModifier and not held & Qt.KeyboardModifier.AltModifier  # AltGr
+        editing = event.key() in (
+            *(keys.Key_A, keys.Key_C, keys.Key_V, keys.Key_X, keys.Key_Y, keys.Key_Z),
+            *(keys.Key_Left, keys.Key_Right, keys.Key_Home, keys.Key_End, keys.Key_Backspace, keys.Key_Delete, keys.Key_Insert),
+        )
+        if keys.Key_F1 <= event.key() <= keys.Key_F35 or control and not editing:
+            if sequence := _pressed(event):
+                self.setText(sequence.toString(QKeySequence.SequenceFormat.NativeText))
+            return
+        super().keyPressEvent(event)
+
+
+def rank(query: str, name: str, key: str) -> int | None:
+    """Hvor godt funksjonen svarer til søket: 0 er best, og None er ikke noe treff.
+
+    ``key`` er tasten slik den står i innstillingene. Har søket ett tegn, må det være hele tasten
+    eller begynnelsen på et ord i navnet, ellers treffer det nesten alt.
+    """
+    query, key = " ".join(query.lower().split()), key.lower()
+    if not query:
+        return 0
+    wanted = "+".join(ALIASES.get(part, part) for part in re.sub(r"\s*\+\s*|\s+", "+", query).split("+"))
+    if key and key == wanted:
+        return 0
+    if key and (wanted in key.split("+") or len(wanted) > 1 and key.startswith(wanted)):
+        return 1
+    words = re.findall(r"\w+", name.lower())
+    if len(query) == 1:
+        return 2 if any(word.startswith(query) for word in words) else None
+    return 2 if all(any(part in word for word in words) for part in query.split()) else None
 
 
 class ShortcutDialog(QDialog):
@@ -106,24 +168,34 @@ class ShortcutDialog(QDialog):
         about = QLabel("Klikk i et felt og trykk tasten eller kombinasjonen du vil bruke.")
         about.setObjectName("muted")
 
+        self.find = FindField()
+        self.find.textChanged.connect(self._find)
+        self._nothing = QLabel("Ingen funksjoner har dette navnet eller denne tasten.")
+        self._nothing.setObjectName("muted")
+        self._nothing.hide()
+
         rows = QWidget()
-        grid = QGridLayout(rows)
-        grid.setContentsMargins(0, 0, 8, 0)
-        grid.setColumnStretch(0, 1)
+        self._layout = QVBoxLayout(rows)
+        self._layout.setContentsMargins(0, 0, 8, 0)
+        self._layout.setSpacing(6)
+        self.rows: dict[str, QWidget] = {}
         current = shortcuts.current()
-        for row, (key, command) in enumerate(shortcuts.commands.items()):
+        for key, command in shortcuts.commands.items():
             name = command.action.text()
+            row = self.rows[key] = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
             edit = KeyEdit(QKeySequence(current[key]))
-            edit.setMinimumWidth(170)
+            edit.setFixedWidth(170)
             edit.findChild(QLineEdit).setPlaceholderText("Ingen")
             edit.setAccessibleName(f"Hurtigtast for {name}")
             edit.keySequenceChanged.connect(self._check)
             self.edits[key] = edit
-            grid.addWidget(QLabel(name), row, 0)
-            grid.addWidget(edit, row, 1)
-            for column, image, text, value in (
-                (2, "close", f"Fjern hurtigtasten for {name}", ""),
-                (3, "undo", f"Bruk standardtasten for {name}: {command.default or 'ingen'}", command.default),
+            line.addWidget(QLabel(name), 1)
+            line.addWidget(edit)
+            for image, text, value in (
+                ("close", f"Fjern hurtigtasten for {name}", ""),
+                ("undo", f"Bruk standardtasten for {name}: {command.default or 'ingen'}", command.default),
             ):
                 button = QToolButton()
                 button.setIcon(icon(image, theme, 16))
@@ -131,7 +203,9 @@ class ShortcutDialog(QDialog):
                 button.setToolTip(text)
                 button.setAccessibleName(text)
                 button.clicked.connect(lambda _on=False, edit=edit, value=value: edit.setKeySequence(QKeySequence(value)))
-                grid.addWidget(button, row, column)
+                line.addWidget(button)
+            self._layout.addWidget(row)
+        self._layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidget(rows)
         scroll.setWidgetResizable(True)
@@ -155,12 +229,27 @@ class ShortcutDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
+        layout.addWidget(self.find)
         layout.addWidget(about)
+        layout.addWidget(self._nothing)
         layout.addWidget(scroll, 1)
         layout.addWidget(self.problem)
         layout.addWidget(buttons)
-        self.resize(460, min(rows.sizeHint().height() + 150, 640))
+        self.resize(rows.sizeHint().width() + 60, min(rows.sizeHint().height() + 150, 640))
+        self._scroll = scroll
+        self.find.setFocus()
         self._check()
+
+    def _find(self, query: str) -> None:
+        """Vis bare funksjonene som svarer til søket, med treff på tasten øverst."""
+        chosen, found = self.chosen(), {}
+        for key, command in self._shortcuts.commands.items():
+            found[key] = rank(query, command.action.text(), chosen[key])
+        for place, key in enumerate(sorted(found, key=lambda key: 9 if found[key] is None else found[key])):
+            self._layout.insertWidget(place, self.rows[key])
+            self.rows[key].setVisible(found[key] is not None)
+        self._nothing.setVisible(all(value is None for value in found.values()))
+        self._scroll.verticalScrollBar().setValue(0)
 
     def chosen(self) -> dict[str, str]:
         form = QKeySequence.SequenceFormat.PortableText
