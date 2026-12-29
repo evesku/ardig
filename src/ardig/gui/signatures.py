@@ -227,7 +227,7 @@ class SurfaceTexts(_PointLayer):
     def __init__(self, layer: QgsVectorLayer, count: int, shape: Shape, area: Area, at_point: bool):
         super().__init__(layer, count)
         self._shape, self._area, self._at_point = shape, area, at_point
-        layer.setLabeling(text_labeling(edge=not at_point))
+        layer.setLabeling(text_labeling())
         layer.setLabelsEnabled(True)
         self.show_with(Shown())
 

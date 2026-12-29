@@ -190,6 +190,9 @@ class DocumentLayers:
         """Vis fritekstene."""
         if on != self.texts_shown:
             self.texts_shown = on
+            notes = {name: note for name, note in fysak.NOTES.items() if on or name != "streng"}
+            self.points.setLabeling(note_labeling(notes))
+            self.points.triggerRepaint()
             self._show_signs()
 
     def _show_signs(self) -> None:
@@ -230,14 +233,15 @@ class DocumentLayers:
         return [*lines, self.controls.fills, self.surfaces]
 
     def visible(self, remarks: bool) -> list[QgsVectorLayer]:
-        """Lagene som skal vises nå, øverste først. ``remarks`` er merknadene, fritekstene og påvisningene."""
+        """Lagene som skal vises nå, øverste først. ``remarks`` er merknadene og påvisningene."""
         if self.plain:
             return [self.curves]
         formed = {self.surfaces, self.controls.fills, self.marked, self.signs.layer, self.texts.layer}
         hidden = formed if self.unformed else {self.places.layer, self.place_texts.layer}
         if not remarks:
             hidden = hidden | {self.marked, self.controls.marks, self.controls.fills}
-            hidden |= {self.texts.layer, self.place_texts.layer}
+        if not self.texts_shown:
+            hidden = hidden | {self.texts.layer, self.place_texts.layer}
         if not self.signs_shown:
             hidden = hidden | {self.signs.layer}
         return [layer for layer in self.all if layer not in hidden]

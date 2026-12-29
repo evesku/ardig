@@ -76,16 +76,22 @@ def text_size(text: str, size: float) -> tuple[float, float]:
 
 @lru_cache(4096)
 def _text_size(text: str, size: float, _font: str) -> tuple[float, float]:
-    # QGIS runder av til hele piksler. På en vanlig skjerm, med 96 punkter per tomme, tar teksten derfor mest plass.
-    per_millimeter = 96 / 25.4
+    # QGIS runder skriften av til hele piksler, så hvor stor plass teksten tar, avhenger av skjermen.
+    # Den måles der den så vidt rundes opp til hver størrelse, fra en vanlig skjerm med 96 punkter per tomme.
     context, format_ = QgsRenderContext(), QgsTextFormat()
-    context.setScaleFactor(per_millimeter)
     format_.setSize(size)
     format_.setSizeUnit(Qgis.RenderUnit.Millimeters)
     lines = text.split("\n")
-    wide = QgsTextRenderer.textWidth(context, format_, lines)
-    high = QgsTextRenderer.textHeight(context, format_, lines, Qgis.TextLayoutMode.Labeling)
-    return wide * 1.02 / per_millimeter, high * 1.02 / per_millimeter
+    smallest = 96 / 25.4
+    first = round(size * smallest)
+    wide = high = 0.0
+    for pixels in range(first, first + 8):
+        per_millimeter = max(smallest, (pixels - 0.49) / size)
+        context.setScaleFactor(per_millimeter)
+        wide = max(wide, QgsTextRenderer.textWidth(context, format_, lines) / per_millimeter)
+        labeling = Qgis.TextLayoutMode.Labeling
+        high = max(high, QgsTextRenderer.textHeight(context, format_, lines, labeling) / per_millimeter)
+    return wide * 1.02, high * 1.02
 
 
 def area_room() -> float:
@@ -315,15 +321,12 @@ def text_renderer(shown: Shown, at_point: bool) -> QgsCategorizedSymbolRenderer:
     return QgsCategorizedSymbolRenderer(f"if({TEXT_SHOWN} or {signed}, 'tekst', 'prikk')", categories)
 
 
-def text_labeling(edge: bool) -> QgsVectorLayerSimpleLabeling:
-    """Fritekstene, på stedene som er regnet ut. De vises bare når hele teksten er inne i flaten.
-
-    ``edge`` er en hvit kant, som trengs oppå fargene til flatene.
-    """
+def text_labeling() -> QgsVectorLayerSimpleLabeling:
+    """Fritekstene, på stedene som er regnet ut. De vises bare når hele teksten er inne i flaten."""
     note = fysak.NOTES["streng"]
     buffer = QgsTextBufferSettings()
-    buffer.setEnabled(edge)
-    buffer.setSize(0.6)
+    buffer.setEnabled(True)
+    buffer.setSize(0.8)
     buffer.setColor(QColor(*fysak.WHITE))
     text = QgsTextFormat()
     text.setSize(note.height)
@@ -448,12 +451,12 @@ def note_labeling(notes: Mapping[str, fysak.Note] = fysak.NOTES) -> QgsRuleBased
         text.setSize(note.height)
         text.setSizeUnit(Qgis.RenderUnit.Millimeters)
         text.setColor(QColor(*note.color))
-        if min(note.color) > 128:
-            # Lyse tekster må ha en mørk kant for å synes på de lyse flatene.
+        if name == "streng" or min(note.color) > 128:
+            # Lyse tekster må ha en mørk kant for å synes på de lyse flatene, og friteksten en lys over flybildet.
             buffer = QgsTextBufferSettings()
             buffer.setEnabled(True)
             buffer.setSize(0.5)
-            buffer.setColor(QColor(60, 60, 60))
+            buffer.setColor(QColor(*fysak.WHITE) if name == "streng" else QColor(60, 60, 60))
             text.setBuffer(buffer)
         settings = QgsPalLayerSettings()
         settings.fieldName = name

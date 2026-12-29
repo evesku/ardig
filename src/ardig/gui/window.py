@@ -74,7 +74,7 @@ from .worklist_panel import WorklistPanel
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
-SIGNS = "ardig/signaturer"
+SIGNS, TEXTS = "ardig/signaturer", "ardig/strenger"
 THEME, LEGEND = "ardig/tema", "ardig/tegnforklaring"
 SUPPORT_INFO = "ardig/stottelag_under_pekeren"
 SUPPORT_WAIT = 80
@@ -250,7 +250,11 @@ class Window(QMainWindow):
         self._signs.setCheckable(True)
         self._signs.setChecked(QgsSettings().value(SIGNS, True, type=bool))
         self._signs.setToolTip("Vis signaturen midt i hver flate, der det er plass til den")
-        for action in (self._relief_action, self._unformed, self._signs):
+        self._texts = QAction("Strenger", self, triggered=lambda: self._texts_changed())
+        self._texts.setCheckable(True)
+        self._texts.setChecked(QgsSettings().value(TEXTS, True, type=bool))
+        self._texts.setToolTip("Vis friteksten i hver flate, der det er plass til den. Ellers viser en lilla farge at den finnes")
+        for action in (self._relief_action, self._unformed, self._signs, self._texts):
             buttons.add(action)
         for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
@@ -341,6 +345,7 @@ class Window(QMainWindow):
             ("bare_grenser", self._plain, "B"),
             ("uten_flater", self._unformed, "Ø"),
             ("signaturer", self._signs, "Å"),
+            ("strenger", self._texts, "Shift+K"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -587,6 +592,7 @@ class Window(QMainWindow):
         layers.show_plain(self._plain.isChecked())
         self._unformed.setChecked(False)
         layers.show_signs(self._signs.isChecked())
+        layers.show_texts(self._texts.isChecked())
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -1983,6 +1989,7 @@ class Window(QMainWindow):
         if session is not None and not surfaces and self._unformed.isChecked():
             self._unformed.setChecked(False)  # Nå er dataene slik. Dannes flatene, skal de vises.
             self._unformed_changed()
+        self._texts.setEnabled(not self._plain.isChecked())
         for action in (self._unformed, self._signs):
             action.setEnabled((surfaces or session is None) and not self._plain.isChecked())
         for action in (self._boundary, self._new_point):
@@ -2073,6 +2080,13 @@ class Window(QMainWindow):
             self._layers.show_signs(on)
             self._show_background()
 
+    def _texts_changed(self) -> None:
+        on = self._texts.isChecked()
+        QgsSettings().setValue(TEXTS, on)
+        if self._layers:
+            self._layers.show_texts(on)
+            self._show_background()
+
     def _labels_changed(self) -> None:
         on = self._labels.isChecked()
         QgsSettings().setValue(LABELS, on)
@@ -2088,8 +2102,6 @@ class Window(QMainWindow):
 
     def _remarks_changed(self) -> None:
         QgsSettings().setValue(REMARKS, self._remarks.isChecked())
-        if self._layers:
-            self._layers.show_texts(self._remarks.isChecked())
         self._show_background()
 
     def _layer_keys_changed(self) -> None:
@@ -2258,6 +2270,7 @@ class Window(QMainWindow):
             (self._plain, "hide"),
             (self._unformed, "unformed"),
             (self._signs, "signs"),
+            (self._texts, "texts"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
