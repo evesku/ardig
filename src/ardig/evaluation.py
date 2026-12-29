@@ -14,7 +14,8 @@ from datetime import date
 from typing import Any
 
 from .extensions import ExtensionError, Registry, ToolResult
-from .properties import registration_values, set_registration
+from .newparts import register_changes
+from .properties import registration_values
 from .rules import Specification
 from .sosi import REMOVED, Document, SosiError
 from .topology import EditRejected, Problem, check_surface
@@ -120,7 +121,8 @@ def run_tool(
 
     Med ``photo_date`` får objektene som er registrert på nytt denne datoen, i
     egenskapene spesifikasjonen nevner. ``registration`` er verdier for
-    egenskapene under ``registrering``, og settes på de samme objektene.
+    egenskapene under ``registrering``, og settes på de samme objektene. Er bare en
+    del av en grense ny, deles grensen, og bare den nye delen får verdiene.
 
     Med ``more`` kjøres verktøyet en gang til for hvert sett med verdier, og alt
     kontrolleres og angres samlet.
@@ -134,7 +136,8 @@ def run_tool(
         registered += result.registered
         places += result.places
     if values_to_set:
-        after = set_registration(document, after, registered, values_to_set)
+        drawn = specification.redrawn if specification else {}
+        after = register_changes(document, after, registered, values_to_set, drawn)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)

@@ -22,6 +22,10 @@ fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]
 # Egenskaper som kan få en fast verdi på alt som endres. Verdiene står under koder.
 registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 
+# Settes på den nye delen av en grense som er flyttet eller tegnet om, sammen med
+# fotodatoen og verdiene under registrering. Resten av grensen er som før.
+tegnet_paa_nytt: {KVALITET.DATAFANGSTMETODE: dig}
+
 # Fritekst på en flate, til kontrollen i produksjonen av periodisk AR5. Den er
 # ikke en del av FKB-AR5. Mangler den, settes den inn etter grunnforholdet.
 fritekst: {egenskap: STRENG, objekttype: ArealressursFlate, etter: ARGRUNNF}
