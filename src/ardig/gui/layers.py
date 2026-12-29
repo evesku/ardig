@@ -68,7 +68,6 @@ class DocumentLayers:
         self._strokes: dict[str, tuple[fysak.Stroke, ...]] = {}
         self._signs: dict[str, tuple[fysak.Sign, ...]] = {}
         load_sign_font()
-        """Om skriften med symbolene er på maskinen. Uten den vises forkortelser."""
         self.points.setLabeling(note_labeling())
         self.points.setLabelsEnabled(True)
         self._surface_groups: dict[int, int] = {}

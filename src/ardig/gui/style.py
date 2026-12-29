@@ -165,7 +165,7 @@ def point_symbol(signs: tuple[fysak.Sign, ...]) -> QgsMarkerSymbol:
         else:
             layer = QgsFontMarkerSymbolLayer(QFont().family() if sign.plain else fysak.FONT, sign.text, color=color)
             layer.setSize(sign.size)
-        layer.setOffset(QPointF(right, -sign.up))
+        layer.setOffset(QPointF(right, 0.0))
         layers.append(layer)
     if not layers:
         layers = [QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Cross2, 3.5)]

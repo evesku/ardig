@@ -187,9 +187,7 @@ class Sign:
     size: float = 4.0
     """I millimeter."""
     step: float = 3.0
-    """Avstanden fra tegnet foran."""
-    up: float = 0.0
-    """Hvor mye tegnet er løftet."""
+    """Avstanden fra tegnet foran: summen av RELATIV-FORSKYVING og FORSKYVING mot øst."""
     plain: bool = False
     """Om teksten skal ha vanlig skrift."""
 
@@ -215,14 +213,14 @@ _SIGNS: dict[str, dict[str, Sign]] = {
         "31": Sign("*", YELLOW),
         "32": Sign("0", YELLOW),
         "33": Sign("x", YELLOW),
-        "39": Sign("u", YELLOW, step=4.0, up=-0.5),
+        "39": Sign("u", YELLOW, step=3.5),
     },
     "ARSKOGBON": {
         "15": Sign("S", YELLOW),
         "14": Sign("H", YELLOW),
         "13": Sign("M", YELLOW),
         "12": Sign("L", YELLOW),
-        "11": Sign("i", YELLOW, up=-1.5),
+        "11": Sign("i", YELLOW, step=1.5),
     },
     "ARGRUNNF": {
         "46": Sign("e", YELLOW),
