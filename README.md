@@ -15,7 +15,7 @@ Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punkte
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
-Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
+Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
 Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
@@ -52,7 +52,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 Er alle flatene dannet, heter knappen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
 
-Symbolene ved punktene er tegn i skriften ARsymboler, som [NIBIO har til nedlasting](https://nibio.no/tema/jord/arealressurser/arealressurskart-ar5/ajourhold-av-ar5/kontinuerlig-ajourhold/kokeb%C3%B8ker-for-kontinuerlig-ajourhold). Installer den, eller legg filen i `~/.local/share/ardig/skrifter` på Linux og `%LOCALAPPDATA%\ardig\skrifter` på Windows. Uten skriften står det forkortelser, for eksempel `Sk Ba H jo` for barskog med høy bonitet på jorddekt mark.
+Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
 
 Tegnereglene ligger i [fysak.py](src/ardig/fysak.py). Reglene for kontroll etter overlay er ikke med.
 
@@ -62,13 +62,31 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen og merknadene i hver sin fane, som viser hvor mye som gjenstår. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen, merknadene og søket i hver sin fane, som viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
 Listen «Merknader» i panelet har alle flatene med feil eller merknader, med regelbruddene først. Klikk på en linje for å gå til flaten, eller bruk F8 for den neste og Shift+F8 for den forrige. Når du har rettet en merknad, forsvinner den fra listen, og F8 fortsetter fra samme sted.
+
+«Søk» finner flater, grenser og punkter etter egenskaper og størrelse. Trykk **Ctrl+F**, og skriv det du leter etter. Treffene blir lilla i kartet mens du skriver, og panelet viser antallet og det samlede arealet:
+
+| Du skriver | Du finner |
+| --- | --- |
+| `fulldyrka jord < 2 daa` | små flater med fulldyrka jord |
+| `skog og bonitet høy eller særs høy` | skog med høy eller særs høy bonitet |
+| `myr eller skog under 2 daa` | små flater av begge slag |
+| `synbarhet > 0 og lengde > 200` | lange grenser som er dårlig synlige |
+| `datafangstdato < 2015` | det som er registrert før 2015 |
+| `mangler opphav` | objekter uten opphav, av typene som ellers har det |
+| `nr 1843` | objektet med det nummeret |
+
+- **Enter** går til det første treffet, **F3** til det neste og **Shift+F3** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
+- **Ctrl+A** velger alle flatene i treffene, så du kan endre dem samlet. Arbeidslisten godkjenner dem ikke av den grunn.
+- **Tab** setter inn det første forslaget, og piltastene velger et annet. Er feltet tomt, står de siste søkene øverst. Esc tømmer feltet.
+
+Linjen under feltet viser hvordan søket ble forstått. Du kan bruke navnene på kodene eller kodene selv, og alle egenskapene i filen. Tegnene er `=`, `!=`, `<`, `<=`, `>` og `>=`, og du kan også skrive «under» og «over». `*` står for hva som helst i en verdi. «og» binder sterkere enn «eller», og parenteser virker. Areal er i dekar hvis du ikke skriver m² eller ha, og lengde er i meter. `ikke skog` gir de andre flatene, og ikke grensene, for de har ingen arealtype. Treffene følger med når du endrer noe.
 
 Arbeidslisten «Jordbruksarealer» i panelet tar deg gjennom alle flatene med fulldyrka jord, overflatedyrka jord og innmarksbeite:
 

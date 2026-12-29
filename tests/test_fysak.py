@@ -43,13 +43,12 @@ def test_other_kinds_of_boundaries():
 
 def test_signs_follow_the_classes():
     forest = signs(30, "..ARTRESLAG 31\n..ARSKOGBON 14\n..ARGRUNNF 44\n")
-    assert [s.short for s in forest] == ["Sk", "Ba", "H", "jo"]
-    assert [chr(s.code) for s in forest] == ["w", "*", "H", "j"]
+    assert [s.text for s in forest] == ["w", "*", "H", "j"]
     assert {s.color for s in forest} == {YELLOW}
     # 98 og 99 har ikke noe tegn.
-    assert [s.short for s in signs(21, "..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n")] == ["Fd", "jo"]
+    assert [s.text for s in signs(21, "..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n")] == ["=", "j"]
     assert {s.color for s in signs(21, "..KLASSIFISERINGSMETODE uOrto\n")} == {ORANGE}
-    assert [(s.code, s.color) for s in signs(99, "")] == [(-1, MAGENTA)]
+    assert [(s.text, s.color) for s in signs(99, "")] == [("", MAGENTA)]
 
 
 def test_notes_show_the_date_only_from_the_municipality():

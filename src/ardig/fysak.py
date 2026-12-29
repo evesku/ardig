@@ -12,16 +12,12 @@ overlay, med for eksempel ARTYPE_NY og SIGNATURFEIL, er ikke med.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .sosi import COORDINATE_NAMES, Group, unquote
 
 FONT = "ARsymboler"
-"""Skriften med symbolene. NIBIO har den til nedlasting."""
-FONT_PAGE = (
-    "https://nibio.no/tema/jord/arealressurser/arealressurskart-ar5/ajourhold-av-ar5/"
-    "kontinuerlig-ajourhold/kokeb%C3%B8ker-for-kontinuerlig-ajourhold"
-)
+"""Skriften med symbolene, fra NIBIO. Den ligger i ``gui/fonts``."""
 
 Color = tuple[int, int, int]
 YELLOW, ORANGE, BLACK = (255, 255, 0), (255, 128, 0), (0, 0, 0)
@@ -185,10 +181,8 @@ def curve_strokes(group: Group) -> tuple[Stroke, ...]:
 class Sign:
     """Ett tegn i signaturen til et punkt."""
 
-    code: int
-    """Tegnet i skriften, eller -1 for et kvadrat."""
-    short: str
-    """Forkortelsen som vises når skriften mangler."""
+    text: str
+    """Tegnet i skriften. Uten tegn er det et kvadrat."""
     color: Color
     size: float = 4.0
     """I millimeter."""
@@ -196,44 +190,47 @@ class Sign:
     """Avstanden fra tegnet foran."""
     up: float = 0.0
     """Hvor mye tegnet er løftet."""
+    plain: bool = False
+    """Om teksten skal ha vanlig skrift."""
 
 
 _SIGNS: dict[str, dict[str, Sign]] = {
     "ARTYPE": {
-        "21": Sign(61, "Fd", YELLOW),
-        "22": Sign(53, "Od", YELLOW),
-        "23": Sign(54, "Ib", YELLOW),
-        "30": Sign(119, "Sk", YELLOW),
-        "50": Sign(229, "Åf", YELLOW),
-        "60": Sign(49, "My", YELLOW),
-        "70": Sign(124, "Br", BLACK),
-        "80": Sign(110, "Va", BLACK),
-        "81": Sign(102, "Fv", BLACK),
-        "82": Sign(104, "Ha", BLACK),
-        "11": Sign(99, "Be", (255, 0, 128)),
-        "12": Sign(122, "Sf", BLACK),
-        "99": Sign(-1, "", MAGENTA),
+        "21": Sign("=", YELLOW),
+        "22": Sign("5", YELLOW),
+        "23": Sign("6", YELLOW),
+        "30": Sign("w", YELLOW),
+        "50": Sign("å", YELLOW),
+        "60": Sign("1", YELLOW),
+        # FYSAK bruker et tegn som ikke finnes i skriften.
+        "70": Sign("Br", BLACK, plain=True),
+        "80": Sign("n", BLACK),
+        "81": Sign("f", BLACK),
+        "82": Sign("h", BLACK),
+        "11": Sign("c", (255, 0, 128)),
+        "12": Sign("z", BLACK),
+        "99": Sign("", MAGENTA),
     },
     "ARTRESLAG": {
-        "31": Sign(42, "Ba", YELLOW),
-        "32": Sign(48, "La", YELLOW),
-        "33": Sign(120, "Bl", YELLOW),
-        "39": Sign(117, "Ut", YELLOW, step=4.0, up=-0.5),
+        "31": Sign("*", YELLOW),
+        "32": Sign("0", YELLOW),
+        "33": Sign("x", YELLOW),
+        "39": Sign("u", YELLOW, step=4.0, up=-0.5),
     },
     "ARSKOGBON": {
-        "15": Sign(83, "S", YELLOW),
-        "14": Sign(72, "H", YELLOW),
-        "13": Sign(77, "M", YELLOW),
-        "12": Sign(76, "L", YELLOW),
-        "11": Sign(105, "i", YELLOW, up=-1.5),
+        "15": Sign("S", YELLOW),
+        "14": Sign("H", YELLOW),
+        "13": Sign("M", YELLOW),
+        "12": Sign("L", YELLOW),
+        "11": Sign("i", YELLOW, up=-1.5),
     },
     "ARGRUNNF": {
-        "46": Sign(101, "ko", YELLOW),
-        "45": Sign(111, "or", YELLOW),
-        "44": Sign(106, "jo", YELLOW),
-        "43": Sign(103, "gr", YELLOW),
-        "42": Sign(100, "fj", YELLOW),
-        "41": Sign(114, "bl", YELLOW),
+        "46": Sign("e", YELLOW),
+        "45": Sign("o", YELLOW),
+        "44": Sign("j", YELLOW),
+        "43": Sign("g", YELLOW),
+        "42": Sign("d", YELLOW),
+        "41": Sign("r", YELLOW),
     },
 }
 
@@ -251,7 +248,7 @@ def point_signs(group: Group) -> tuple[Sign, ...]:
             color = ORANGE
         if values[name] == "11" and name == "ARTYPE" and method == "uAnnen":
             color, size = MAGENTA, 6.0
-        signs.append(Sign(sign.code, sign.short, color, size, sign.step, sign.up))
+        signs.append(replace(sign, color=color, size=size))
     return tuple(signs)
 
 

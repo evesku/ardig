@@ -31,7 +31,7 @@ from .style import (
     area_label,
     area_labeling,
     curve_renderer,
-    has_sign_font,
+    load_sign_font,
     note_labeling,
     point_renderer,
     remark_symbol,
@@ -67,7 +67,7 @@ class DocumentLayers:
         self._show_vertices = True
         self._strokes: dict[str, tuple[fysak.Stroke, ...]] = {}
         self._signs: dict[str, tuple[fysak.Sign, ...]] = {}
-        self.sign_font = has_sign_font()
+        load_sign_font()
         """Om skriften med symbolene er på maskinen. Uten den vises forkortelser."""
         self.points.setLabeling(note_labeling())
         self.points.setLabelsEnabled(True)
@@ -107,7 +107,7 @@ class DocumentLayers:
         self.curves.setRenderer(curve_renderer(self._show_vertices, self._strokes if self.fysak else None))
 
     def _style_points(self) -> None:
-        self.points.setRenderer(point_renderer(self._signs, self.sign_font))
+        self.points.setRenderer(point_renderer(self._signs))
 
     def show_vertices(self, on: bool) -> None:
         self._show_vertices = on
@@ -156,7 +156,7 @@ class DocumentLayers:
             self._strokes.setdefault(style, strokes)
         elif group.name != "FLATE":
             signs, notes = fysak.point_signs(group), fysak.point_notes(group)
-            style = " ".join(f"{sign.code}-{'-'.join(map(str, sign.color))}-{sign.size:g}" for sign in signs) or "?"
+            style = " ".join(f"{sign.text}-{'-'.join(map(str, sign.color))}-{sign.size:g}" for sign in signs) or "?"
             self._signs.setdefault(style, signs)
         kind = object_value(group, "ARTYPE") or ""
         values = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index), STYLE_FIELD: style}
@@ -259,7 +259,7 @@ class DocumentLayers:
         best, found = room, None
         for feature in self.points.getFeatures(QgsFeatureRequest(area)):
             point = feature.geometry().asPoint()
-            for right in sign_places(self._signs[feature["stil"]], self.sign_font) or [0.0]:
+            for right in sign_places(self._signs[feature["stil"]]) or [0.0]:
                 distance = place.distance(point.x() + right * millimetre, point.y())
                 if distance < best:
                     best, found = distance, self._point_groups[feature.id()]

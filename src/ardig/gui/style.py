@@ -25,10 +25,12 @@ from qgis.core import (
     QgsTextFormat,
     QgsVectorLayerSimpleLabeling,
 )
-from qgis.PyQt.QtCore import QPointF, QStandardPaths, Qt
+from qgis.PyQt.QtCore import QPointF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontDatabase
 
 from .. import fysak
+
+SIGN_FONT = Path(__file__).parent / "fonts" / "ARsymboler.ttf"
 
 # Fargene følger presentasjonsreglene for FKB-AR5. 99 har ingen farge der.
 AREA_TYPES = {
@@ -131,59 +133,39 @@ def stroke_layer(stroke: fysak.Stroke) -> QgsSimpleLineSymbolLayer:
     return layer
 
 
-def font_folder() -> Path:
-    """Her kan skriften ligge når den ikke er installert på maskinen."""
-    data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
-    return Path(data) / "ardig" / "skrifter"
-
-
-def has_sign_font() -> bool:
-    """Om skriften med AR5-symbolene er på maskinen."""
-    if not _installed() and font_folder().is_dir():
-        for file in font_folder().iterdir():
-            if file.suffix.lower() in (".ttf", ".otf"):
-                QFontDatabase.addApplicationFont(str(file))
-    return _installed()
-
-
-def _installed() -> bool:
-    # QgsFontUtils.fontFamilyOnSystem svarer ja også for skrifter som mangler, og
-    # QFontInfo husker svaret fra før skriften ble lagt til.
+def load_sign_font() -> None:
+    """Gjør skriften med AR5-symbolene kjent for Qt, hvis den ikke er det."""
     try:
         families = QFontDatabase.families()
     except TypeError:  # Qt 5
         families = QFontDatabase().families()
-    return any(family.lower().startswith(fysak.FONT.lower()) for family in families)
+    if fysak.FONT not in families:
+        QFontDatabase.addApplicationFont(str(SIGN_FONT))
 
 
-SHORT_SIZE, SHORT_STEP = 3.0, 5.0
-"""Forkortelsene er bredere enn tegnene i skriften, så de må stå lenger fra hverandre."""
-
-
-def sign_places(signs: tuple[fysak.Sign, ...], font: bool) -> list[float]:
+def sign_places(signs: tuple[fysak.Sign, ...]) -> list[float]:
     """Hvor langt til høyre for punktet hvert tegn står, i millimeter."""
     places, right = [], 0.0
     for sign in signs:
-        right += (sign.step if font else SHORT_STEP) if places else 0.0
+        right += sign.step if places else 0.0
         places.append(right)
     return places
 
 
-def point_symbol(signs: tuple[fysak.Sign, ...], font: bool) -> QgsMarkerSymbol:
-    """Signaturen til et punkt. Uten skriften vises forkortelser."""
+def point_symbol(signs: tuple[fysak.Sign, ...]) -> QgsMarkerSymbol:
+    """Signaturen til et punkt."""
     layers = []
-    for sign, right in zip(signs, sign_places(signs, font)):
+    for sign, right in zip(signs, sign_places(signs)):
         color = QColor(*sign.color)
-        if sign.code < 0:
+        if not sign.text:
             layer = QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Square, sign.size)
             layer.setColor(QColor(0, 0, 0, 0))
             layer.setStrokeColor(color)
             layer.setStrokeWidth(0.4)
         else:
-            family = fysak.FONT if font else QFont().family()
-            layer = QgsFontMarkerSymbolLayer(family, chr(sign.code) if font else sign.short, color=color)
-            layer.setSize(sign.size if font else SHORT_SIZE * sign.size / 4)
-        layer.setOffset(QPointF(right, -sign.up if font else 0.0))
+            layer = QgsFontMarkerSymbolLayer(QFont().family() if sign.plain else fysak.FONT, sign.text, color=color)
+            layer.setSize(sign.size)
+        layer.setOffset(QPointF(right, -sign.up))
         layers.append(layer)
     if not layers:
         layers = [QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Cross2, 3.5)]
@@ -191,8 +173,8 @@ def point_symbol(signs: tuple[fysak.Sign, ...], font: bool) -> QgsMarkerSymbol:
     return QgsMarkerSymbol(layers)
 
 
-def point_renderer(styles: Mapping[str, tuple[fysak.Sign, ...]], font: bool) -> QgsCategorizedSymbolRenderer:
-    categories = [QgsRendererCategory(key, point_symbol(signs, font), "") for key, signs in styles.items()]
+def point_renderer(styles: Mapping[str, tuple[fysak.Sign, ...]]) -> QgsCategorizedSymbolRenderer:
+    categories = [QgsRendererCategory(key, point_symbol(signs), "") for key, signs in styles.items()]
     return QgsCategorizedSymbolRenderer("stil", categories)
 
 

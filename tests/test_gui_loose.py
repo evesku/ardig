@@ -7,9 +7,11 @@ pytest.importorskip("qgis.gui")
 from conftest import FILE  # noqa: E402
 from loose_data import FRAME, curve, document, point  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtGui import QFont, QFontInfo, QRawFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import areas, choices, click, drag, draw, message, move_mouse, right_click, shown  # noqa: E402
 
+from ardig import fysak  # noqa: E402
 from ardig.form import dissolve_surfaces  # noqa: E402
 from ardig.gui import style  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
@@ -51,9 +53,19 @@ def test_files_with_surfaces_look_as_before(window):
     assert window._form.text() == "Fjern flater" and not window._delete.isEnabled()
 
 
-def test_missing_sign_font_is_told(loose):
-    if not style.has_sign_font():
-        assert "Skriften ARsymboler mangler" in message(loose)
+def test_every_sign_is_in_the_font_that_comes_with_ardig(loose):
+    # Uten skriften bytter Qt til en annen, og da kommer bokstaver i stedet for symboler.
+    raw = QRawFont(str(style.SIGN_FONT), 20)
+    signs = [sign for known in fysak._SIGNS.values() for sign in known.values()]
+    assert raw.isValid() and all(raw.supportsCharacter(ord(s.text)) for s in signs if s.text and not s.plain)
+    assert QFontInfo(QFont(fysak.FONT)).family() == fysak.FONT
+
+
+def test_points_are_found_and_selected_from_a_search(loose):
+    loose._search.field.setText("fulldyrka jord")
+    loose._search.search()
+    loose._select_hits.trigger()
+    assert [loose.session.document.groups[i].serial for i in loose._chosen] == [3]
 
 
 def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):

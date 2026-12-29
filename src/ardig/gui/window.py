@@ -10,7 +10,7 @@ from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
-from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsSettings
+from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsRectangle, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QEvent, QSize, Qt
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
@@ -28,11 +28,11 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from .. import fysak
 from ..evaluation import FAILURES, ToolRun, affected_groups
 from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..rules import AllowedCombinations, Specification, object_value
 from ..merge import neighbours
+from ..query import Record
 from ..scan import Scan, Tile
 from ..session import Session
 from ..sosi import Document, Group, SosiError
@@ -55,6 +55,7 @@ from .progress import read_progress, write_progress
 from .registration_panel import RegistrationPanel
 from .remarks_panel import RemarksPanel
 from .scan_panel import ScanPanel
+from .search_panel import SearchPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, FYSAK_CANVAS, LABEL_CANDIDATES, VERTEX_SCALE, area_text
@@ -176,6 +177,13 @@ class Window(QMainWindow):
         self._delete.setToolTip("Slett grensen eller punktet som er valgt, der flatene ikke er dannet")
         self._delete.setAutoRepeat(False)
         self.addActions([self._next, self._previous, self._delete])
+        self._search_action = QAction("Søk", self, triggered=lambda: self._start_search())
+        self._search_action.setToolTip("Finn flater, grenser og punkter etter egenskaper og størrelse")
+        self._next_hit = QAction("Neste treff", self, triggered=lambda: self._step_hit(True))
+        self._previous_hit = QAction("Forrige treff", self, triggered=lambda: self._step_hit(False))
+        self._select_hits = QAction("Velg alle treff", self, triggered=lambda: self._select_all_hits())
+        self._select_hits.setToolTip("Velg alle flatene i treffene, så du kan endre dem samlet")
+        self.addActions([self._search_action, self._next_hit, self._previous_hit, self._select_hits])
         buttons = MapButtons(self.canvas)
         self._legend_action = QAction("Tegnforklaring", self, triggered=lambda: self._legend_changed())
         self._legend_action.setCheckable(True)
@@ -242,6 +250,10 @@ class Window(QMainWindow):
             ("merknader", self._remarks, "M"),
             ("neste_merknad", self._next, "F8"),
             ("forrige_merknad", self._previous, "Shift+F8"),
+            ("sok", self._search_action, "Ctrl+F"),
+            ("neste_treff", self._next_hit, "F3"),
+            ("forrige_treff", self._previous_hit, "Shift+F3"),
+            ("velg_treff", self._select_hits, "Ctrl+A"),
             *((f"klasse_{number}", action, str(number)) for number, action in self._class_actions.items()),
             ("hent_klasse", self._fetch_class, "C"),
             ("gjenta_klasse", self._repeat_class, "V"),
@@ -280,6 +292,8 @@ class Window(QMainWindow):
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self._chosen: list[int] = []
         """Gruppenumrene til flatene som er valgt."""
+        self._chosen_by_search: set[int] = set()
+        """Flatene «Velg alle treff» valgte. Brukeren har ikke sett på hver av dem."""
         self._last_class: Class | None = None
         """Klassen som sist ble satt eller hentet."""
         self._new_class: Class | None = None
@@ -347,10 +361,18 @@ class Window(QMainWindow):
         self._remarks_list.add_button(self._previous)
         self._remarks_list.add_button(self._next)
         self._remarks_list.chosen.connect(self._go_to)
+        self._search = SearchPanel(self.canvas)
+        for action in (self._previous_hit, self._next_hit, self._select_hits):
+            self._search.add_button(action)
+        self._search.chosen.connect(self._go_to_hit)
+        self._search.changed.connect(self._show_hits)
+        self._search.left.connect(self.canvas.setFocus)
         self._tabs = Tabs()
         self._tabs.add("Arbeidsliste", self._worklist_panel)
         self._tabs.add("Skanning", self._scan_panel)
         self._tabs.add("Merknader", self._remarks_list)
+        self._tabs.add("Søk", self._search)
+        self._tabs.set_status(self._search, "–")
         self._background_fold = Fold("Bakgrunnskart", self._background)
         # Bare én er åpen om gangen, så resten av panelet beholder plassen.
         self._registration_fold.opened.connect(self._background_fold.close_content)
@@ -463,6 +485,7 @@ class Window(QMainWindow):
         self._extensions.open_document(session, finder, layers)
         self.canvas.setMapTool(self._tool)
         self._show_kind()
+        self._search.open(session, layers)
         self._fill_remarks()
         self._zoom_to_all()
         self._refresh_actions()
@@ -470,8 +493,6 @@ class Window(QMainWindow):
         text = f"{layers.surfaces.featureCount()} flater, {len(session.problems)} feil"
         if count := layers.points.featureCount():
             text += f". {count} punkt uten flate"
-            if not layers.sign_font:
-                text += f". Skriften {fysak.FONT} mangler, så symbolene er forkortet"
         if layers.hidden:
             text += f". {layers.hidden} flater kan ikke vises"
         if session.specification:
@@ -1198,6 +1219,7 @@ class Window(QMainWindow):
         self._finder.update(document, changed)
         self._show_kind()
         self._fill_remarks()
+        self._search.update_document(changed)
         if self._worklist:
             self._worklist.update(document)
             self._fill_worklist()
@@ -1224,7 +1246,8 @@ class Window(QMainWindow):
             self._show_tile(self._next_tile())
             self._save_progress()
             return
-        chosen = [self.session.document.groups[index].serial for index in self._chosen]
+        found = len(self._chosen) > 1 and self._chosen_by_search.issuperset(self._chosen)
+        chosen = [self.session.document.groups[index].serial for index in ([] if found else self._chosen)]
         if self._worklist.current is None and chosen and chosen[-1] in self._worklist:
             self._worklist.visit(chosen[-1])
         # Det som er valgt ved siden av flaten, er også sett på.
@@ -1310,8 +1333,10 @@ class Window(QMainWindow):
             self._show_spot(self._layers.outline(index).asPoint())
             return
         extent = self._layers.outline(index).boundingBox()
-        if extent.isNull():
-            return
+        if not extent.isNull():
+            self._show_extent(extent)
+
+    def _show_extent(self, extent: QgsRectangle) -> None:
         extent.scale(FIT)
         view = self.canvas.extent()
         filled = max(extent.width() / view.width(), extent.height() / view.height())
@@ -1445,6 +1470,56 @@ class Window(QMainWindow):
             self.canvas.refresh()
         self._show_surface(self._pointer)
 
+    # Søk
+
+    def _start_search(self) -> None:
+        if self.session:
+            self._tabs.show_page(self._search)
+            self._search.start()
+
+    def _step_hit(self, forward: bool) -> None:
+        if not self.session:
+            return
+        self._tabs.show_page(self._search)
+        if self._search.step(forward) is None:
+            self.statusBar().showMessage("Ingen treff å gå til. Skriv hva du vil finne i søkefeltet")
+
+    def _go_to_hit(self, record: Record) -> None:
+        """Vis treffet i den målestokken brukeren har, hvis det får plass. En flate blir også valgt."""
+        self._keep_drawing()
+        self._select(record.index if record.kind == "flater" else None)
+        if geometry := self._search.geometry(record):
+            extent = geometry.boundingBox()
+            extent.grow(1)  # Et punkt og en rett linje har ingen flate å zoome til.
+            self._show_extent(extent)
+        self._show_surface(self._pointer)
+        hits = self._search.hits
+        self.statusBar().showMessage(f"Treff {hits.row + 1} av {len(hits)}")
+
+    def _select_all_hits(self) -> None:
+        if not self.session:
+            return
+        groups = self.session.document.groups
+        indexes = [
+            record.index
+            for record in self._search.hits.records
+            if record.kind == "flater" or is_area_point(groups[record.index])
+        ]
+        if not indexes:
+            self.statusBar().showMessage("Ingen flater i treffene å velge")
+            return
+        self._keep_drawing()
+        self._chosen_by_search = set(indexes)
+        self._choose(indexes)
+        self._show_surface(self._pointer)
+        self.canvas.setFocus()
+        self.statusBar().showMessage(f"{len(indexes)} flater er valgt. Hurtigklassene og listene i panelet gjelder alle")
+
+    def _show_hits(self) -> None:
+        count = len(self._search.hits)
+        self._tabs.set_status(self._search, str(count) if self._search.searching else "–")
+        self._show_background()
+
     # Visning
 
     def _refresh_actions(self) -> None:
@@ -1475,6 +1550,8 @@ class Window(QMainWindow):
         for action in (self._skip, self._restart):
             action.setEnabled(self._worklist is not None)
         for action in (self._approve, self._back, self._scan_action, self._restart_scan):
+            action.setEnabled(session is not None)
+        for action in (self._search_action, self._next_hit, self._previous_hit, self._select_hits):
             action.setEnabled(session is not None)
         for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
@@ -1519,7 +1596,7 @@ class Window(QMainWindow):
             self._layers.surfaces.setOpacity(opacity)
             self._layers.surfaces.triggerRepaint()
         layers = self._layers.all if self._remarks.isChecked() else self._layers.all[1:]
-        self.canvas.setLayers([*layers, *self._background.layers])
+        self.canvas.setLayers([*self._search.layers, *layers, *self._background.layers])
 
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis den valgte flaten i panelet, og ellers den under pekeren."""
@@ -1588,6 +1665,10 @@ class Window(QMainWindow):
             (self._legend_action, "legend"),
             (self._previous, "previous"),
             (self._next, "next"),
+            (self._search_action, "search"),
+            (self._previous_hit, "previous"),
+            (self._next_hit, "next"),
+            (self._select_hits, "select"),
             (self._edit_classes, "edit"),
             (self._approve, "check"),
             (self._back, "back"),
@@ -1635,6 +1716,8 @@ class Window(QMainWindow):
         self._compare.close_document()
         self._show_surface(None)
         self._remarks_list.clear()
+        self._search.close_document()
+        self._chosen_by_search = set()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
         self._stop_scanning()

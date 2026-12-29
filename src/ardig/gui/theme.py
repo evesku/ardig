@@ -95,6 +95,8 @@ ICONS = {
     "restart": "M5 5v5h5 M5.6 10A7.5 7.5 0 1 1 4.5 14",
     "scan": "M3.5 5h17v14h-17Z M9.2 5v14 M14.8 5v14 M3.5 12h17",
     "compare": "M3.5 5h17v14h-17Z M12 5v14 M6 15l2-3 1.5 2 M14.5 15l2-3 1.5 2",
+    "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z M15.3 15.3 20.5 20.5",
+    "select": "M4 6.5h1.5 M4 12h1.5 M4 17.5h1.5 M9 6.5h11 M9 12h11 M9 17.5h11",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
     "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
@@ -197,6 +199,12 @@ def stylesheet(t: Theme) -> str:
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
     #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
+    #side QLineEdit {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
+    #side QLineEdit:focus {{ border-color: {t.accent}; }}
+    #hits {{ background: transparent; border: 0; outline: 0; }}
+    #hits::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
+    #hits::item:hover {{ background: {t.hover}; }}
+    #hits::item:selected {{ background: {t.accent_soft}; }}
     #side QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #side QListWidget::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
     #side #quick::item {{ padding: 2px; }}

@@ -30,6 +30,8 @@ from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symb
 
 WIDTH = 320
 HEIGHT, EDITOR_HEIGHT = 204, 304
+PADDING = 6
+"""Luft rundt teksten i en fane."""
 PROPERTIES = {
     "ARTRESLAG": ("Treslag", {"31": "Barskog", "32": "Lauvskog", "33": "Blandingsskog", "39": "Ikke tresatt"}),
     "ARSKOGBON": (
@@ -437,6 +439,18 @@ class Tabs(QWidget):
     def set_status(self, page: QWidget, status: str) -> None:
         number = self._pages.indexOf(page)
         self._buttons[number].setText(f"{self._names[number]}\n{status}")
+        self._share()
+
+    def _share(self) -> None:
+        """Gi fanene plass etter teksten, for fire like brede er for smale til de lengste navnene."""
+        for number, button in enumerate(self._buttons):
+            lines = button.text().split("\n")
+            self._row.setStretch(number, max(button.fontMetrics().horizontalAdvance(line) for line in lines) + PADDING)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._share()
 
     def set_available(self, page: QWidget, on: bool) -> None:
         """Skjul en fane som ikke gjelder for filen."""

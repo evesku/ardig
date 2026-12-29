@@ -70,6 +70,8 @@ class Specification:
     rules: tuple[Rule, ...]
     codes: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     """Navnene på kodene for hver egenskap, til visning."""
+    titles: Mapping[str, str] = field(default_factory=dict)
+    """Navn på egenskapene som er lettere å lese, til visning og søk."""
     new_boundary: NewBoundary | None = None
     photo_dates: tuple[str, ...] = ()
     """Egenskapene som skal ha fotodatoen når et objekt er tegnet eller vurdert på nytt."""
@@ -139,7 +141,9 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    optional = {"kilde", "koder", "ny_grense", "fotodato", "registrering", "arbeidsliste", "nytt_punkt"}
+    optional = {
+        "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste"
+    }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
@@ -156,6 +160,9 @@ def parse_specification(
             raise SpecError(f"Regel {rule_id} er definert flere ganger")
         rules.append(rule_types[kind](rule_id, object_type, rest))
     codes = _codes(fields.get("koder", {}))
+    titles = fields.get("egenskaper", {})
+    if not isinstance(titles, dict):
+        raise SpecError("egenskaper må ha et navn for hver egenskap")
     dates = fields.get("fotodato", [])
     if not isinstance(dates, list):
         raise SpecError("fotodato må være en liste med egenskaper")
@@ -171,6 +178,7 @@ def parse_specification(
         version=str(fields["versjon"]),
         rules=tuple(rules),
         codes=codes,
+        titles={str(name).upper(): str(title) for name, title in titles.items()},
         new_boundary=_new_boundary(fields.get("ny_grense")),
         photo_dates=tuple(str(name).upper() for name in dates),
         registration=registration,
