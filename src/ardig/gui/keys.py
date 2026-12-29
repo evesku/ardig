@@ -9,7 +9,7 @@ from collections.abc import Iterable
 
 from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
-from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolBar, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QToolBar, QToolButton, QWidget
 
 SIDE, TOP, UNDER = 8, 3, 15
 """Luft rundt ikonet når tasten står under det."""
@@ -18,7 +18,8 @@ RIGHT, GAP = 10, 2
 
 
 def key_text(action: QAction) -> str:
-    return action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+    """Tasten slik den heter på tastaturet."""
+    return action.shortcut().toString(QKeySequence.SequenceFormat.NativeText).replace("Return", "Enter")
 
 
 def show_keys(window: QWidget, actions: Iterable[QAction]) -> dict[QToolButton, ButtonKey]:
@@ -107,21 +108,22 @@ class ButtonKey(KeyLabel):
 
 
 class FieldKey(KeyLabel):
-    """Til høyre i et tomt felt, til brukeren står i det."""
+    """Til høyre i en bred knapp, eller i et tomt felt til brukeren står i det."""
 
-    def __init__(self, field: QLineEdit, action: QAction):
+    def __init__(self, field: QLineEdit | QPushButton, action: QAction):
         super().__init__(field, action)
         field.installEventFilter(self)
-        field.textChanged.connect(self.fit)
+        if isinstance(field, QLineEdit):
+            field.textChanged.connect(self.fit)
         self.fit()
 
     def fit(self, *_args) -> None:
         field, size = self.parentWidget(), self.sizeHint()
-        if not isinstance(field, QLineEdit):  # Feltet mister fokus når vinduet slettes.
+        if not isinstance(field, (QLineEdit, QPushButton)):  # Feltet mister fokus når vinduet slettes.
             return
         self.move(field.width() - size.width() - 9, (field.height() - size.height()) // 2)
         self.resize(size)
-        self.setVisible(not field.text() and not field.hasFocus())
+        self.setVisible(isinstance(field, QPushButton) or not field.text() and not field.hasFocus())
 
     def eventFilter(self, watched, event) -> bool:
         if event.type() in (QEvent.Type.Resize, QEvent.Type.FocusIn, QEvent.Type.FocusOut):

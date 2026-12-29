@@ -52,6 +52,8 @@ def test_search_field_shows_the_key_until_it_is_used(window, application):
     assert key.isVisible() and key.text() == "Ctrl+F"
     window._search.field.setText("myr")
     assert not key.isVisible()
+    make = next(child for child in window._search._main.children() if child.objectName() == "key")
+    assert make.text() == "Ctrl+Enter"
 
 
 @pytest.mark.parametrize(
