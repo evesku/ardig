@@ -84,6 +84,8 @@ FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
 SHORT = {"Vis uten flater": "Uten flater", "Støttelag under pekeren": "Støttelaginfo"}
 """Kortere navn på knappene, der linjen sier resten."""
+ALTERNATIVES = {"zoom_inn": "PgUp", "zoom_ut": "PgDown"}
+"""Taster som virker i tillegg til den brukeren kan velge."""
 START = "Åpne en SOSI-fil for å begynne"
 ON_LINE = 4
 """Hvor nær en grense det må klikkes for å velge den og ikke flaten, i piksler."""
@@ -116,6 +118,9 @@ def _without_cleanup() -> Iterator[None]:
 class Window(QMainWindow):
     def __init__(self, extensions: Iterable[Path] = ()):
         super().__init__()
+        theme = DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT
+        # Knapper som lages før skriften er satt, kan beholde størrelsen fra systemet.
+        apply(QApplication.instance(), theme)
         self.session: Session | None = None
         self._layers: DocumentLayers | None = None
         self._finder: VertexFinder | None = None
@@ -388,7 +393,7 @@ class Window(QMainWindow):
             ("tema", self._theme_action, ""),
             ("hurtigtaster", self._keys_action, ""),
         ):
-            self.shortcuts.add(key, action, default)
+            self.shortcuts.add(key, action, default, ALTERNATIVES.get(key, ""))
         self._extensions = ExtensionTools(self.canvas, self._registry, self.shortcuts, self)
         errors = [*map(str, errors), *self._extensions.load(extensions)]
         self._extensions_action.setMenu(self._extensions.menu)
@@ -556,7 +561,7 @@ class Window(QMainWindow):
         self.canvas.scaleChanged.connect(self._show_scale)
         self.statusBar().setSizeGripEnabled(False)
         self._backup.failed.connect(self.statusBar().showMessage)
-        self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
+        self._set_theme(theme)
         self._refresh_actions()
         self._panels.start()
         if not self.toolBarBreak(self._view_bar):
