@@ -82,6 +82,8 @@ ICONS = {
     "redraw": "M3 16.5h3.5c4 0 2.5-9 6.5-9s3 9 7 9h1 M6.5 16.5v.1 M9 16.5h.1 M12 16.5h.1 M15 16.5h.1",
     "island": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9.5 10l4.5-.8 1 4.3-4.5 1.5Z",
     "form": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M12 12v.1",
+    "unformed": "M3.5 8.5h17 M9 3.5v17 M14.8 14.5v.1",
+    "signs": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9.5 10.5h5 M9.5 13.5h5",
     "boundary": "M4 18.5h.1 M4 18.5 10 9l5 5 5-9.5 M20 4.5v.1",
     "point": "M12 5.5v13 M5.5 12h13 M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z",
     "remark": "M12 4 21 19.5H3Z M12 10v4.5 M12 17v.1",
@@ -219,9 +221,9 @@ def stylesheet(t: Theme) -> str:
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
     #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
-    #side QLineEdit {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
+    #side QLineEdit, #shortcuts #find {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
     #side QLineEdit#compact {{ padding: 3px 6px; }}
-    #side QLineEdit:focus {{ border-color: {t.accent}; }}
+    #side QLineEdit:focus, #shortcuts #find:focus {{ border-color: {t.accent}; }}
     #hits {{ background: transparent; border: 0; outline: 0; }}
     #hits::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
     #hits::item:hover {{ background: {t.hover}; }}

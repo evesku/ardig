@@ -11,7 +11,7 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 - **Windows:** Last ned repoet og dobbeltklikk på `ardig.bat`. Du kan også dra en SOSI-fil og slippe den på `ardig.bat`.
 - **Linux:** Installer QGIS med Python-støtte, og kjør `python3 src/start_ardig.py dinfil.sos`.
 
-Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Hurtigtasten står dempet ved siden av hver funksjon, eller under ikonet når knappen ikke har tekst. Knappen «Hurtigtaster» øverst til høyre viser alle, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. «Bare grenser» (B) skjuler flatene, punktene, symbolene, arealtallene og merknadene i kartet, så bare svarte grenser ligger over flybildet. Du kan fortsatt velge og endre alt, og B viser alt igjen. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
+Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Hurtigtasten står dempet ved siden av hver funksjon, eller under ikonet når knappen ikke har tekst. Knappen «Hurtigtaster» øverst til høyre viser alle, og der kan du endre dem. Feltet øverst søker både på navnet på funksjonen og på tasten, som «flate», «S» eller «Ctrl+F». Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. «Bare grenser» (B) skjuler flatene, punktene, symbolene, arealtallene og merknadene i kartet, så bare svarte grenser ligger over flybildet. Du kan fortsatt velge og endre alt, og B viser alt igjen. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
@@ -48,6 +48,8 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 «Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
 ### Data uten flater
+
+«Vis uten flater» (Ø) bytter mellom flatene og visningen uten flater, også når alle flatene er dannet. Da ser du bare grensene og signaturene, tegnet etter reglene i FYSAK. Dataene er de samme, og du kan velge og endre alt som før. Trykk Ø igjen for å få tilbake flatene. Knappen ligger over zoomknappene i kartet. Valget huskes ikke når du åpner en ny fil. «Fjern flater» er noe annet, for den endrer dataene.
 
 Filer med bare grenser og punkt, der hvert punkt har egenskapene til området det ligger i, kan åpnes og redigeres uten å danne flater først. Da tegnes grensene og punktene etter reglene i FYSAK for AR5, på grå bakgrunn. Tegnforklaringen viser strekene som er i bruk.
 
@@ -128,7 +130,9 @@ Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» hen
 
 Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
-Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
+Signaturen for arealtype, treslag, bonitet og grunnforhold står midt i hver flate, med tegnene fra FYSAK. I bøyde flater står den der det er mest plass. Er flaten for liten i kartet, kommer signaturen når du zoomer inn. Knappen «Signaturer» (Å) over zoomknappene slår dem av og på.
+
+Arealet i dekar står under signaturen eller et annet sted i flaten der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
@@ -137,7 +141,7 @@ Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produ
 - Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
 - Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE usikker grense`. ARDig husker dem til neste gang.
-- Teksten står i kartet, og knappen «Merknader» skjuler den på flatene. Søket `streng = *` finner alle flatene som har en.
+- Hele teksten står i kartet, delt i linjer og alltid inne i flaten den hører til. Får den ikke plass sammen med signaturen og arealet, står den alene. Er flaten for liten i kartet, blir signaturen lilla, eller det kommer en lilla prikk, til du zoomer inn. Knappen «Merknader» skjuler tekstene. Søket `streng = *` finner alle flatene som har en.
 
 Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.
 

@@ -74,6 +74,7 @@ from .worklist_panel import WorklistPanel
 
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
+SIGNS = "ardig/signaturer"
 THEME, LEGEND = "ardig/tema", "ardig/tegnforklaring"
 SUPPORT_INFO = "ardig/stottelag_under_pekeren"
 SUPPORT_WAIT = 80
@@ -242,7 +243,16 @@ class Window(QMainWindow):
             action.setAutoRepeat(False)
             action.setEnabled(False)  # Ellers kolliderer de med hurtigklassene.
         self.addActions([self._hide_support, self._hide_file, self._pick_layers, *self._layer_actions])
-        for action in (self._relief_action, self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
+        self._unformed = QAction("Vis uten flater", self, triggered=lambda: self._unformed_changed())
+        self._unformed.setCheckable(True)
+        self._unformed.setToolTip("Bytt mellom flatene og visningen fra FYSAK, med grenser og signaturer. Dataene endres ikke")
+        self._signs = QAction("Signaturer", self, triggered=lambda: self._signs_changed())
+        self._signs.setCheckable(True)
+        self._signs.setChecked(QgsSettings().value(SIGNS, True, type=bool))
+        self._signs.setToolTip("Vis signaturen midt i hver flate, der det er plass til den")
+        for action in (self._relief_action, self._unformed, self._signs):
+            buttons.add(action)
+        for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
         self._legend = Legend()
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
@@ -329,6 +339,8 @@ class Window(QMainWindow):
             ("rett_topologifeil", self._fix_fault, "Y"),
             ("annen_retting", self._other_fix, "U"),
             ("bare_grenser", self._plain, "B"),
+            ("uten_flater", self._unformed, "Ø"),
+            ("signaturer", self._signs, "Å"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -573,6 +585,8 @@ class Window(QMainWindow):
             self._scan.restore(progress[SCAN])
         self._fill_scan()
         layers.show_plain(self._plain.isChecked())
+        self._unformed.setChecked(False)
+        layers.show_signs(self._signs.isChecked())
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -1117,7 +1131,7 @@ class Window(QMainWindow):
     def _show_kind(self) -> None:
         """Vis det som avhenger av om flatene er dannet: tegnforklaringen, bakgrunnen og verktøyene."""
         layers = self._layers
-        filled = layers.surfaces.featureCount() and not layers.plain
+        filled = layers.surfaces.featureCount() and not layers.plain and not layers.unformed
         marks = () if layers.plain else layers.controls.used
         self._legend.fill(layers.area_types if filled else set(), layers.strokes, marks)
         self._color_canvas()
@@ -1965,6 +1979,11 @@ class Window(QMainWindow):
         points = session is not None and self._layers.points.featureCount() > 0
         loose = session is not None and (points or not surfaces or self._incomplete)
         self._island.setEnabled(surfaces)
+        if session is not None and not surfaces and self._unformed.isChecked():
+            self._unformed.setChecked(False)  # Nå er dataene slik. Dannes flatene, skal de vises.
+            self._unformed_changed()
+        for action in (self._unformed, self._signs):
+            action.setEnabled((surfaces or session is None) and not self._plain.isChecked())
         for action in (self._boundary, self._new_point):
             action.setEnabled(loose)
             action.setVisible(loose)
@@ -2031,17 +2050,33 @@ class Window(QMainWindow):
         on = self._plain.isChecked()
         for action in (self._labels, self._vertices, self._remarks):
             action.setEnabled(not on)
+        self._refresh_actions()
         if self._layers:
             self._layers.show_plain(on)
             self._show_background()
             self._show_kind()
 
+    def _unformed_changed(self) -> None:
+        """Vis dataene som om flatene ikke er dannet, eller flatene igjen. Valget huskes ikke til neste gang."""
+        on = self._unformed.isChecked()
+        if self._layers and self._layers.unformed != on:
+            self._layers.show_unformed(on)
+            self._show_background()
+            self._show_kind()
+            self.statusBar().showMessage("Viser dataene uten flater. Flatene er der fortsatt" if on else "Viser flatene igjen")
+
+    def _signs_changed(self) -> None:
+        on = self._signs.isChecked()
+        QgsSettings().setValue(SIGNS, on)
+        if self._layers:
+            self._layers.show_signs(on)
+            self._show_background()
+
     def _labels_changed(self) -> None:
         on = self._labels.isChecked()
         QgsSettings().setValue(LABELS, on)
         if self._layers:
-            self._layers.surfaces.setLabelsEnabled(on)
-            self._layers.surfaces.triggerRepaint()
+            self._layers.show_areas(on)
 
     def _vertices_changed(self) -> None:
         """Skjulte punkt kan fortsatt dras, og vises når pekeren er over dem."""
@@ -2052,6 +2087,8 @@ class Window(QMainWindow):
 
     def _remarks_changed(self) -> None:
         QgsSettings().setValue(REMARKS, self._remarks.isChecked())
+        if self._layers:
+            self._layers.show_texts(self._remarks.isChecked())
         self._show_background()
 
     def _layer_keys_changed(self) -> None:
@@ -2121,10 +2158,7 @@ class Window(QMainWindow):
         if gone:
             self.canvas.setLayers(self._background.layers)
             return
-        if self._layers.plain:
-            layers = [self._layers.curves]
-        else:
-            layers = self._layers.all if self._remarks.isChecked() else self._layers.without_remarks
+        layers = self._layers.visible(self._remarks.isChecked())
         fills = [layer for layer in layers if layer in (self._layers.controls.fills, self._layers.surfaces)]
         lines = [layer for layer in layers if layer not in fills]
         background = self._background
@@ -2221,6 +2255,8 @@ class Window(QMainWindow):
             (self._new_point, "point"),
             (self._form, "form"),
             (self._plain, "hide"),
+            (self._unformed, "unformed"),
+            (self._signs, "signs"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),
