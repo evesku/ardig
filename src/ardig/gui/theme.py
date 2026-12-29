@@ -218,9 +218,9 @@ def stylesheet(t: Theme) -> str:
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}
     #side QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
-    #side QLineEdit {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
+    #side QLineEdit, #shortcuts #find {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
     #side QLineEdit#compact {{ padding: 3px 6px; }}
-    #side QLineEdit:focus {{ border-color: {t.accent}; }}
+    #side QLineEdit:focus, #shortcuts #find:focus {{ border-color: {t.accent}; }}
     #hits {{ background: transparent; border: 0; outline: 0; }}
     #hits::item {{ padding: 2px 6px; border-radius: 5px; color: {t.text}; }}
     #hits::item:hover {{ background: {t.hover}; }}
