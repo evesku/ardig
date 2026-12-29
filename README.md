@@ -210,6 +210,16 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 - Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.
 - «Bruk fotodatoen» setter datoen til bildet under «Registrering». Et prosjekt har bare én dato i listen, også når det er fløyet over flere dager.
 
+### Kartet i 3D
+
+Knappen med fjellet, over zoomknappene i kartet, viser kartet i 3D til venstre. **Ctrl+3** gjør det samme. Flybildet, flatene og grensene ligger over terrenget slik de vises i kartet, og endringer du gjør, kommer med. Det er det samme stedet i begge, og et kors viser hvor pekeren er i den andre.
+
+- **Dra** for å flytte, og rull for å zoome. **Høyreklikk og dra** for å snu og vippe. Pilen øverst til høyre ser mot nord igjen.
+- **Klikk** på en flate eller en grense for å velge den. Du endrer klassen og egenskapene som ellers, men tegner bare i kartet.
+- **«Terreng»** er bakken, og **«Overflate»** har også trær og bygninger. «Høyde ×2» og de andre valgene overdriver høydene.
+
+Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. De hentes for stedet du ser på, og på nytt når du har flyttet deg et stykke. Er området større enn 800 meter, blir det lengre enn én meter mellom høydene. Filen må oppgi EUREF89 UTM 32, 33 eller 35. Skjermkortet må ha OpenGL 2.1. «Sammenlign» og 3D bruker den samme plassen, så bare én av dem vises om gangen.
+
 ### Lagring
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
