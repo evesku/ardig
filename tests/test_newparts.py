@@ -28,7 +28,7 @@ PROPERTIES = """..OBJTYPE ArealressursGrense
 ..KVALITET
 ...DATAFANGSTMETODE fot
 ...NØYAKTIGHET 50
-...SYNBARHET 0
+...SYNBARHET 2
 ..OPPHAV ok
 """
 SHARED = [(0, e) for e in range(0, 10001, 1000)]
@@ -103,7 +103,9 @@ def test_a_moved_point_gives_a_new_part_in_the_middle(run):
     # IDENT følger den lengste delen som er som før.
     assert parts(after) == [(0, 2000, *OLD), (2000, 4000, *NEW), (4000, 10000, *OLD, "id1")]
     new = next(g for g in after.by_serial.values() if g.values("DATAFANGSTDATO") == ["20250614"])
-    assert new.values("OPPHAV") == ["ok"] and new.values("NØYAKTIGHET") == ["50"]
+    assert new.values("OPPHAV") == ["ok"] and new.values("NØYAKTIGHET") == ["200"] and new.values("SYNBARHET") == ["0"]
+    old = [g for g in after.by_serial.values() if g.values("DATAFANGSTDATO") == ["19920601"]]
+    assert all(g.values("NØYAKTIGHET") == ["50"] and g.values("SYNBARHET") == ["2"] for g in old)
     assert "...LOKALID id1\n..DATAFANGSTDATO 19920601" in after.text
 
 
@@ -140,6 +142,7 @@ def test_nothing_is_cut_when_nothing_is_to_be_set(run):
 
 def test_a_boundary_that_has_the_values_is_not_cut(run):
     text = TEXT.replace("19920601", "20250614").replace("20010203", "20250614").replace(" fot\n", " dig\n")
+    text = text.replace("NØYAKTIGHET 50", "NØYAKTIGHET 200").replace("SYNBARHET 2", "SYNBARHET 0")
     after = run("flytt", {"kurve": 1, "punkt": 4, "til": (6600002, 100030)}, Document(text))
     assert parts(after) == [(0, 10000, *NEW, "id1")]
 
