@@ -5,11 +5,36 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from functools import partial
 
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QEvent, QPoint, QSize, Qt
+from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QMenu, QSizePolicy, QToolBar, QToolButton, QWidget
 
-from ..module import Module
+from ..keys import KeyLabel
+from ..module import Function, Module
 from ..theme import Theme, icon
+from .shortcuts import pressed
+
+
+class CornerKey(KeyLabel):
+    """Tasten til modulen, i hjørnet ved siden av ikonet. En lang tast står bare i forklaringen."""
+
+    def __init__(self, button: QToolButton, action: QAction):
+        super().__init__(button, action)
+        button.installEventFilter(self)
+        self.fit()
+
+    def fit(self) -> None:
+        button, size = self.parentWidget(), self.sizeHint()
+        if not isinstance(button, QToolButton):
+            return
+        room = (button.width() - button.iconSize().width()) // 2 - 2
+        self.setGeometry(button.width() - size.width() - 2, 4, size.width(), size.height())
+        self.setVisible(bool(self.text()) and size.width() <= room)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            self.fit()
+        return False
 
 
 class ModuleBar(QToolBar):
@@ -17,24 +42,51 @@ class ModuleBar(QToolBar):
 
     def __init__(self, modules: Iterable[Module], show_page: Callable[[QWidget], None]):
         super().__init__("Moduler")
+        self.buttons: dict[str, QToolButton] = {}
         self.setObjectName("moduler")  # Navnet i oppsettet som huskes.
         self.setMovable(False)
-        self.buttons: dict[str, QToolButton] = {}
         self._icons: dict[str, str] = {}
-        for module in modules:
+        self.functions: list[Function] = []
+        """Hurtigtastene som åpner modulene."""
+        for number, module in enumerate(modules, 1):
             button = QToolButton()
             button.setObjectName("modulebutton")
             button.setText(module.name)
-            button.setToolTip(f"Funksjonene og panelene i {module.name}")
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setIconSize(QSize(22, 22))
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             button.setMenu(self._menu(module, show_page, button))
+            button.menu().installEventFilter(self)
+            button.menu().aboutToHide.connect(partial(button.setDown, False))
             self.addWidget(button)
+            action = QAction(f"Åpne modulen {module.name}", self, triggered=partial(self._open, button))
+            action.setToolTip(f"Funksjonene og panelene i {module.name}")
+            action.setAutoRepeat(False)
+            action.changed.connect(partial(self._show_tip, button, action))
+            self.functions.append(Function(action, key=f"modul_{module.name.lower()}", default=f"Alt+{number}"))
+            CornerKey(button, action)
             self.buttons[module.name] = button
             self._icons[module.name] = module.icon
+            modes = [function.action for function in module.functions if function.mode]
+            for action in modes:
+                action.toggled.connect(partial(self._show_active, button, modes))
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._keep_room()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._keep_room()
+
+    def _keep_room(self) -> None:
+        """Alle modulene skal alltid synes, så vinduet kan ikke bli lavere enn dem."""
+        spacing = self.layout().spacing()
+        height = sum(button.sizeHint().height() + spacing for button in self.buttons.values())
+        self.setMinimumHeight(height + 8)
 
     def _menu(self, module: Module, show_page: Callable[[QWidget], None], parent: QWidget) -> QMenu:
         menu = QMenu(parent)
@@ -48,6 +100,50 @@ class ModuleBar(QToolBar):
         for page in module.pages:
             menu.addAction(page.name, partial(show_page, page.content))
         return menu
+
+    def _open(self, button: QToolButton, _checked: bool = False) -> None:
+        """Vis menyen fra tastaturet, med den første funksjonen som kan brukes, valgt. Er den åpen, lukkes den."""
+        menu, was_open = button.menu(), button.menu().isVisible()
+        for other in self.buttons.values():
+            other.menu().close()
+        if was_open:
+            return
+        button.setDown(True)
+        menu.popup(button.mapToGlobal(QPoint(button.width(), 0)))
+        first = next((action for action in menu.actions() if action.isEnabled() and action.isVisible()), None)
+        if first:
+            menu.setActiveAction(first)
+
+    @staticmethod
+    def _show_tip(button: QToolButton, action: QAction) -> None:
+        button.setToolTip(action.toolTip())
+
+    def eventFilter(self, watched, event) -> bool:
+        """Tastene til modulene virker også mens en meny er åpen."""
+        kinds = QEvent.Type
+        if event.type() not in (kinds.ShortcutOverride, kinds.KeyPress):
+            return False
+        if event.key() == Qt.Key.Key_Alt:
+            return True  # Ellers lukker Qt menyen før resten av tasten kommer, og den åpnes igjen.
+        if not (sequence := pressed(event)):
+            return False
+        for function, button in zip(self.functions, self.buttons.values()):
+            if sequence in function.action.shortcuts():
+                if event.type() == kinds.ShortcutOverride:
+                    event.accept()  # Ellers kan den samme tasten både lukke menyen og åpne den igjen.
+                else:
+                    self._open(button)
+                return True
+        return False
+
+    @staticmethod
+    def _show_active(button: QToolButton, modes: list[QAction], _on: bool) -> None:
+        """Framhev modulen mens et av verktøyene i den er på."""
+        active = any(action.isChecked() for action in modes)
+        if button.property("active") != active:
+            button.setProperty("active", active)
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def set_theme(self, theme: Theme) -> None:
         for name, button in self.buttons.items():

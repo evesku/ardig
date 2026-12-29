@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QFileDialog, QMainWindow, QMenu, QMessageBox, QToolButton
+from qgis.PyQt.QtCore import pyqtSignal
+from qgis.PyQt.QtWidgets import QFileDialog, QMainWindow, QMenu, QMessageBox
 
 from ...extensions import ExtensionError, Registry
 from ..module import Module
@@ -39,7 +39,6 @@ class Settings(Module):
         self.panels = Panels(window)
         self._add_functions()
         self._panels_menu.addAction(self.toggle_panels)
-        self.panels_button = self._add_panels_button()
         self.extensions = ExtensionTools(self.canvas, registry, self.shortcuts, window)
         self.extensions.opening.connect(lambda: workspace.tools.release_tools())
         self.extensions.changed.connect(workspace.edited)
@@ -68,16 +67,6 @@ class Settings(Module):
             listed=False,  # Den står øverst under «Paneler».
         )
 
-    def _add_panels_button(self) -> QToolButton:
-        button = QToolButton()
-        button.setText(" Paneler")
-        button.setToolTip(self.panels_action.toolTip())
-        button.setObjectName("panelsbutton")
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        button.setMenu(self._panels_menu)
-        return button
-
     def load(self, extensions: Iterable[Path]) -> list[str]:
         """Last pluginene. Funksjonene i ARDig må ha fått tastene sine først. Svaret er feilene."""
         return self.extensions.load(extensions)
@@ -95,7 +84,6 @@ class Settings(Module):
 
     def set_theme(self, theme: Theme) -> None:
         self.theme_action.setIcon(icon("sun" if theme is DARK else "moon", theme))
-        self.panels_button.setIcon(icon("panels", theme))
         for panel in self.panels.all.values():
             panel.set_icons(*(icon(name, theme, 16) for name in ("next", "skip", "more", "close")))
 
@@ -140,5 +128,5 @@ class Settings(Module):
         except ExtensionError as error:
             self.error("Pluginen ble ikke lagt til", str(error))
             return False
-        self.workspace.message.emit(f"{file.name} er lagt til. Verktøyene ligger under «Plugin»")
+        self.workspace.message.emit(f"{file.name} er lagt til. Verktøyene ligger under «Plugin» i «Innstillinger»")
         return True

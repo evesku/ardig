@@ -1,4 +1,4 @@
-"""Navnet på filen i verktøylinjen."""
+"""Navnet på filen, til linjen nederst i vinduet."""
 
 from __future__ import annotations
 
@@ -10,14 +10,15 @@ from ..keys import KeyLabel
 
 
 class FileLabel(QLabel):
-    """Filnavnet midt i verktøylinjen, med et kryss som lukker filen. Navnet forkortes før knappene mister plassen."""
+    """Filnavnet, med et kryss som lukker filen. Navnet forkortes når det er lite plass."""
 
     CROSS = 20
     """Bredden på krysset."""
+    WIDEST = 420
 
     def __init__(self, close: QAction):
         super().__init__()
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         self.button = QToolButton(self)
         self.button.setObjectName("closefile")
         self.button.setDefaultAction(close)
@@ -31,15 +32,20 @@ class FileLabel(QLabel):
         self._key.hide()
 
     def sizeHint(self) -> QSize:
-        return QSize(60, super().sizeHint().height())
+        if not self.text():
+            return QSize(0, super().sizeHint().height())
+        name = self.fontMetrics().horizontalAdvance(self.text())
+        width = name + self.CROSS + self._key.sizeHint().width() + 20
+        return QSize(min(width, self.WIDEST), super().sizeHint().height())
 
     def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
+        return QSize(min(120, self.sizeHint().width()), super().minimumSizeHint().height())
 
     def setText(self, text: str) -> None:
         super().setText(text)
         self.setToolTip(text)
         self.button.setVisible(bool(text))
+        self.updateGeometry()
         self._place()
 
     def resizeEvent(self, event) -> None:
@@ -52,11 +58,11 @@ class FileLabel(QLabel):
             self._place()
 
     def _shown(self) -> tuple[str, QRect]:
-        """Teksten det er plass til, og hvor den står. Navnet og krysset står midt i feltet sammen."""
+        """Teksten det er plass til, og hvor den står. Krysset står rett etter."""
         metrics, room = self.fontMetrics(), self.width() - self.CROSS - 8
         text = metrics.elidedText(self.text(), Qt.TextElideMode.ElideMiddle, room)
         width = min(metrics.horizontalAdvance(text) + 2, room)
-        return text, QRect((self.width() - width - self.CROSS) // 2, 0, width, self.height())
+        return text, QRect(0, 0, width, self.height())
 
     def _place(self) -> None:
         _, place = self._shown()

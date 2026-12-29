@@ -36,19 +36,19 @@ def test_every_button_with_a_shortcut_shows_it(window, application):
             if button.isVisible():
                 shown += 1
                 assert key.isVisible() and button.rect().contains(key.geometry()), (width, action.text())
-        assert shown > 15
+        assert shown >= 8
 
 
 def test_shown_keys_follow_what_the_user_chooses(window, application):
-    key, line = button_key(window, window.editing.split), window.editing.quick.findChild(KeyLine)
+    key, line = button_key(window, window.workflow.approve), window.editing.quick.findChild(KeyLine)
     narrow = key.parentWidget().sizeHint().width()
-    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"del": "Ctrl+Shift+D", "hent_klasse": "", "gjenta_klasse": "F6"})
+    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"godkjenn": "Ctrl+Shift+D", "hent_klasse": "", "gjenta_klasse": "F6"})
     application.processEvents()
     assert key.text() == "Ctrl+Shift+D" and key.parentWidget().sizeHint().width() > narrow
     assert key.parentWidget().rect().contains(key.geometry())
     fetch, repeat = (part[0] for part in line._parts)
     assert not fetch.isVisible() and repeat.isVisible() and repeat.text() == "F6"
-    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"del": "", "gjenta_klasse": ""})
+    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"godkjenn": "", "gjenta_klasse": ""})
     assert key.text() == "" and not line.isVisible()
 
 
@@ -68,14 +68,6 @@ def test_search_field_shows_the_key_until_it_is_used(window, application):
 )
 def test_codes_show_what_is_missing(window, values, expected):
     assert class_codes(window.editing.quick.rule, values) == expected
-
-
-def test_buttons_without_text_keep_icons_on_one_line(window, application):
-    window.resize(900, 700)
-    application.processEvents()
-    buttons = [button for button in window._button_keys if button.parentWidget() is window._bar and button.isVisible()]
-    assert {button.toolButtonStyle() for button in buttons} == {Qt.ToolButtonStyle.ToolButtonIconOnly}
-    assert len({button.height() for button in buttons}) == 1
 
 
 @pytest.mark.parametrize(

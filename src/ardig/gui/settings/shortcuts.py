@@ -94,14 +94,14 @@ class KeyEdit(QKeySequenceEdit):
     """Tar imot én kombinasjon. Feltet i Qt venter på flere trykk etter hverandre."""
 
     def keyPressEvent(self, event) -> None:
-        if sequence := _pressed(event):
+        if sequence := pressed(event):
             self.setKeySequence(sequence)
 
     def keyReleaseEvent(self, event) -> None:
         pass
 
 
-def _pressed(event) -> QKeySequence | None:
+def pressed(event) -> QKeySequence | None:
     """Kombinasjonen som er trykket, eller None når det bare er en tast som Ctrl eller Shift."""
     key, modifiers = event.key(), Qt.KeyboardModifier
     if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
@@ -141,7 +141,7 @@ class FindField(QLineEdit):
             *(keys.Key_Left, keys.Key_Right, keys.Key_Home, keys.Key_End, keys.Key_Backspace, keys.Key_Delete, keys.Key_Insert),
         )
         if keys.Key_F1 <= event.key() <= keys.Key_F35 or control and not editing:
-            if sequence := _pressed(event):
+            if sequence := pressed(event):
                 self.setText(sequence.toString(QKeySequence.SequenceFormat.NativeText))
             return
         super().keyPressEvent(event)

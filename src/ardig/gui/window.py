@@ -10,18 +10,13 @@ from typing import Any
 
 from qgis.core import QgsProject
 from qgis.gui import QgsMapCanvas
-from qgis.PyQt.QtCore import QSize, Qt
-from qgis.PyQt.QtGui import QAction
+from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QFrame,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QSizePolicy,
-    QToolBar,
-    QToolButton,
-    QWidget,
 )
 
 from ..extensions import load_registry
@@ -42,10 +37,6 @@ from .visualisation.module import Visualisation
 from .workflow.module import Workflow
 from .workspace import Workspace
 
-FILE_ROOM = 80
-"""Ekstra plass til filnavnet før knappene får tekst."""
-SHORT = {"Vis uten flater": "Uten flater", "Støttelag under pekeren": "Støttelaginfo"}
-"""Kortere navn på knappene, der linjen sier resten."""
 START = "Åpne en SOSI-fil for å begynne"
 PLACES = {
     "arbeidsliste": {"side": LEFT, "size": (360, 360)},
@@ -112,8 +103,6 @@ class Window(QMainWindow):
         self.settings.extensions.opened.connect(self.editing.properties.show_form)
         self.settings.extensions.close()
 
-        self._add_edit_bar()
-        self._add_view_bar()
         self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
@@ -122,7 +111,7 @@ class Window(QMainWindow):
         self.setCentralWidget(self.visualisation.maps)
         commands = self.settings.shortcuts.commands.values()
         self._button_keys = show_keys(self, (command.action for command in commands))
-        for label in (self.editing.class_label, self.view.scale):
+        for label in (self.files.label, self.editing.class_label, self.view.scale):
             self.statusBar().addPermanentWidget(label)
         self.statusBar().setSizeGripEnabled(False)
 
@@ -137,7 +126,7 @@ class Window(QMainWindow):
         self._set_theme(theme)
         self._refresh()
         self.settings.panels.start()
-        self._place_bars()
+        self._place_module_bar()
         if errors:
             QMessageBox.warning(self, "Pluginer som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)
@@ -146,94 +135,16 @@ class Window(QMainWindow):
     def _functions(self) -> list[Function]:
         return [function for module in self.modules for function in module.functions]
 
-    # Linjene med knapper
-
-    def _add_bar(self, name: str, key: str) -> QToolBar:
-        bar = self.addToolBar(name)
-        bar.setObjectName(key)  # Navnet i oppsettet som huskes.
-        bar.setMovable(False)
-        bar.setIconSize(QSize(20, 20))
-        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        return bar
-
-    def _add_edit_bar(self) -> None:
-        """Den øverste linjen, som endrer dataene."""
-        files, editing, settings = self.files, self.editing, self.settings
-        bar = self._bar = self._add_bar("Fil og redigering", "verktoylinje")
-        bar.addActions([files.open_action, files.save_action])
-        bar.addSeparator()
-        bar.addActions([editing.undo_action, editing.redo_action])
-        bar.addSeparator()
-        bar.addActions([*editing.drawing_actions, editing.form])
-        bar.addWidget(files.label)
-        choices = (settings.plugin_action, settings.keys_action, settings.theme_action)
-        bar.addActions(choices)
-        for action in choices:
-            bar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        bar.widgetForAction(settings.plugin_action).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-
-    def _add_view_bar(self) -> None:
-        """Linjen under verktøyene. Den øverste endrer dataene, og denne endrer bare hva som vises."""
-        view, pictures = self.view, self.visualisation
-        self._views = (
-            (view.plain, view.unformed),
-            (view.signs, view.labels, view.texts, view.vertices, view.remarks),
-            (pictures.info, view.legend_action),
-            (pictures.compare_action, pictures.relief_action, pictures.street_action),
-        )
-        """Måten flatene vises på, det som står i dem, forklaringer og bilder ved siden av."""
-        self.addToolBarBreak()
-        bar = self._view_bar = self._add_bar("Visning", "visning")
-        for number, actions in enumerate(self._views):
-            if number:
-                bar.addSeparator()
-            bar.addActions(actions)
-        space = QWidget()
-        space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        bar.addWidget(space)
-        button = self.settings.panels_button
-        bar.addWidget(button)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-
-    def _place_bars(self) -> None:
-        """Et oppsett fra før en linje fantes, kan legge den et annet sted."""
-        if not self.toolBarBreak(self._view_bar):
-            self.insertToolBarBreak(self._view_bar)
+    def _place_module_bar(self) -> None:
+        """Et oppsett fra før raden fantes, kan legge den et annet sted."""
         if self.toolBarArea(self.module_bar) != Qt.ToolBarArea.LeftToolBarArea:
             self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self.module_bar.show()
 
-    def _fit_toolbars(self) -> None:
-        """I et smalt vindu får knappene bare ikon, og verktøyene som endrer dataene, beholder teksten lengst."""
-        editing = self.editing
-        files = (self.files.open_action, self.files.save_action, editing.undo_action, editing.redo_action)
-        tools = (*editing.drawing_actions, editing.form)
-        self._fit(self._bar, (files, tools), FILE_ROOM)
-        ways, contents, explanations, pictures = self._views
-        self._fit(self._view_bar, (contents, explanations, pictures, ways))
-
-    def _fit(self, bar: QToolBar, groups: tuple[tuple[QAction, ...], ...], room: int = 0) -> None:
-        """Ta teksten fra én gruppe om gangen til linjen får plass, med den første gruppen først.
-
-        Bredden på teksten avhenger av skriften på maskinen, så den må måles.
-        """
-        for narrow in range(len(groups) + 1):
-            for number, actions in enumerate(groups):
-                styles = Qt.ToolButtonStyle
-                style = styles.ToolButtonIconOnly if number < narrow else styles.ToolButtonTextBesideIcon
-                for action in actions:
-                    button = bar.widgetForAction(action)
-                    if button.toolButtonStyle() != style:
-                        button.setToolButtonStyle(style)
-                        self._button_keys[button].fit()
-            bar.layout().invalidate()
-            if bar.sizeHint().width() + room <= self.width():
-                break
-
     # Tastene og panelene
 
     def _add_shortcuts(self) -> None:
-        for function in self._functions:
+        for function in (*self.module_bar.functions, *self._functions):
             self.addAction(function.action)
             function.action.setIconVisibleInMenu(False)
             if function.key:
@@ -339,7 +250,6 @@ class Window(QMainWindow):
         session, hidden = self.workspace.session, bool(self.workspace.hidden)
         for module in self.modules:
             module.refresh(hidden)
-        self._fit_toolbars()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
         self.setWindowTitle(f"{session.path.name}[*] – ARDig" if session else "ARDig")
         self.setWindowModified(session is not None and session.modified)
 
@@ -365,25 +275,20 @@ class Window(QMainWindow):
                 action = function.action
                 action.setIcon(icon(function.icon, theme))
                 # Litt luft mellom ikon og tekst.
-                action.setIconText(f" {SHORT.get(action.text(), action.text())}")
+                action.setIconText(f" {action.text()}")
         for module in self.modules:
             module.set_theme(theme)
         self.module_bar.set_theme(theme)
-        self._fit_toolbars()
         self.canvas.refresh()
 
     # Vinduet
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._fit_toolbars()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.settings.panels.window_shown()
 
     def createPopupMenu(self) -> QMenu:
-        """Menyen Qt viser ved høyreklikk på verktøylinjen."""
+        """Menyen Qt viser ved høyreklikk på modulraden."""
         menu = QMenu(self)
         self.settings.panels.fill_menu(menu)
         return menu
