@@ -210,6 +210,12 @@ class Panel(QDockWidget):
         """Om brukeren har panelet framme, også når det ligger bak en annen fane."""
         return not self.isHidden()
 
+    @property
+    def natural_height(self) -> int:
+        """Høyden som viser alt innholdet uten å rulle."""
+        body = self._body.widget() if isinstance(self._body, Body) else self._body
+        return HEADER + body.minimumSizeHint().height()
+
     def _show_title(self) -> None:
         tabbed = not self.isFloating() and self._panels.tab_status(self)
         self.setWindowTitle(f"{self.name}\n{self._status}" if tabbed else self.name)
@@ -366,6 +372,11 @@ class Panels(QObject):
             firsts = [group[0] for group in groups]
             self.window.resizeDocks(firsts, [self._sizes[panel][1] for panel in firsts], Qt.Orientation.Vertical)
             self.window.resizeDocks(firsts[:1], [self._sizes[firsts[0]][0]], Qt.Orientation.Horizontal)
+            # Skriften er høyere på noen maskiner, så det nederste panelet får plassen innholdet trenger.
+            last = firsts[-1]
+            if self.window.isVisible() and last is not firsts[0]:
+                self.window.layout().activate()
+                self._give_height(last, min(last.natural_height, self.window.centralWidget().height() // 2))
         self._later = None if self.window.isVisible() else self._fit_default
 
     def window_shown(self) -> None:

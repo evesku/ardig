@@ -54,8 +54,14 @@ def on(window, key: str, share: float) -> QPoint:
     return QPoint(rect.center().x(), rect.y() + int(rect.height() * share))
 
 
-def test_the_standard_layout_fits_without_scrolling(window):
+@pytest.mark.parametrize("larger", [0, 1.5])
+def test_the_standard_layout_fits_without_scrolling(window, larger):
     window.resize(1280, 820)
+    font = window._quick.font()
+    font.setPointSizeF(font.pointSizeF() + larger)
+    window._quick.setFont(font)
+    QTest.qWait(20)
+    window._panels.reset()
     assert layout(window) == START
     for key in ("hurtigklasser", "kartlag"):
         body = window._panels.all[key]._body
