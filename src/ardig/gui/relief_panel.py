@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from math import cos, radians, sin
 
 from qgis.core import Qgis, QgsGeometry, QgsMapLayer, QgsMapRendererParallelJob, QgsPointXY, QgsRectangle, QgsSettings
@@ -287,6 +288,8 @@ class ReliefPanel(QWidget):
         self._area: QgsRectangle | None = None
         """Området som er hentet, eller er på vei."""
         self._followed: list[QgsMapLayer] = []
+        self._flat: set[str] = set()
+        """Lagene med signaturer og tekst. De blir uleselige når de ligger på skrå, og er ikke med."""
         self._image: tuple[QImage, QgsRectangle] | None = None
         """Kartet uten det som er valgt."""
         self._waiting: Heights | None = None
@@ -362,8 +365,10 @@ class ReliefPanel(QWidget):
             self.view.clear()
         return on
 
-    def open(self, system: str) -> None:
+    def open(self, system: str, flat: Iterable[QgsMapLayer] = ()) -> None:
+        """``flat`` er lagene som bare vises i kartet."""
         self._system = system if system in SYSTEMS else ""
+        self._flat = {layer.id() for layer in flat}
 
     def close_document(self) -> None:
         self._stop()
@@ -439,9 +444,13 @@ class ReliefPanel(QWidget):
 
     # Kartet tegnes av QGIS i bakgrunnen, med de samme lagene som i kartvinduet.
 
+    @property
+    def _layers(self) -> list[QgsMapLayer]:
+        return [layer for layer in self._canvas.layers() if layer.id() not in self._flat]
+
     def _layers_changed(self) -> None:
         if self.isVisible():
-            self._follow(self._canvas.layers())
+            self._follow(self._layers)
             self._draw_map()
 
     def _follow(self, layers: list[QgsMapLayer]) -> None:
@@ -471,7 +480,7 @@ class ReliefPanel(QWidget):
         settings.setOutputSize(QSize(side, side))
         settings.setRotation(0)
         settings.setExtent(area)
-        settings.setLayers(self._canvas.layers())
+        settings.setLayers(self._layers)
         settings.setFlag(Qgis.MapSettingsFlag.DrawLabeling, False)  # Tekst blir uleselig når den ligger på skrå.
         self._again = False
         job = self._job = QgsMapRendererParallelJob(settings)

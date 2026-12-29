@@ -644,7 +644,8 @@ class Window(QMainWindow):
         text += ". Dra i et punkt på en grense for å flytte det"
         self._background.open(reference_system(session.document), session.path.name)
         self._compare.open(layers.curves)
-        self._relief.open(layers.curves.crs().authid())
+        flat = [part.layer for part in (layers.signs, layers.places, layers.texts, layers.place_texts)]
+        self._relief.open(layers.curves.crs().authid(), flat)
         if not self.canvas.mapSettings().destinationCrs().isValid():
             text += ". Kartlag krever at filen oppgir EUREF89 UTM"
         self.statusBar().showMessage(text)

@@ -212,7 +212,7 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 
 ### Kartet i 3D
 
-Knappen med fjellet, over zoomknappene i kartet, viser kartet i 3D til venstre. **Ctrl+3** gjør det samme. Flybildet, flatene og grensene ligger over terrenget slik de vises i kartet, og endringer du gjør, kommer med. Det er det samme stedet i begge, og et kors viser hvor pekeren er i den andre.
+Knappen med fjellet, over zoomknappene i kartet, viser kartet i 3D til venstre. **Ctrl+3** gjør det samme. Flybildet, flatene og grensene ligger over terrenget slik de vises i kartet, og endringer du gjør, kommer med. Det er det samme stedet i begge, og et kors viser hvor pekeren er i den andre. Signaturer, arealtall og fritekster vises bare i kartet.
 
 - **Dra** for å flytte, og rull for å zoome. **Høyreklikk og dra** for å snu og vippe. Pilen øverst til høyre ser mot nord igjen.
 - **Klikk** på en flate eller en grense for å velge den. Du endrer klassen og egenskapene som ellers, men tegner bare i kartet.

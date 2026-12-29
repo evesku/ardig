@@ -240,7 +240,7 @@ class Scene:
     def set_map(self, image: QImage, area: QgsRectangle) -> None:
         """Kartet som legges over terrenget, og hva det dekker."""
         self._activate()
-        if self._texture:
+        if self._texture is not None:
             self._texture.destroy()
         texture = self._texture = opengl.QOpenGLTexture(image.convertToFormat(QImage.Format.Format_RGBA8888))
         texture.setWrapMode(opengl.QOpenGLTexture.WrapMode.ClampToEdge)
@@ -251,7 +251,7 @@ class Scene:
 
     def draw(self, camera: Camera, size: QSize, sky: QColor) -> QImage | None:
         """Bildet i denne størrelsen. None før både høydene og kartet er på plass."""
-        if not self._count or not self._texture:
+        if not self._count or self._texture is None:
             return None
         self._activate()
         if self._buffer is None or self._buffer.size() != size:
@@ -293,7 +293,7 @@ class Scene:
         """Slipp minnet hos skjermkortet, mens det fortsatt kan nås."""
         if self._context.makeCurrent(self._surface):
             for part in (self._texture, self._points, self._corners):
-                if part:
+                if part is not None:  # Bufferne har en lengde i PyQt6, og kan ikke prøves som sanne.
                     part.destroy()
             self._texture = self._points = self._corners = self._buffer = self._program = None
             self._count = 0
