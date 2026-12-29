@@ -42,26 +42,32 @@ def delete_now() -> None:
     QgsApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def delete_window(window) -> None:
+    from qgis.core import QgsApplication
+    from qgis.PyQt.QtCore import QThreadPool
+
+    window.dispose()
+    # QGIS 3.34 henger hvis kartet slettes før en avbrutt tegning er ferdig.
+    QThreadPool.globalInstance().waitForDone()
+    QgsApplication.processEvents()
+    window.deleteLater()
+    delete_now()
+
+
 @pytest.fixture
 def window(application, backups):
     from qgis.core import QgsSettings
-    from qgis.PyQt.QtCore import QThreadPool
 
     from ardig.gui.window import Window
 
     QgsSettings().remove("ardig")
     window = Window()
-    window.resize(1000, 700)
+    window.resize(1328, 700)
     window.show()
     assert window.open(FILE)
     application.processEvents()
     yield window
-    window.dispose()
-    # QGIS 3.34 henger hvis kartet slettes før en avbrutt tegning er ferdig.
-    QThreadPool.globalInstance().waitForDone()
-    application.processEvents()
-    window.deleteLater()
-    delete_now()
+    delete_window(window)
 
 
 @pytest.fixture(scope="session")

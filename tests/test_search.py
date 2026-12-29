@@ -53,7 +53,7 @@ def message(window):
 
 
 def test_hits_are_shown_while_typing(window, search):
-    assert window._tabs.current is search and search.layers == []
+    assert not window._panels.of(search).visibleRegion().isEmpty() and search.layers == []
     write(search, "skog eller myr")
     assert sorted(serials(search)) == [6, 7]
     assert search.title.text() == "2 treff, 9,98 daa"

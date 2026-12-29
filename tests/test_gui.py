@@ -22,7 +22,7 @@ from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QToolButton, QTreeWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QComboBox, QLabel, QMessageBox, QPushButton, QTabBar, QToolButton, QTreeWidget  # noqa: E402
 
 from ardig.gui import background, backup, nib, progress, style  # noqa: E402
 from ardig.gui.shortcuts import SETTING, KeyEdit, ShortcutDialog  # noqa: E402
@@ -1300,35 +1300,45 @@ def farm(tmp_path) -> Path:
 
 
 def tabs(window) -> list[str]:
-    return [button.text().replace("\n", ": ") for button in window._tabs._buttons if button.isVisible()]
+    bar = tab_bar(window)
+    return [bar.tabText(number).replace("\n", ": ") for number in range(bar.count())]
+
+
+def tab_bar(window) -> QTabBar:
+    QTest.qWait(50)
+    return next(bar for bar in window.findChildren(QTabBar) if bar.isVisible())
+
+
+def in_front(widget) -> bool:
+    """Om panelet synes. Qt sier at fanene bak også er synlige."""
+    QTest.qWait(20)
+    return not widget.visibleRegion().isEmpty()
 
 
 def test_the_tab_follows_what_the_user_does(window, farm):
     assert window.open(farm)
-    assert window._worklist_panel.isVisible() and tabs(window)[:2] == ["Arbeidsliste: ingen", "Skanning: ikke startet"]
+    assert in_front(window._worklist_panel) and tabs(window)[:2] == ["Arbeidsliste: ingen", "Skanning: ikke startet"]
     window._worklist_panel.suggestion.click()
     window._forward.trigger()
     assert tabs(window)[0] == "Arbeidsliste: 2 av 3"
     window._scan_action.trigger()
-    assert window._scan_panel.isVisible() and not window._worklist_panel.isVisible()
+    assert in_front(window._scan_panel) and not in_front(window._worklist_panel)
     window._scan_action.trigger()
     window._next.trigger()
-    assert window._remarks_list.isVisible() and tabs(window)[2] == f"Merknader: {window._remarks_list.count or 'ingen'}"
+    assert in_front(window._remarks_list) and tabs(window)[2] == f"Merknader: {window._remarks_list.count or 'ingen'}"
     window._forward.trigger()
-    assert window._worklist_panel.isVisible()
-    window._tabs._buttons[1].click()
-    assert window._scan_panel.isVisible()
+    assert in_front(window._worklist_panel)
+    tab_bar(window).setCurrentIndex(1)
+    assert in_front(window._scan_panel)
 
 
 def test_settings_are_one_line_that_shows_what_applies(window):
-    registration, maps = window._registration_fold, window._background_fold
-    assert (registration.summary, maps.summary) == ("av", "ingen")
+    registration = window._registration_fold
+    assert (registration.summary, window._panels.of(window._background).status) == ("av", "ingen")
     window._use_photo_date(date(2024, 5, 15))
     assert registration.summary == "fotodato 15.05.2024" and not window._registration.isVisible()
     registration.header.click()
     assert window._registration.isVisible()
-    maps.header.click()
-    assert window._background.isVisible() and not window._registration.isVisible()
     assert window.open(FILE) and registration.summary == "av"
 
 
@@ -1337,12 +1347,12 @@ def test_the_side_panel_is_never_wider_than_its_place(window, theme_changes):
     window._use_photo_date(date(2024, 5, 15))
     for _ in range(theme_changes):
         window._switch_theme()
-    for header in (window._registration_fold.header, window._background_fold.header):
-        header.click()
-        QTest.qWait(50)
-        for widget in (window._tabs, window._registration_fold, window._quick):
-            right = widget.mapTo(window, QPoint(widget.width(), 0)).x()
-            assert right <= window.width()
+    window._registration_fold.header.click()
+    QTest.qWait(50)
+    for panel in window._panels.all.values():
+        inside = panel.content.parentWidget()
+        assert panel.content.width() <= inside.width() <= panel.width()
+        assert panel.mapTo(window, QPoint(panel.width(), 0)).x() <= window.width()
 
 
 def test_the_photo_date_is_visible_in_a_low_window(window):
@@ -1368,7 +1378,7 @@ def test_the_legend_is_shown_on_the_map(window):
 def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert window.open(farm)
     panel = window._scan_panel
-    assert not panel.isVisible()
+    assert not in_front(panel)
     window.canvas.zoomScale(700)
     click(window, 6600050, 100150)
     window._scan_action.trigger()
