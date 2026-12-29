@@ -81,6 +81,15 @@ Arealet i dekar står på flatene der det er plass, og for flaten under pekeren 
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
+Under grunnforholdet kan du skrive en fritekst på flaten, til kontrollen i produksjonen. Den lagres i egenskapen `STRENG` på samme nivå som arealtypen:
+
+- Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
+- Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
+- Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE: usikker grense`. ARDig husker dem til neste gang.
+- Teksten står i kartet, og knappen «Merknader» skjuler den på flatene. Søket `streng = *` finner alle flatene som har en.
+
+Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.
+
 Listen «Merknader» i panelet har alle flatene med feil eller merknader, med regelbruddene først. Klikk på en linje for å gå til flaten, eller bruk F8 for den neste og Shift+F8 for den forrige. Når du har rettet en merknad, forsvinner den fra listen, og F8 fortsetter fra samme sted.
 
 «Søk» finner flater, grenser og punkter etter egenskaper og størrelse. Trykk **Ctrl+F**, og skriv det du leter etter. Treffene blir lilla i kartet mens du skriver, og panelet viser antallet og det samlede arealet:

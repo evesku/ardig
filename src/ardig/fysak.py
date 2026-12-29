@@ -329,7 +329,7 @@ _COMPARED = ("21", "22", "23", "30", "50", "60")
 
 _CONTROLS = frozenset(
     ["ARTYPE_VAR", "ARTYPE_NY", "ARTYPE_GML", "ARTYPE_DMK", "AREALSJEKK", "KARTID", "SJEKKET"]
-    + ["SIGNATURFEIL", "SIGNATUR-FEIL", "INFO", "INNFO", "INFORMASJON"]
+    + ["SIGNATURFEIL", "SIGNATUR-FEIL", "INFO", "INNFO", "INFORMASJON", "STRENG"]
 )
 
 CONTROL_NOTES = {
@@ -338,6 +338,7 @@ CONTROL_NOTES = {
     "areal": Note((178, 255, 255), 2.7, -13.0, -3.0),
     "kartid": Note(BLUE, 2.7, -2.0, -3.0),
     "info": Note(MAGENTA, 4.5, -5.5, 0.0),
+    "streng": NOTES["streng"],
 }
 
 
@@ -384,6 +385,8 @@ def controls(group: Group, area: float | None = None, area_label: str = "") -> C
         "areal": area_label if v["AREALSJEKK"] else "",
         "kartid": v["KARTID"],
         "info": "Info 1" if names & {"INFO", "INNFO"} or v["INFORMASJON"] == "1" else "",
+        # Et punkt har den fra før, i ``point_notes``.
+        "streng": v["STRENG"] if group.name == "FLATE" else "",
     }
     return Controls(tuple(marks), tuple(fills), tuple((name, text) for name, text in notes.items() if text))
 
