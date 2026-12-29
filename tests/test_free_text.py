@@ -8,7 +8,7 @@ from loose_data import FRAME, document, point
 
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
-from ardig.fysak import controls
+from ardig.fysak import point_notes
 from ardig.properties import free_text, set_free_text, with_initials
 from ardig.rules import SpecError, load_specification, parse_specification
 from ardig.sosi import Document, SosiError
@@ -110,8 +110,9 @@ def test_the_parts_of_a_surface_keep_the_text_and_a_merge_tells_what_is_lost():
     assert merged.messages[-1] == "STRENG på flaten som ble fjernet: «sjekk»"
 
 
-def test_the_text_is_shown_on_surfaces():
-    assert ("streng", "sjekk") in controls(write(Document.read(FILE), "sjekk", 5).by_serial[5]).notes
+def test_all_the_words_are_shown_without_quotation_marks():
+    group = document(FRAME, point(3, 5, 5, extra="..STRENG EVS Inkl i 30\n..OPPHAV nibio\n")).by_serial[3]
+    assert point_notes(group)["streng"] == "EVS Inkl i 30"
 
 
 def test_the_specification_must_name_the_properties():
