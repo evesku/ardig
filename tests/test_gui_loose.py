@@ -9,7 +9,7 @@ from loose_data import FRAME, curve, document, point  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtGui import QFont, QFontInfo, QRawFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from test_gui import areas, choices, click, drag, draw, message, move_mouse, right_click, shown  # noqa: E402
+from test_gui import areas, choices, click, draw, message, move_mouse, move_point, right_click, shown  # noqa: E402
 
 from ardig import fysak  # noqa: E402
 from ardig.form import dissolve_surfaces  # noqa: E402
@@ -94,7 +94,7 @@ def test_only_black_boundaries_are_left_with_one_key(loose):
 
 
 def test_points_are_dragged(loose):
-    drag(loose, (6600050, 100050), (6600050, 100055), (6600030, 100070))
+    move_point(loose, (6600050, 100050), (6600050, 100055), (6600030, 100070))
     n, e = points(loose)[3]
     assert (n, e) == (pytest.approx(3000, abs=60), pytest.approx(7000, abs=60))
     loose.undo()
@@ -162,7 +162,7 @@ def test_surfaces_are_dissolved_and_formed(window):
     assert message(window) == "3 flater er gjort om til punkt" and areas(window) == {}
     assert window._layers.fysak and window._layers.points.featureCount() == 3
     # Grensene kan flyttes og tegnes om uten flater.
-    drag(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
     assert "Ikke" not in message(window)
     window.undo()
     window._redraw.trigger()

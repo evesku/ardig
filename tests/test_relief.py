@@ -13,7 +13,7 @@ from qgis.PyQt.QtCore import QEvent, QPointF, QSize, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QSurfaceFormat  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_compare import until  # noqa: E402
-from test_gui import click, drag, message  # noqa: E402
+from test_gui import click, move_point, message  # noqa: E402
 
 from ardig.gui import heights, relief_panel  # noqa: E402
 from ardig.gui.heights import Heights, read_heights, request_url  # noqa: E402
@@ -121,7 +121,7 @@ def test_can_show_the_surface_model_and_exaggerate(window, relief):
 
 def test_an_edit_and_a_choice_are_shown(window, relief):
     before = picture(relief)
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     until(lambda: picture(relief) != before)
     ready(relief)
     before = picture(relief)

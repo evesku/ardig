@@ -1,9 +1,10 @@
-"""Dra i et punkt på en grense, eller et punkt med egenskaper, med kontroll mens musen beveger seg."""
+"""Flytt kartet, eller et punkt på det som er valgt, med kontroll mens musen beveger seg."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from math import hypot
 
 from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
@@ -12,18 +13,27 @@ from qgis.PyQt.QtGui import QColor
 
 from ..evaluation import FAILURES, ToolRun
 from ..session import Session
-from ..topology import CURVES, EditRejected
+from ..sosi import Group
+from ..topology import CURVES, EditRejected, is_area_point
 from .layers import DocumentLayers
 from .vertices import VertexFinder
 
 REACH = 10  # piksler
+ON_LINE = 4
+"""Avstanden i piksler der et klikk velger grensen, og ikke flaten."""
+STILL = 4
+"""Så mange piksler kan musen gli før et klikk blir til et drag."""
 ADDING = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
 """Taster som legger flaten til dem som er valgt."""
 ALLOWED, REJECTED = QColor(0, 90, 200), QColor(200, 30, 30)
 
 
 class MoveTool(QgsMapTool):
-    """Venstre knapp flytter et punkt når pekeren er over et, og ellers kartet."""
+    """Et klikk velger, og å dra flytter kartet.
+
+    Bare et punkt på grensen som er valgt, eller et valgt punkt med egenskaper, kan dras. Ellers er
+    det lett å ta tak i en grense når kartet skal flyttes.
+    """
 
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
@@ -39,13 +49,19 @@ class MoveTool(QgsMapTool):
         finder: VertexFinder,
         layers: DocumentLayers,
         describe: Callable[[ToolRun], str],
+        chosen: Callable[[], list[Group]],
     ):
         super().__init__(canvas)
         self._session, self._finder, self._layers, self._describe = session, finder, layers, describe
+        self._chosen = chosen
         self.locked = False
         """Om bare kartet kan flyttes, fordi filen er skjult."""
         self._grabbed: tuple[int, int] | None = None
         self._panning = False
+        self._moving = False
+        """Om musen har gått langt nok til at det ikke er et klikk."""
+        self.dropped: QgsPointXY | None = None
+        """Stedet det siste punktet ble sluppet."""
         self._start: QPoint | None = None
         self._old = (0, 0)
         self._marker = QgsVertexMarker(canvas)
@@ -68,12 +84,20 @@ class MoveTool(QgsMapTool):
             return
         self._grabbed = None if self.locked else self._hit(event)
         self._start = event.pixelPoint()
-        self._panning = self._grabbed is None
+        self._panning, self._moving = self._grabbed is None, False
         if self._grabbed:
             serial, index = self._grabbed
             self._old = self._session.document.by_serial[serial].coordinates[index]
 
+    def canvasDoubleClickEvent(self, event: QgsMapMouseEvent) -> None:
+        # Et raskt klikk for å velge, og så et drag, kommer hit i stedet for til canvasPressEvent.
+        self.canvasPressEvent(event)
+
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
+        if self._panning or self._grabbed:
+            self._moving |= (event.pixelPoint() - self._start).manhattanLength() > STILL
+            if not self._moving:
+                return
         if self._panning:
             self.canvas().panAction(event)
         elif self._grabbed:
@@ -84,19 +108,17 @@ class MoveTool(QgsMapTool):
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if not self._panning and not self._grabbed:
+            return
+        # Et klikk skal verken flytte kartet eller punktet.
+        if not self._moving:
+            self.cancel()
+            self.clicked.emit(self.toMapCoordinates(self._start), bool(event.modifiers() & ADDING))
+            self._hover(event)
+            return
         if self._panning:
             self._panning = False
-            if event.pixelPoint() != self._start:
-                self.canvas().panActionEnd(event.pixelPoint())
-            else:
-                self.clicked.emit(event.mapPoint(), bool(event.modifiers() & ADDING))
-            return
-        if not self._grabbed:
-            return
-        # Et klikk uten bevegelse skal ikke flytte punktet til pekeren.
-        if event.pixelPoint() == self._start:
-            self.cancel()
-            self.clicked.emit(event.mapPoint(), bool(event.modifiers() & ADDING))
+            self.canvas().panActionEnd(event.pixelPoint())
             return
         action, values = self._action, self._values(event)
         self.cancel()
@@ -105,6 +127,7 @@ class MoveTool(QgsMapTool):
         except FAILURES as error:
             self.message.emit(f"Ikke flyttet. {_reason(error)}")
         else:
+            self.dropped = event.mapPoint()
             self.moved.emit(result)
 
     def _key_pressed(self, event) -> None:
@@ -114,6 +137,7 @@ class MoveTool(QgsMapTool):
             self.cancel()
             self.message.emit("Flyttingen er avbrutt")
         else:
+            self._marker.hide()
             self.clicked.emit(None, False)
 
     def deactivate(self) -> None:
@@ -135,12 +159,26 @@ class MoveTool(QgsMapTool):
         self.deleteLater()
 
     def _hit(self, event: QgsMapMouseEvent) -> tuple[int, int] | None:
-        """Serienummeret og punktnummeret. Et punkt med egenskaper går foran en grense."""
-        point, reach = event.mapPoint(), REACH * self.canvas().mapUnitsPerPixel()
-        index = self._layers.area_point_near(point, reach)
-        if index is not None:
-            return self._session.document.groups[index].serial, 0
-        return self._finder.nearest(point.y(), point.x(), reach)
+        """Serienummeret og punktnummeret fra 0 til det nærmeste punktet som kan dras."""
+        place, best, found = event.mapPoint(), REACH * self.canvas().mapUnitsPerPixel(), None
+        for group in self._chosen():
+            if group.name not in CURVES and not is_area_point(group):
+                continue
+            for index, ne in enumerate(group.coordinates):
+                north, east = self._finder.world(ne)
+                distance = hypot(north - place.y(), east - place.x())
+                if distance < best:
+                    best, found = distance, (group.serial, index)
+        return found
+
+    def _can_choose(self, event: QgsMapMouseEvent) -> bool:
+        """Om et klikk her velger en grense eller et punkt, som så kan dras."""
+        place, pixel = event.mapPoint(), self.canvas().mapUnitsPerPixel()
+        if self.locked:
+            return False
+        return bool(self._layers.curves_near(place, ON_LINE * pixel)) or (
+            self._layers.area_point_near(place, REACH * pixel) is not None
+        )
 
     @property
     def _action(self) -> str:
@@ -155,7 +193,8 @@ class MoveTool(QgsMapTool):
         found = None if self.locked else self._hit(event)
         if not found:
             self._marker.hide()
-            self.canvas().setCursor(Qt.CursorShape.OpenHandCursor)
+            cursors = Qt.CursorShape
+            self.canvas().setCursor(cursors.PointingHandCursor if self._can_choose(event) else cursors.OpenHandCursor)
             return
         serial, index = found
         self._show_marker(self._session.document.by_serial[serial].coordinates[index], ALLOWED)

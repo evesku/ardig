@@ -58,6 +58,12 @@ def drag(window, start, *stops, release=True):
         QgsApplication.processEvents()
 
 
+def move_point(window, start, *stops, release=True):
+    """Velg grensen eller punktet med et klikk, og dra i det etterpå."""
+    click(window, *start)
+    drag(window, start, *stops, release=release)
+
+
 def areas(window) -> dict[int, float]:
     features = window._layers.surfaces.getFeatures()
     return {f["serie"]: f.geometry().area() for f in features}
@@ -84,7 +90,7 @@ def test_shows_every_surface_and_curve(window):
 
 def test_drag_moves_the_boundary_for_both_surfaces(window):
     before = areas(window)
-    drag(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
     after = areas(window)
     assert after[5] - before[5] == pytest.approx(-19 * 35, abs=15)
     assert after[5] + after[6] == pytest.approx(before[5] + before[6])
@@ -101,7 +107,7 @@ def test_drag_moves_the_boundary_for_both_surfaces(window):
 
 
 def test_lines_follow_the_pointer_on_every_curve(window):
-    drag(window, (6600100, 100100), (6600100, 100120), release=False)
+    move_point(window, (6600100, 100100), (6600100, 100120), release=False)
     band = window._tool._band
     assert band.isVisible() and not band.boundingRect().isEmpty()
     assert band.size() == 3  # én strek for hver kurve som møtes i knutepunktet
@@ -110,13 +116,85 @@ def test_lines_follow_the_pointer_on_every_curve(window):
 
 
 def test_node_moves_on_all_curves(window):
-    drag(window, (6600100, 100100), (6600100, 100120))
+    move_point(window, (6600100, 100100), (6600100, 100120))
     ends = {window.session.document.by_serial[s].coordinates[i] for s, i in ((1, -1), (2, 0), (3, -1))}
     assert len(ends) == 1 and ends != {(10000, 10000)}
 
 
+def view_center(window) -> tuple[float, float]:
+    center = window.canvas.extent().center()
+    return center.y(), center.x()
+
+
+def test_dragging_a_boundary_that_is_not_chosen_moves_the_map(window):
+    n, e = view_center(window)
+    drag(window, (6600060, 100099), (6600060, 100105), (6600060, 100129))
+    assert view_center(window) == (pytest.approx(n, abs=1), pytest.approx(e - 30, abs=1))
+    assert not window.session.can_undo and window._curve is None
+
+    # En valgt flate gjør ikke grensene rundt den mulige å dra i.
+    click(window, 6600050, 100060)
+    assert len(window._chosen) == 1
+    drag(window, (6600060, 100099), (6600060, 100105), (6600060, 100129))
+    assert not window.session.can_undo
+
+
+def test_only_the_chosen_boundary_can_be_dragged_until_escape(window):
+    click(window, 6600060, 100099)
+    assert window._curve == 1 and message(window).startswith("Grense 1 er valgt")
+    n, e = view_center(window)
+    drag(window, (6600060, 100160), (6600060, 100150), (6600060, 100130))  # øya er en annen grense
+    assert view_center(window) == (pytest.approx(n, abs=1), pytest.approx(e + 30, abs=1))
+    assert not window.session.can_undo and window._curve == 1
+    drag(window, (6600060, 100099), (6600060, 100090))
+    drag(window, (6600060, 100090), (6600060, 100080))
+    assert len(window.session._undo) == 2 and window._curve == 1
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert window._curve is None
+    drag(window, (6600060, 100080), (6600060, 100070))
+    assert len(window.session._undo) == 2
+
+
+def test_a_slightly_unsteady_click_is_still_a_click(window):
+    view, start = window.canvas.viewport(), pixel(window, 6600060, 100099)
+    before = view_center(window)
+    for _ in range(2):  # det andre klikket er på et punkt som kan dras
+        QTest.mousePress(view, LEFT, pos=start)
+        at = QPointF(start + QPoint(2, 1))
+        none, keys = Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+        moved = QMouseEvent(QEvent.Type.MouseMove, at, QPointF(view.mapToGlobal(at.toPoint())), none, LEFT, keys)
+        QgsApplication.sendEvent(view, moved)
+        QTest.mouseRelease(view, LEFT, pos=start + QPoint(2, 1))
+        assert window._curve == 1
+    assert view_center(window) == before and not window.session.can_undo
+
+
+def test_click_and_drag_in_quick_succession_moves_the_point(window):
+    click(window, 6600060, 100099)
+    view = window.canvas.viewport()
+    # Qt sender et dobbeltklikk i stedet for det andre trykket.
+    at = QPointF(pixel(window, 6600060, 100099))
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonDblClick, at, QPointF(view.mapToGlobal(at.toPoint())), LEFT, LEFT, Qt.KeyboardModifier.NoModifier
+    )
+    QgsApplication.sendEvent(view, event)
+    move_mouse(window, (6600060, 100080), LEFT)
+    QTest.mouseRelease(view, LEFT, pos=pixel(window, 6600060, 100080))
+    assert window.session.can_undo
+
+
+def test_pointer_shows_what_can_be_chosen_and_dragged(window):
+    cursors = Qt.CursorShape
+    move_mouse(window, (6600050, 100030))
+    assert window.canvas.cursor().shape() == cursors.OpenHandCursor
+    move_mouse(window, (6600060, 100099))
+    assert window.canvas.cursor().shape() == cursors.PointingHandCursor and not window._tool._marker.isVisible()
+    click(window, 6600060, 100099)
+    assert window.canvas.cursor().shape() == cursors.CrossCursor and window._tool._marker.isVisible()
+
+
 def test_illegal_place_is_shown_and_refused(window):
-    drag(window, (6600060, 100099), (6600060, 100150), release=False)
+    move_point(window, (6600060, 100099), (6600060, 100150), release=False)
     assert message(window).startswith("Ikke lov her. .FLATE")
     QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100150))
     assert message(window).startswith("Ikke flyttet. .FLATE")
@@ -125,7 +203,7 @@ def test_illegal_place_is_shown_and_refused(window):
 
 
 def test_escape_and_plain_click_change_nothing(window):
-    drag(window, (6600060, 100099), (6600060, 100090), release=False)
+    move_point(window, (6600060, 100099), (6600060, 100090), release=False)
     assert "Berørte flater: 5, 6" in message(window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert message(window) == "Flyttingen er avbrutt"
@@ -144,17 +222,17 @@ def test_dragging_beside_a_point_moves_the_map(window):
 
 
 def test_points_can_be_grabbed_after_a_move_and_an_undo(window):
-    drag(window, (6600060, 100099), (6600060, 100080))
-    drag(window, (6600060, 100080), (6600060, 100070))
+    move_point(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100080), (6600060, 100070))
     assert len(window.session._undo) == 2
     window.undo()
     window.undo()
-    drag(window, (6600060, 100099), (6600060, 100090))
+    move_point(window, (6600060, 100099), (6600060, 100090))
     assert window.session.can_undo
 
 
 def test_save_and_reopen(window, tmp_path, monkeypatch):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     out = tmp_path / "ut.sos"
     assert window.save_to(out)
     assert not window.isWindowModified()
@@ -174,7 +252,7 @@ def test_save_and_reopen(window, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("answer, closes", [("Discard", True), ("Cancel", False)])
 def test_closing_asks_about_unsaved_changes(window, monkeypatch, answer, closes):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     choice = getattr(QMessageBox.StandardButton, answer)
     monkeypatch.setattr(QMessageBox, "question", lambda *args: choice)
     assert window.close() is closes
@@ -186,7 +264,7 @@ def labels(window) -> dict[int, str]:
 
 def test_areas_in_daa_follow_the_geometry(window):
     assert labels(window) == {5: "10,0 daa", 6: "9,6 daa", 7: "0,40 daa"}
-    drag(window, (6600060, 100099), (6600060, 100080), release=False)
+    move_point(window, (6600060, 100099), (6600060, 100080), release=False)
     assert message(window).startswith("Flate 5: fra 10,03 daa til 9,")
     assert "Flate 6: fra 9,58 daa til 10," in message(window)
     QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100080))
@@ -218,7 +296,7 @@ def test_panel_shows_the_surface_under_the_pointer(window):
 
 
 def test_panel_compares_areas_while_dragging(window):
-    drag(window, (6600060, 100099), (6600060, 100080), release=False)
+    move_point(window, (6600060, 100099), (6600060, 100080), release=False)
     text = shown(window)
     assert text[0] == "Areal etter endring"
     assert {"Fulldyrka jord", "Skog"} <= set(text)
@@ -227,10 +305,10 @@ def test_panel_compares_areas_while_dragging(window):
 
 
 def test_panel_follows_a_rejected_and_a_cancelled_move(window):
-    drag(window, (6600060, 100099), (6600060, 100090), (6600060, 100150), release=False)
+    move_point(window, (6600060, 100099), (6600060, 100090), (6600060, 100150), release=False)
     assert shown(window)[0] == "Ikke lov her"
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
-    assert shown(window)[0] in ("Myr", "Skog")
+    assert shown(window)[0] == "Grense"
 
 
 def test_theme_is_remembered(window):
@@ -265,11 +343,11 @@ def test_small_surfaces_are_marked_while_editing(window, only_areas):
 
     assert marked() == [7]
     # Øya blir større enn 2 daa når ett hjørne dras ut, og liten igjen etterpå.
-    drag(window, (6600060, 100160), (6600095, 100195), release=False)
+    move_point(window, (6600060, 100160), (6600095, 100195), release=False)
     assert "Flate 7: fra 0,40 daa til 1," in message(window)
     assert "er under minstearealet på 2 daa" in message(window)
     QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600095, 100195))
-    drag(window, (6600060, 100140), (6600095, 100105))
+    move_point(window, (6600060, 100140), (6600095, 100105))
     assert "minstearealet" not in message(window)
     assert marked() == []
     window.undo()
@@ -519,8 +597,12 @@ def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
     before = window._outline.asGeometry().area()
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
+    assert window._curve == 1 and window._chosen == []  # et klikk på grensen velger den i stedet for flaten
+    click(window, 6600050, 100030)
     assert window._outline.asGeometry().area() < before
+    window.undo()
+    assert window._outline.asGeometry().area() == pytest.approx(before)
     assert window._surface.editor.isVisible()
 
 
@@ -567,7 +649,7 @@ def test_surface_is_split_along_a_drawn_line(window, only_areas):
 
     # Den nye grensen kan flyttes som andre grenser.
     window._stop_tool()
-    drag(window, (6600100, 100100), (6600100, 100120))
+    move_point(window, (6600100, 100100), (6600100, 100120))
     assert "Berørte flater" in message(window)
     for _ in range(3):
         window.undo()
@@ -618,7 +700,7 @@ def test_neighbour_is_merged_into_the_selected_surface(window, only_areas):
     window.redo()
     assert set(areas(window)) == {5, 7}
     window.undo()
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert "Berørte flater: 5, 6" in message(window)
 
 
@@ -809,7 +891,7 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
 
     panel = window._registration
     assert not panel.use.isChecked() and not panel.edit.isEnabled()
-    drag(window, (6600060, 100099), (6600060, 100090))
+    move_point(window, (6600060, 100099), (6600060, 100090))
     assert window.session.can_undo and changed() == set()
     panel.use.click()
     panel.edit.setDate(QDate(2025, 6, 14))
@@ -817,9 +899,10 @@ def test_photo_date_is_set_on_what_is_changed(window, only_areas):
     choose(window, "ARTYPE", "Ferskvann")
     assert changed() == {7}
     panel.edit.setDate(QDate(2020, 1, 1))
-    drag(window, (6600060, 100090), (6600060, 100095))
+    move_point(window, (6600060, 100090), (6600060, 100095))
     # Bare den nye delen av grensen får datoen, som en egen grense.
     dates = {s: g.values("DATAFANGSTDATO") for s, g in window.session.document.by_serial.items() if g.name == "KURVE"}
+    assert window._curve == 9  # punktet kan dras videre
     assert dates.pop(9) == ["20200101"] and set(map(tuple, dates.values())) == {("19920601",)}
     window.undo()
     assert 9 not in window.session.document.by_serial
@@ -849,7 +932,7 @@ def test_origin_and_method_are_set_on_what_is_changed(window, only_areas):
     assert (value(7, "OPPHAV"), value(7, "KLASSIFISERINGSMETODE")) == (["komm"], ["sOrto"])
     assert (value(6, "OPPHAV"), value(6, "KLASSIFISERINGSMETODE")) == (["ok"], ["uOrto"])
     panel.choices["OPPHAV"].setCurrentText("Behold")
-    drag(window, (6600060, 100099), (6600060, 100090))
+    move_point(window, (6600060, 100099), (6600060, 100090))
     assert value(1, "OPPHAV") == ["ok"]
     assert window.open(only_areas)
     assert window.session.registration == {} and len(panel.choices) == 2
@@ -1108,7 +1191,7 @@ def test_extensions_that_misbehave_do_not_stop_the_window(window, tmp_path):
     window._stop_tool()
 
     # En kontroll som krasjer avviser endringen, og vinduet lever videre.
-    drag(window, (6600060, 100099), (6600060, 100090))
+    move_point(window, (6600060, 100099), (6600060, 100090))
     assert "Kontrollen skjor feilet" in message(window) and areas(window) == before
 
 
@@ -1162,11 +1245,11 @@ def names(folder: Path, kind: str) -> list[str]:
 
 def test_backup_follows_the_changes_until_they_are_saved(window, backups, tmp_path):
     assert not backups.exists() and not window._backup.write()
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert window._backup._timer.isActive() and window._backup.write()
     (copy,) = backups.glob("*.sos")
     assert copy.read_bytes() == window.session.document.to_bytes() != FILE.read_bytes()
-    drag(window, (6600060, 100080), (6600060, 100090))
+    move_point(window, (6600060, 100080), (6600060, 100090))
     window._backup._timer.timeout.emit()
     assert copy.read_bytes() == window.session.document.to_bytes()
     window.undo()
@@ -1178,7 +1261,7 @@ def test_backup_follows_the_changes_until_they_are_saved(window, backups, tmp_pa
 
 
 def test_abandoned_backup_can_be_restored(window, backups, monkeypatch):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     window._backup.write()
     content = window.session.document.to_bytes()
     asked = answer(monkeypatch, "Hent fram")
@@ -1198,7 +1281,7 @@ def test_abandoned_backup_can_be_restored(window, backups, monkeypatch):
 
 
 def test_abandoned_backup_can_wait_or_be_deleted(window, backups, monkeypatch):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     window._backup.write()
     window._backup.release()
     (backups / "halv.json").write_text("{", encoding="utf-8")
@@ -1209,7 +1292,7 @@ def test_abandoned_backup_can_wait_or_be_deleted(window, backups, monkeypatch):
 
 
 def test_broken_backup_is_kept(window, backups, monkeypatch):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     window._backup.write()
     window._backup.release()
     (copy,) = backups.glob("*.sos")
@@ -1246,14 +1329,14 @@ os._exit(1)
 
 def test_failed_backup_is_reported_once(window, backups):
     backups.write_text("ikke en mappe", encoding="utf-8")
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert not window._backup.write() and "Sikkerhetskopien ble ikke skrevet" in message(window)
     window.statusBar().clearMessage()
     assert not window._backup.write() and message(window) == ""
 
 
 def test_closing_without_saving_removes_the_backup(window, backups, monkeypatch):
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     window._backup.write()
     monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Cancel)
     assert not window.close() and len(names(backups, "sos")) == 1
@@ -1482,9 +1565,10 @@ def test_vertices_can_be_hidden_and_still_dragged(window):
     assert color_at(window, *vertex) != white
     assert window.open(FILE)
     assert color_at(window, *vertex) != white
-    drag(window, vertex, (6600060, 100080))
+    move_point(window, vertex, (6600060, 100080))
     assert window.session.can_undo
     window._vertices.trigger()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)  # den valgte grensen ligger over punktene
     assert color_at(window, 6600060, 100080) == white
 
 
@@ -1524,7 +1608,7 @@ def test_shortcuts_run_the_actions(window):
     QTest.keyClick(window, Qt.Key.Key_P)
     assert not window._vertices.isChecked()
     assert window._vertices.toolTip().endswith("(P)")
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     QTest.keyClick(window, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert not window.session.can_undo
 
@@ -1645,7 +1729,7 @@ def test_only_the_boundaries_are_left_with_one_key(window, server):
     # Flatene kan fortsatt velges og endres, og blir ikke synlige av det.
     click(window, *inside)
     assert "Flate 5" in shown(window)
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert "Berørte flater: 5, 6" in message(window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert color_at(window, *inside) == WMTS_COLOR
@@ -1694,7 +1778,7 @@ def test_a_service_that_fails_is_reported(window, server):
     window._background.add("Borte", f"crs=EPSG:25833&format=image/png&layers=x&styles=&url={server}/borte")
     assert message(window).startswith("Borte kunne ikke hentes. ")
     assert window._background.layers == []
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert window.session.can_undo
 
 

@@ -14,7 +14,7 @@ from qgis.core import QgsApplication, QgsPointXY  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from test_gui import drag, fill_in, message  # noqa: E402
+from test_gui import move_point, fill_in, message  # noqa: E402
 
 from ardig.gui import projects  # noqa: E402
 from ardig.gui.nib import NibError  # noqa: E402
@@ -85,7 +85,7 @@ def test_the_boundaries_follow_an_edit(window, panel):
     shows(panel, OLD)
     until(lambda: panel.view._lines and not panel.view._job)
     before = panel.view._lines[1]
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     until(lambda: panel.view._lines[1] != before)
 
 

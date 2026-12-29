@@ -53,7 +53,7 @@ from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
-from .move_tool import REACH, MoveTool, _reason
+from .move_tool import ON_LINE, REACH, MoveTool, _reason
 from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, PropertiesPanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .redrawing import Redrawing
@@ -85,8 +85,6 @@ FILE_ROOM = 80
 SHORT = {"Vis uten flater": "Uten flater", "Støttelag under pekeren": "Støttelaginfo"}
 """Kortere navn på knappene, der linjen sier resten."""
 START = "Åpne en SOSI-fil for å begynne"
-ON_LINE = 4
-"""Hvor nær en grense det må klikkes for å velge den og ikke flaten, i piksler."""
 
 
 CLOSEST = 1000
@@ -628,8 +626,8 @@ class Window(QMainWindow):
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
-        self._tool = MoveTool(self.canvas, session, finder, layers, self._describe)
-        self._tool.moved.connect(self._after_move)
+        self._tool = MoveTool(self.canvas, session, finder, layers, self._describe, lambda: self._in_menu)
+        self._tool.moved.connect(self._after_drag)
         self._tool.clicked.connect(self._click)
         self._tool.message.connect(self._tool_message)
         self._tool.rejected.connect(self._surface.show_rejected)
@@ -679,7 +677,7 @@ class Window(QMainWindow):
             text += f". {layers.hidden} flater kan ikke vises"
         if session.specification:
             text += f". Merknader fra {session.specification.name}: {len(layers.remarks)}"
-        text += ". Dra i et punkt på en grense for å flytte det"
+        text += ". Klikk på en grense for å velge den, og dra i et punkt på den for å flytte det"
         self._background.open(reference_system(session.document), session.path.name)
         self._compare.open(layers.curves)
         flat = [part.layer for part in (layers.signs, layers.places, layers.texts, layers.place_texts)]
@@ -892,6 +890,19 @@ class Window(QMainWindow):
         text = self._describe(result)
         self._show(self.session.previous)
         self.statusBar().showMessage(text)
+
+    def _after_drag(self, result) -> None:
+        """Velg grensen punktet står på nå, så det kan dras videre. Den nye delen kan ha blitt en egen grense."""
+        self._after_move(result)
+        place = self._tool.dropped
+        found = self._finder.nearest(place.y(), place.x(), REACH * self.canvas.mapUnitsPerPixel())
+        if self._curve is None or found is None:
+            return
+        by_serial = self.session.document.by_serial
+        serial, index = found
+        if by_serial[serial].coordinates[index] not in by_serial[self._curve].coordinates:
+            self._choose_curve(serial)
+            self._show_surface(self._pointer)
 
     def _describe(self, result: ToolRun) -> str:
         """Arealet før og etter for flatene som endres, merknadene og meldingene fra verktøyet."""
@@ -1317,7 +1328,7 @@ class Window(QMainWindow):
             self._select(index if curve is None else None)
             if curve is not None:
                 self._choose_curve(curve)
-                self.statusBar().showMessage(f"Grense {curve} er valgt")
+                self.statusBar().showMessage(f"Grense {curve} er valgt. Dra i et punkt på den for å flytte det")
         elif index in self._chosen:
             self._choose([other for other in self._chosen if other != index])
         elif index is not None:

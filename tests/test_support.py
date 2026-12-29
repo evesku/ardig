@@ -306,6 +306,7 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
 
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     assert window._worklist_panel.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
+    QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=start)  # velger grensen
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
     assert window._tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_H)  # midt i et drag blir den stående
