@@ -1,0 +1,229 @@
+"""Arbeidslisten i kartvinduet. Hoppes over uten QGIS."""
+
+import json
+
+import pytest
+
+pytest.importorskip("qgis.gui")
+
+from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
+from test_gui import draw, farm, message  # noqa: E402, F401
+
+from ardig.gui import progress  # noqa: E402
+from ardig.gui.search_panel import recent  # noqa: E402
+
+KEYS, CTRL = Qt.Key, Qt.KeyboardModifier.ControlModifier
+
+
+def at(window):
+    return None if window._selected is None else window.session.document.groups[window._selected].serial
+
+
+def press(window, key, modifier=Qt.KeyboardModifier.NoModifier):
+    QTest.keyClick(window.canvas, key, modifier)
+
+
+@pytest.fixture
+def farmland(window, farm):  # noqa: F811
+    """Gården, med jordbruksarealene som arbeidsliste."""
+    assert window.open(farm)
+    window._worklist_panel.suggestion.click()
+    return window
+
+
+def search(window, text):
+    window._search_action.trigger()
+    window._search.field.clear()
+    QTest.keyClicks(window._search.field, text)
+
+
+def test_the_list_is_empty_until_the_user_makes_one(window, farm):  # noqa: F811
+    assert window.open(farm)
+    panel = window._worklist_panel
+    assert panel._hint.isVisible() and panel.suggestion.text() == "Jordbruksarealer" and not panel._list.isVisible()
+    for key in (KEYS.Key_Space, KEYS.Key_Z):
+        press(window, key)
+        assert message(window).startswith("Ingen arbeidsliste ennå") and at(window) is None
+    assert not window._approve.isChecked()
+    assert not farm.with_name("gard.sos.ardig.json").exists()
+
+
+def test_hits_become_the_list(window, farm):  # noqa: F811
+    assert window.open(farm)
+    search(window, "skog eller fulldyrka")
+    window._search.search()
+    window._search._main.click()
+    panel = window._worklist_panel
+    assert panel.isVisible() and panel._title.text() == "Skog eller Fulldyrka jord"
+    assert at(window) == 11 and panel.status.text() == "1 av 2" and recent() == ["skog eller fulldyrka"]
+    press(window, KEYS.Key_Space)
+    assert at(window) == 13
+
+
+def test_control_enter_makes_the_list_while_typing(window, farm):  # noqa: F811
+    assert window.open(farm)
+    search(window, "fulldyrka")
+    popup = window._search.field.suggestions.popup()
+    assert popup.isVisible()
+    QTest.keyClick(popup, KEYS.Key_Return, CTRL)
+    assert at(window) == 11 and not popup.isVisible()
+    search(window, "tullball")
+    window._make_list.trigger()
+    assert message(window).startswith("Ingen treff") and window._worklist.search == "fulldyrka"
+
+
+def test_the_standard_search_is_one_click(window, farm):  # noqa: F811
+    assert window.open(farm)
+    window._search_action.trigger()
+    standard = window._search.standard
+    assert standard.isVisible()
+    standard.click()
+    assert [r.group.serial for r in window._search.hits.records] == [11, 12, 14] and not standard.isVisible()
+
+
+def test_browsing_does_not_approve(farmland):
+    window, status = farmland, farmland._worklist_panel.status
+    assert at(window) == 11 and status.text() == "1 av 3"
+    scale = window.canvas.scale()
+    press(window, KEYS.Key_Space)
+    assert at(window) == 12 and window.canvas.scale() == scale
+    assert window.canvas.extent().center().x() == pytest.approx(100150, abs=1)
+    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_Space)
+    assert at(window) == 11 and window._worklist.approved == set()
+    press(window, KEYS.Key_Space, Qt.KeyboardModifier.ShiftModifier)
+    assert at(window) == 14
+
+
+def test_approving_stays_and_is_toggled(farmland):
+    window, status = farmland, farmland._worklist_panel.status
+    press(window, KEYS.Key_Z)
+    assert at(window) == 11 and status.text() == "1 av 3, 1 godkjent" and window._approve.isChecked()
+    press(window, KEYS.Key_Z)
+    assert status.text() == "1 av 3" and not window._approve.isChecked()
+    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_Space)
+    assert at(window) == 12 and not window._approve.isChecked()
+    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_Space)
+    assert message(window) == "Arbeidslisten er gjennomgått, og alle er godkjent"
+    window._select(next(i for i, g in enumerate(window.session.document.groups) if g.serial == 13))
+    press(window, KEYS.Key_Z)
+    assert "ikke med i arbeidslisten" in message(window) and window._worklist.approved == {11, 12, 14}
+    assert window._approve.isChecked()
+
+
+def test_drawing_continues_on_the_next_place(farmland):
+    window = farmland
+    window._redraw.trigger()
+    window._forward.trigger()
+    assert at(window) == 12 and window.canvas.mapTool() is window._redraw_tool
+    draw(window, (6600050, 100150))
+    window._forward.trigger()
+    assert at(window) == 12 and "Gjør ferdig det du tegner" in message(window)
+
+
+def test_the_list_follows_the_document(farmland):
+    window, status = farmland, farmland._worklist_panel.status
+    window._use_quick_class(4)
+    assert status.text() == "2 i listen"
+    press(window, KEYS.Key_Space)
+    assert at(window) == 12
+    for _ in range(2):
+        window._use_quick_class(4)
+        press(window, KEYS.Key_Space)
+    assert message(window) == "Arbeidslisten er tom"
+    window.undo()
+    assert len(window._worklist) == 1
+
+
+def test_boundaries_can_be_in_the_list(window, farm):  # noqa: F811
+    assert window.open(farm)
+    search(window, "nr 2, 3")
+    window._make_list.trigger()
+    assert window._curve in (2, 3) and message(window).startswith("Grense ") and at(window) is None
+    press(window, KEYS.Key_Z)
+    assert window._worklist.approved == {window._curve}
+
+
+def test_progress_is_kept_until_next_time(farmland, farm, tmp_path, monkeypatch):  # noqa: F811
+    window, status = farmland, farmland._worklist_panel.status
+    window._approve.trigger()
+    window._forward.trigger()
+    saved = tmp_path / "ny.sos"
+    window._use_quick_class(2)
+    assert window.save_to(saved)
+    for path in (farm, saved):
+        assert window.open(path) and status.text() == "2 av 3, 1 godkjent"
+        window._forward.trigger()
+        assert at(window) == 12  # dit brukeren var
+    # En annen liste i mellomtiden endrer ikke den første.
+    search(window, "skog")
+    window._make_list.trigger()
+    assert at(window) == 13
+    window._search_action.trigger()
+    window._search.field.clear()
+    window._search.search()
+    window._search.standard.click()
+    window._make_list.trigger()
+    assert status.text() == "2 av 3, 1 godkjent" and at(window) == 12
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
+    window._restart.trigger()
+    assert window.open(saved) and status.text() == "3 i listen"
+
+
+def test_approvals_from_older_versions_are_kept(window, farm):  # noqa: F811
+    beside = farm.with_name("gard.sos.ardig.json")
+    beside.write_text(json.dumps({"arbeidsliste": {"11": [5000, 5000], "14": [5000, 35000]}}), encoding="utf-8")
+    assert window.open(farm)
+    assert window._worklist_panel._title.text() == "Jordbruksarealer"
+    assert window._worklist.approved == {11, 14}
+    press(window, KEYS.Key_Space)
+    assert at(window) == 12
+    assert window.open(farm) and window._worklist.approved == {11, 14}
+
+
+def test_progress_follows_the_file_to_another_machine(farmland, farm, tmp_path, monkeypatch):  # noqa: F811
+    window, status = farmland, farmland._worklist_panel.status
+    window._approve.trigger()
+    beside = farm.with_name("gard.sos.ardig.json")
+    # Ingen stier eller navn fra maskinen følger med.
+    assert str(tmp_path) not in beside.read_text("utf-8") and not (tmp_path / "fremdrift").exists()
+    other = tmp_path / "annen maskin"
+    other.mkdir()
+    for file in (farm, beside):
+        (other / file.name).write_bytes(file.read_bytes())
+    assert window.open(other / farm.name) and status.text() == "1 av 3, 1 godkjent"
+
+    # Kan den ikke skrives der, huskes det på maskinen, og det nyeste gjelder.
+    write = progress.write_file
+
+    def refuse(path, data):
+        if path.parent == other:
+            raise PermissionError("skrivebeskyttet")
+        write(path, data)
+
+    monkeypatch.setattr(progress, "write_file", refuse)
+    window._forward.trigger()
+    assert "huskes bare på denne maskinen" in message(window)
+    window._approve.trigger()
+    assert message(window) == "Flate 12 er godkjent"
+    assert window.open(other / farm.name) and status.text() == "2 av 3, 2 godkjent"
+    monkeypatch.setattr(progress, "write_file", write)
+    window._forward.trigger()
+    assert list((tmp_path / "fremdrift").iterdir()) == []
+    (other / beside.name).write_text("ødelagt", encoding="utf-8")
+    assert window.open(other / farm.name) and window._worklist is None
+
+
+def test_a_file_without_a_specification_can_have_a_list(window, farm):  # noqa: F811
+    farm.write_text(farm.read_text("utf-8").replace("ArealressursFlate", "Annet"), encoding="utf-8")
+    assert window.open(farm)
+    assert window._worklist_panel._hint.isVisible() and not window._worklist_panel.suggestion.isVisible()
+    search(window, "artype 21")
+    window._make_list.trigger()
+    assert at(window) == 11

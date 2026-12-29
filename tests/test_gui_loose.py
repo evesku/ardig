@@ -174,7 +174,7 @@ def test_surfaces_are_dissolved_and_formed(window):
 
 
 def test_worklist_and_scan_work_without_surfaces(loose):
-    loose._approve.trigger()
+    loose._worklist_panel.suggestion.click()
     document = loose.session.document
     assert document.groups[loose._selected].serial == 3
     loose._scan_action.trigger()
