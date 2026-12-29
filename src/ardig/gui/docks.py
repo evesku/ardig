@@ -225,6 +225,9 @@ class Panel(QDockWidget):
             self._height = self.height()
         self.minimised = on
         self._body.setVisible(not on)
+        # Uten dette husker panelet minstehøyden fra før, og Qt 6 regner den ikke ut på nytt av seg selv.
+        self.widget().layout().activate()
+        self.layout().activate()
         self.setMaximumHeight(HEADER if on else UNLIMITED)
         self._show_fold()
 
@@ -452,6 +455,7 @@ class Panels(QObject):
         for other in group:
             other.set_minimised(on)
         # Ellers regner Qt ut de nye grensene for høyden først etter at vi har bedt om en.
+        self.window.layout().invalidate()
         self.window.layout().activate()
         if not on and panel._height > HEADER and not panel.isFloating():
             self._give_height(panel, panel._height)
@@ -464,16 +468,18 @@ class Panels(QObject):
         if area not in (LEFT, RIGHT) or not others:
             self.window.resizeDocks([panel], [height], Qt.Orientation.Vertical)
             return
-        bar = max((bar.height() for bar in self.window.findChildren(QTabBar) if bar.isVisible()), default=0)
-
-        def tabs(p: Panel) -> int:
-            """Qt regner fanene med i høyden."""
-            return bar if len(self.group(p)) > 1 else 0
-
-        room = sum(p.height() + tabs(p) for p in others)
-        rest = max(room + panel.height() - height, LEAST)
-        heights = [max((p.height() + tabs(p)) * rest // max(room, 1), HEADER) for p in others]
-        self.window.resizeDocks([panel, *others], [height + tabs(panel), *heights], Qt.Orientation.Vertical)
+        room = sum(p.height() for p in others) + panel.height()
+        asked = height
+        # Noen versjoner av Qt regner fanene med i høyden, og andre ikke. Avviket minker for hver runde.
+        for _ in range(8):
+            rest = max(room - height, LEAST)
+            total = max(sum(p.height() for p in others), 1)
+            heights = [max(p.height() * rest // total, HEADER) for p in others]
+            self.window.resizeDocks([panel, *others], [asked, *heights], Qt.Orientation.Vertical)
+            self.window.layout().activate()
+            if abs(panel.height() - height) <= 1:
+                break
+            asked += height - panel.height()
 
     @staticmethod
     def _front(group: list[Panel]) -> Panel:
