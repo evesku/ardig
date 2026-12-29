@@ -1,11 +1,13 @@
 """Signaturene og fritekstene i flatene, og visningen uten flater."""
 
 import pytest
+from conftest import FILE
 
 pytest.importorskip("qgis.gui")
 
-from qgis.core import QgsGeometry  # noqa: E402
+from qgis.core import QgsExpression, QgsGeometry  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtGui import QFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import areas, click, message, shown  # noqa: E402
 
@@ -13,6 +15,17 @@ from ardig.gui import style  # noqa: E402
 from ardig.gui.signatures import fit_scale, sign_center  # noqa: E402
 
 LONG = "EVE Er kommunen enig i egen klassifisering av traktorveg som innmarksbeite?"
+
+
+@pytest.fixture(params=["", "Noto Sans", "DejaVu Sans"])
+def font(request, window, application):
+    """Skriften avgjør hvor stor plass teksten tar. Finnes den ikke på maskinen, brukes en annen."""
+    before = application.font()
+    if request.param:
+        application.setFont(QFont(request.param))
+        assert window.open(FILE)
+    yield request.param
+    application.setFont(before)
 
 
 def drawn(window) -> list[str]:
@@ -105,7 +118,13 @@ def test_the_signature_is_inside_every_surface(window):
         assert outline(window, feature["serie"]).contains(feature.geometry())
 
 
-@pytest.mark.parametrize("wkt", ["POLYGON((0 0,90 0,90 10,10 10,10 80,90 80,90 90,0 90,0 0))", "POLYGON((0 0,90 0,90 90,0 90,0 0),(20 20,70 20,70 70,20 70,20 20))"])
+@pytest.mark.parametrize(
+    "wkt",
+    [
+        "POLYGON((0 0,90 0,90 10,10 10,10 80,90 80,90 90,0 90,0 0))",
+        "POLYGON((0 0,90 0,90 90,0 90,0 0),(20 20,70 20,70 70,20 70,20 20))",
+    ],
+)
 def test_the_center_of_a_bent_surface_or_one_with_a_hole_is_inside(wkt):
     shape = QgsGeometry.fromWkt(wkt)
     assert not shape.contains(shape.centroid())
@@ -123,7 +142,7 @@ def test_the_center_of_a_square_and_how_far_out_a_text_fits():
 
 @pytest.mark.parametrize("unformed", [False, True])
 @pytest.mark.parametrize("text", ["EVE sjekk", LONG])
-def test_texts_are_whole_and_never_outside_their_surface(window, unformed, text):
+def test_texts_are_whole_and_never_outside_their_surface(window, font, unformed, text):
     write(window, text, *surfaces(window))
     if unformed:
         window._unformed.trigger()
@@ -139,10 +158,10 @@ def test_texts_are_whole_and_never_outside_their_surface(window, unformed, text)
     assert seen
 
 
-def test_the_area_stands_between_the_signature_and_the_text(window):
+def test_the_area_stands_between_the_signature_and_the_text(window, font):
     write(window, "EVE sjekk", 5)
     found = render(window, 600, outline(window, 5).boundingBox().center())
-    (_, text), = found["Fritekster"]
+    ((_, text),) = found["Fritekster"]
     middle = text.boundingBox().center()
     below = [box for _, box in found["Flater"] if outline(window, 5).contains(box)]
     assert len(below) == 1 and below[0].boundingBox().center().y() > middle.y()
@@ -160,16 +179,22 @@ def test_the_remarks_button_hides_the_texts(window):
 
 
 def test_the_expressions_are_valid(window):
-    from qgis.core import QgsExpression
-
-    window._show_background()
     layers = window._layers
-    for layer in (layers.surfaces, layers.signs.layer, layers.texts.layer, layers.place_texts.layer):
-        settings = layer.labeling().settings()
-        properties = settings.dataDefinedProperties()
-        expressions = [properties.property(key).expressionString() for key in properties.propertyKeys()]
-        if settings.isExpression:
-            expressions.append(settings.fieldName)
-        if hasattr(layer.renderer(), "classAttribute"):
-            expressions.append(layer.renderer().classAttribute())
-        assert not [text for text in expressions if QgsExpression(text).hasParserError()]
+    for layer in (
+        layers.surfaces,
+        layers.signs.layer,
+        layers.places.layer,
+        layers.texts.layer,
+        layers.place_texts.layer,
+    ):
+        labeling, found = layer.labeling(), [layer.renderer().classAttribute()]
+        for provider in labeling.subProviders():
+            settings = labeling.settings(provider)
+            found += [settings.geometryGenerator, settings.fieldName if settings.isExpression else ""]
+            # Disse kan gi krasj når laget slettes mens kartet tegnes.
+            assert not settings.dataDefinedProperties().hasActiveProperties()
+        if hasattr(labeling, "rootRule"):
+            found += [rule.filterExpression() for rule in labeling.rootRule().children()]
+        assert not [text for text in found if text and QgsExpression(text).hasParserError()]
+        categories = layer.renderer().categories()  # Symbolene lever bare så lenge listen gjør det.
+        assert not any(category.symbol().hasDataDefinedProperties() for category in categories if category.symbol())

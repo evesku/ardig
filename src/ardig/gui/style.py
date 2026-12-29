@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
 from pathlib import Path
 
 from qgis.core import (
@@ -17,7 +18,7 @@ from qgis.core import (
     QgsMarkerLineSymbolLayer,
     QgsMarkerSymbol,
     QgsPalLayerSettings,
-    QgsProperty,
+    QgsRenderContext,
     QgsRendererCategory,
     QgsRuleBasedLabeling,
     QgsRuleBasedRenderer,
@@ -26,9 +27,9 @@ from qgis.core import (
     QgsSimpleMarkerSymbolLayer,
     QgsSingleSymbolRenderer,
     QgsSymbol,
-    QgsSymbolLayer,
     QgsTextBufferSettings,
     QgsTextFormat,
+    QgsTextRenderer,
     QgsVectorLayerSimpleLabeling,
 )
 from qgis.PyQt.QtCore import QPointF, Qt
@@ -61,8 +62,35 @@ største flatene, og nesten ingen flere tall får plass.
 """
 AREA_SIZE = 9 * 25.4 / 72
 """Skriftstørrelsen til arealtallene, i millimeter."""
-HALF_SIGN, AREA_ROOM = 1.6, 4.2
-"""Halve høyden til en signatur, og høyden til et arealtall, i millimeter."""
+HALF_SIGN = 1.6
+"""Halve høyden til en signatur, i millimeter."""
+
+
+def text_size(text: str, size: float) -> tuple[float, float]:
+    """Bredden og høyden på en tekst i kartet, i millimeter.
+
+    Skriften er ikke den samme på alle maskiner, så den må måles.
+    """
+    return _text_size(text, size, QFont().toString())
+
+
+@lru_cache(4096)
+def _text_size(text: str, size: float, _font: str) -> tuple[float, float]:
+    # QGIS runder av til hele piksler. På en vanlig skjerm, med 96 punkter per tomme, tar teksten derfor mest plass.
+    per_millimeter = 96 / 25.4
+    context, format_ = QgsRenderContext(), QgsTextFormat()
+    context.setScaleFactor(per_millimeter)
+    format_.setSize(size)
+    format_.setSizeUnit(Qgis.RenderUnit.Millimeters)
+    lines = text.split("\n")
+    wide = QgsTextRenderer.textWidth(context, format_, lines)
+    high = QgsTextRenderer.textHeight(context, format_, lines, Qgis.TextLayoutMode.Labeling)
+    return wide * 1.02 / per_millimeter, high * 1.02 / per_millimeter
+
+
+def area_room() -> float:
+    """Høyden arealtallet trenger under signaturen, i millimeter."""
+    return text_size("0", AREA_SIZE)[1] + 0.2
 
 
 @dataclass(frozen=True)
@@ -92,12 +120,12 @@ class Shown:
     @property
     def area_below(self) -> str:
         """Uttrykket for om arealtallet står rett under signaturen, og ikke et annet sted i flaten."""
-        return f'({self.together} or not {self.alone} and "plass" >= @map_scale) and {self.IN_VIEW}'
+        return f'({self.together} or not {self.alone} and coalesce("plass", 0) >= @map_scale) and {self.IN_VIEW}'
 
     @property
     def raised(self) -> str:
         """Uttrykket for hvor mange millimeter signaturen står over midten."""
-        area = f"if(\"plass\" >= @map_scale and {self.IN_VIEW}, {AREA_ROOM / 2}, 0)" if self.areas else "0"
+        area = f"if(\"plass\" >= @map_scale and {self.IN_VIEW}, {area_room() / 2}, 0)" if self.areas else "0"
         return f'if({self.together}, "opp", {area})'
 
 
@@ -208,16 +236,17 @@ def sign_places(signs: tuple[fysak.Sign, ...]) -> list[float]:
     return places
 
 
-def centered_symbol(signs: tuple[fysak.Sign, ...], shown: Shown) -> QgsMarkerSymbol:
-    """Signaturen midt over stedet. Den er svart med en hvit kant, for gult synes ikke på fargene til flatene."""
+# QGIS kan krasje når uttrykk i egenskapene til et symbol eller en tekst slettes mens kartet tegnes i en annen
+# tråd. Uttrykkene her står derfor som tekst i kategorier, regler og geometrier, som QGIS leser på nytt hver gang.
+
+
+def centered_symbol(signs: tuple[fysak.Sign, ...], up: float, ink: fysak.Color) -> QgsMarkerSymbol:
+    """Signaturen midt over stedet, løftet ``up`` millimeter. Den har en hvit kant, for å synes på alle farger."""
     places = sign_places(signs)
     layers = []
-    # Er det ikke plass til friteksten, har signaturen fargen dens.
-    waiting = f"""if("alene" > 0 and not ({shown.together}), '{_rgb(fysak.MAGENTA)}', '{_rgb(fysak.BLACK)}')"""
     # Alle kantene ligger under alle tegnene.
-    for ink, edge in ((fysak.WHITE, 0.8), (fysak.BLACK, 0.0)):
+    for color, edge in ((QColor(*fysak.WHITE), 0.8), (QColor(*ink), 0.0)):
         for sign, right in zip(signs, places):
-            color = QColor(*ink)
             if sign.text:
                 family = QFont().family() if sign.plain else fysak.FONT
                 layer = QgsFontMarkerSymbolLayer(family, sign.text, color=color)
@@ -228,26 +257,40 @@ def centered_symbol(signs: tuple[fysak.Sign, ...], shown: Shown) -> QgsMarkerSym
                 layer.setColor(QColor(0, 0, 0, 0))
                 layer.setStrokeWidth(0.4 + edge)
             layer.setStrokeColor(color)
-            offset = f"to_string({right - places[-1] / 2:g}) || ',' || to_string(-({shown.raised}))"
-            layer.setDataDefinedProperty(QgsSymbolLayer.PropertyOffset, QgsProperty.fromExpression(offset))
-            if shown.texts and not edge:
-                name = QgsSymbolLayer.PropertyFillColor if sign.text else QgsSymbolLayer.PropertyStrokeColor
-                layer.setDataDefinedProperty(name, QgsProperty.fromExpression(waiting))
+            layer.setOffset(QPointF(right - places[-1] / 2, -up))
             layers.append(layer)
     return QgsMarkerSymbol(layers)
 
 
-def _rgb(color: fysak.Color) -> str:
-    return ",".join(map(str, color))
+def raised_key(up: float) -> str:
+    """Verdien av feltet ``loft`` for en signatur med fritekst under."""
+    return f"{up:.2f}"
 
 
 def centered_sign_renderer(
-    styles: Mapping[str, tuple[fysak.Sign, ...]], shown: Shown
+    styles: Mapping[str, tuple[fysak.Sign, ...]], raised: Mapping[str, Iterable[str]], shown: Shown
 ) -> QgsCategorizedSymbolRenderer:
-    """Signaturene midt i flatene, der det er plass til dem."""
-    categories = [QgsRendererCategory(key, centered_symbol(signs, shown), "") for key, signs in styles.items() if signs]
+    """Signaturene midt i flatene, der det er plass til dem. Er det ikke plass til friteksten, har de fargen dens.
+
+    ``raised`` er verdiene av ``loft`` for hver signatur.
+    """
+    categories = []
+    for key, signs in styles.items():
+        if signs:
+            ways = [
+                (f"{ink}{up}", color, height)
+                for ink, color in (("s", fysak.BLACK), ("v", fysak.MAGENTA))
+                for up, height in (("0", 0.0), ("1", area_room() / 2))
+            ]
+            ways += [(up, fysak.BLACK, float(up)) for up in raised.get(key, ())]
+            categories += [
+                QgsRendererCategory(f"{key} {way}", centered_symbol(signs, up, ink), "") for way, ink, up in ways
+            ]
+    waiting = "if(coalesce(\"alene\", 0) > 0, 'v', 's')" if shown.texts else "'s'"
+    lifted = f"if({shown.area_below}, '1', '0')" if shown.areas else "'0'"
+    way = f'if({shown.together}, "loft", {waiting} || {lifted})'
     visible = f'"rom" >= @map_scale * {HALF_SIGN / 1000} and not {shown.alone}'
-    return QgsCategorizedSymbolRenderer(f'if({visible}, "stil", NULL)', categories)
+    return QgsCategorizedSymbolRenderer(f"""if({visible}, "stil" || ' ' || {way}, NULL)""", categories)
 
 
 TEXT_SHOWN = 'max("samlet", "alene") >= @map_scale'
@@ -291,29 +334,26 @@ def text_labeling(edge: bool) -> QgsVectorLayerSimpleLabeling:
     settings = QgsPalLayerSettings()
     settings.fieldName = f"if({TEXT_SHOWN}, {lines}, '')"
     settings.isExpression = True
-    settings.placement = Qgis.LabelPlacement.OverPoint
     settings.multilineAlign = Qgis.LabelMultiLineAlignment.Center
     settings.priority = 10
     settings.placementSettings().setOverlapHandling(Qgis.LabelOverlapHandling.AllowOverlapIfRequired)
     settings.setFormat(text)
     east = _chosen_text('"x" + "mot_ost" * @map_scale / 1000', '"x_alene"')
     north = _chosen_text('"y" - "ned" * @map_scale / 1000', '"y_alene" - "ned_alene" * @map_scale / 1000')
-    _pin(settings, east, north)
+    _hang(settings, f"make_point({east}, {north})")
     return QgsVectorLayerSimpleLabeling(settings)
 
 
-def _pin(settings: QgsPalLayerSettings, x: str, y: str, show: str = "") -> None:
-    """Midten av toppen av teksten skal stå på stedet uttrykkene gir. Gir de NULL, velger QGIS stedet."""
-    properties = settings.dataDefinedProperties()
-    names = QgsPalLayerSettings
-    for name, expression in ((names.PositionX, x), (names.PositionY, y), (names.Hali, "'Center'"), (names.Vali, "'Top'")):
-        properties.setProperty(name, QgsProperty.fromExpression(expression))
-    if show:
-        properties.setProperty(names.Show, QgsProperty.fromExpression(show))
-    settings.setDataDefinedProperties(properties)
+def _hang(settings: QgsPalLayerSettings, place: str) -> None:
+    """Heng teksten midt under stedet uttrykket gir."""
+    settings.geometryGeneratorEnabled = True
+    settings.geometryGenerator = place
+    settings.geometryGeneratorType = Qgis.GeometryType.Point
+    settings.placement = Qgis.LabelPlacement.OverPoint
+    settings.quadOffset = Qgis.LabelQuadrantPosition.Below
 
 
-def obstacle_labeling(shown: Shown) -> QgsVectorLayerSimpleLabeling:
+def obstacle_labeling(shown: Shown) -> QgsRuleBasedLabeling:
     """Ingen tekst, men arealtall som ikke har fast plass under signaturen, holder seg unna den."""
     settings = QgsPalLayerSettings()
     settings.fieldName = "stil"
@@ -322,10 +362,9 @@ def obstacle_labeling(shown: Shown) -> QgsVectorLayerSimpleLabeling:
     obstacle.setIsObstacle(True)
     obstacle.setFactor(2.0)
     settings.setObstacleSettings(obstacle)
-    properties = settings.dataDefinedProperties()
-    properties.setProperty(QgsPalLayerSettings.IsObstacle, QgsProperty.fromExpression(f"not ({shown.area_below})"))
-    settings.setDataDefinedProperties(properties)
-    return QgsVectorLayerSimpleLabeling(settings)
+    root = QgsRuleBasedLabeling.Rule(None)
+    root.appendChild(QgsRuleBasedLabeling.Rule(settings, 0, 0, f"not ({shown.area_below})"))
+    return QgsRuleBasedLabeling(root)
 
 
 def point_symbol(signs: tuple[fysak.Sign, ...]) -> QgsMarkerSymbol:
@@ -439,7 +478,7 @@ def area_label(square_metres: Decimal) -> str:
     return area_text(square_metres, 1 if square_metres >= 1000 else 2)
 
 
-def area_labeling(field: str, shown: Shown) -> QgsVectorLayerSimpleLabeling:
+def area_labeling(field: str, shown: Shown) -> QgsRuleBasedLabeling:
     """Arealtall som bare tegnes der de får plass inne i flaten.
 
     Med signaturene står de rett under dem når det er plass, og ellers et annet sted i flaten.
@@ -458,8 +497,13 @@ def area_labeling(field: str, shown: Shown) -> QgsVectorLayerSimpleLabeling:
     settings.placement = Qgis.LabelPlacement.Horizontal
     settings.fitInPolygonOnly = True
     settings.setFormat(text)
+    root = QgsRuleBasedLabeling.Rule(None)
     if shown.signs:
-        pinned = shown.area_below
+        below = QgsPalLayerSettings(settings)
+        below.fitInPolygonOnly = False  # Det er regnet ut på forhånd.
         down = f"({HALF_SIGN} - ({shown.raised})) * @map_scale / 1000"
-        _pin(settings, f'if({pinned}, "midt_x", NULL)', f'if({pinned}, "midt_y" - {down}, NULL)', f"not {shown.alone}")
-    return QgsVectorLayerSimpleLabeling(settings)
+        _hang(below, f'make_point("midt_x", "midt_y" - {down})')
+        root.appendChild(QgsRuleBasedLabeling.Rule(below, 0, 0, shown.area_below))
+    free = f"not ({shown.area_below}) and not {shown.alone}" if shown.signs else ""
+    root.appendChild(QgsRuleBasedLabeling.Rule(settings, 0, 0, free))
+    return QgsRuleBasedLabeling(root)

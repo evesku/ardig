@@ -23,23 +23,25 @@ from qgis.core import (
     QgsRectangle,
     QgsVectorLayer,
 )
-from qgis.PyQt.QtGui import QFont, QFontMetricsF, QTransform
+from qgis.PyQt.QtGui import QTransform
 
 from .. import fysak
 from ..properties import free_text
 from ..sosi import Document, SosiError
 from .style import (
-    AREA_ROOM,
     AREA_SIZE,
     HALF_SIGN,
     Shown,
+    area_room,
     centered_sign_renderer,
     note_labeling,
     obstacle_labeling,
     point_renderer,
+    raised_key,
     sign_places,
     text_labeling,
     text_renderer,
+    text_size,
 )
 
 CENTRAL = 0.6
@@ -54,7 +56,7 @@ PLACE_FIELDS = ("midt_x:double", "midt_y:double", "plass:double", "opp:double", 
 ``plass`` gjelder signaturen med arealtallet, ``samlet`` også med friteksten, og ``alene``
 bare friteksten. ``opp`` er hvor mye signaturen løftes når friteksten står under.
 """
-SIGN_FIELDS = ("stil", "rom:double", *PLACE_FIELDS)
+SIGN_FIELDS = ("stil", "rom:double", "loft", *PLACE_FIELDS)
 POINT_FIELDS = ("stil", *fysak.NOTES, "samlet:double", "alene:double")
 TEXT_FIELDS = (
     *("rom:double", "samlet:double", "tekst", "x:double", "y:double", "ned:double", "mot_ost:double"),
@@ -163,9 +165,12 @@ class PointSigns(_PointLayer):
         return place
 
     def _filled(self) -> None:
-        if len(self._signs) > self._styled:
-            self._styled = len(self._signs)
+        if (styles := self._count_styles()) > self._styled:
+            self._styled = styles
             self.layer.setRenderer(self._renderer())
+
+    def _count_styles(self) -> int:
+        return len(self._signs)
 
     def _renderer(self) -> QgsFeatureRenderer:
         return point_renderer(self._signs, self._with)
@@ -179,11 +184,15 @@ class CenterSigns(PointSigns):
 
     def __init__(self, layer: QgsVectorLayer, count: int, shape: Shape, area: Area):
         super().__init__(layer, count, shape, area)
+        self._raised: dict[str, set[str]] = {}
         self.moved: dict[int, tuple[float, ...]] = {}
         """De nye verdiene av ``PLACE_FIELDS`` for flatene."""
 
+    def _count_styles(self) -> int:
+        return len(self._signs) + sum(map(len, self._raised.values()))
+
     def _renderer(self) -> QgsFeatureRenderer:
-        return centered_sign_renderer(self._signs, self._with)
+        return centered_sign_renderer(self._signs, self._raised, self._with)
 
     def _labeling(self) -> QgsAbstractVectorLayerLabeling:
         return obstacle_labeling(self._with)
@@ -197,12 +206,15 @@ class CenterSigns(PointSigns):
         self._signs.setdefault(feature["stil"], signs)
         center = find_center(shape, signs, self._area(index))
         feature["rom"] = center.room
-        half = HALF_SIGN + AREA_ROOM / 2
+        half = HALF_SIGN + area_room() / 2
         fits = fit_scale(shape, center.place, center.sideways, half, half)
         text = _text(document, index)
         together, alone = text_blocks(shape, center, text) if text else (None, None)
         places = (center.place.x(), center.place.y(), fits)
         places += (together.up - HALF_SIGN, together.scale, alone.scale) if text else (0.0, 0.0, 0.0)
+        if text:
+            feature["loft"] = raised_key(together.up - HALF_SIGN)
+            self._raised.setdefault(feature["stil"], set()).add(feature["loft"])
         for field, value in zip(PLACE_FIELDS, places):
             feature[field.partition(":")[0]] = value
         self.moved[index] = places
@@ -263,7 +275,7 @@ def text_blocks(shape: QgsGeometry, center: Center, text: str) -> tuple[Block, B
     """Friteksten sammen med signaturen og arealtallet, og alene, delt slik at den får best plass."""
     both, alone = [], []
     # Rører tekstene hverandre, tar QGIS bort den ene.
-    above = 2 * HALF_SIGN + AREA_ROOM + MARGIN
+    above = 2 * HALF_SIGN + area_room() + MARGIN
     for lines, wide, high in _wrapped(text):
         half = (above + high) / 2
         scale = fit_scale(shape, center.place, max(wide, center.sideways), half, half)
@@ -286,23 +298,11 @@ def beside_sign(shape: QgsGeometry, place: QgsPointXY, signs: tuple[fysak.Sign, 
 
 def _wrapped(text: str) -> list[tuple[str, float, float]]:
     """Måtene å dele teksten på: linjene, halve bredden og høyden i millimeter."""
-    ways = {"\n".join(textwrap.wrap(text, width, break_long_words=False)) for width in WIDTHS}
-    size = fysak.NOTES["streng"].height
-    return [
-        (way, _width(way, size) / 2 + MARGIN, _HIGH * size * (way.count("\n") + 1) + MARGIN) for way in sorted(ways)
-    ]
-
-
-_HIGH = 1.25
-"""Høyden på en linje, i forhold til skriftstørrelsen."""
-
-
-def _width(text: str, size: float) -> float:
-    """Bredden på den lengste linjen, i samme enhet som skriftstørrelsen."""
-    font = QFont()
-    font.setPixelSize(100)
-    metrics = QFontMetricsF(font)
-    return max(metrics.horizontalAdvance(line) for line in text.split("\n")) * size / 100
+    found = []
+    for way in sorted({"\n".join(textwrap.wrap(text, width, break_long_words=False)) for width in WIDTHS}):
+        wide, high = text_size(way, fysak.NOTES["streng"].height)
+        found.append((way, wide / 2 + MARGIN, high + MARGIN))
+    return found
 
 
 def _text(document: Document, index: int) -> str:
@@ -328,7 +328,7 @@ def sign_key(signs: tuple[fysak.Sign, ...]) -> str:
 def find_center(shape: QgsGeometry, signs: tuple[fysak.Sign, ...], area: str) -> Center:
     half = sign_places(signs)[-1] / 2 if signs else 0.0
     place, room = sign_center(shape, 1 + half / HALF_SIGN)
-    return Center(place, room, max(half + 2, _width(area, AREA_SIZE) / 2 + MARGIN))
+    return Center(place, room, max(half + 2, text_size(area, AREA_SIZE)[0] / 2 + MARGIN))
 
 
 def sign_center(shape: QgsGeometry, wide: float) -> tuple[QgsPointXY, float]:
@@ -368,9 +368,7 @@ def fit_scale(
     for _ in range(8):
         scale = (low + high) / 2
         metre = scale / 1000
-        block = QgsGeometry.fromRect(
-            QgsRectangle(x + west * metre, y - down * metre, x + east * metre, y + up * metre)
-        )
+        block = QgsGeometry.fromRect(QgsRectangle(x + west * metre, y - down * metre, x + east * metre, y + up * metre))
         if inside.contains(block.constGet()):
             low = scale
         else:
