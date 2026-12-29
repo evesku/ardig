@@ -35,8 +35,8 @@ from qgis.PyQt.QtWidgets import (
 from ...query import Finder, Hits, QueryError, Record
 from ...session import Session
 from ..keys import FieldKey
-from ..layers import DocumentLayers, reference_system
-from ..style import area_text
+from ..view.layers import DocumentLayers, reference_system
+from ..view.style import area_text
 
 SETTING = "ardig/sok"
 RECENT = 10

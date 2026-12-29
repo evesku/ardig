@@ -10,13 +10,15 @@ from typing import Protocol
 
 from qgis.core import Qgis, QgsPointXY, QgsRectangle
 from qgis.gui import QgsMapCanvas, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QObject, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QObject, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QWidget
 
+from ..evaluation import affected_groups
 from ..session import Session
-from ..topology import is_area_point
-from .layers import DocumentLayers
+from ..sosi import Document
+from ..topology import CURVES, is_area_point
+from .view.layers import DocumentLayers
 from .vertices import VertexFinder
 
 CHOSEN, AROUND = QColor(0, 90, 200), QColor(255, 255, 255)
@@ -49,6 +51,15 @@ class Drawing(Protocol):
     def keep_drawing(self) -> None:
         """La verktøyet stå på når kartet går videre, og avslutt det som ikke kan det."""
 
+    def stop_tool(self) -> None:
+        """Avslutt verktøyet, og gå tilbake til å velge og flytte."""
+
+    def release_tools(self) -> None:
+        """Et verktøy fra en annen modul tar over kartet."""
+
+    def click(self, place: QgsPointXY, adding: bool) -> bool:
+        """Velg det samme som et klikk på stedet i kartet ville gjort. False når et verktøy er i bruk."""
+
 
 class Workspace(QObject):
     message = pyqtSignal(str)
@@ -63,11 +74,24 @@ class Workspace(QObject):
     """Panelet må vise det som er valgt eller under pekeren på nytt."""
     actions_outdated = pyqtSignal()
     """Hvilke funksjoner som kan brukes, kan være endret."""
+    edited = pyqtSignal(object)
+    """Filen er endret. Verdien er dokumentet slik det var før."""
+    pointer_left = pyqtSignal()
+    """Pekeren er ikke over kartet lenger."""
+    tool_changed = pyqtSignal()
+    """Et av verktøyene som tegner tas i bruk eller avsluttes, så andre må slippe kartet."""
+    faults_wanted = pyqtSignal()
+    """Noe må rettes, så topologien skal kontrolleres."""
+    layer_keys_ended = pyqtSignal()
+    """Talltastene skal ikke lenger gjelde kartlagene."""
+    photo_date_chosen = pyqtSignal(object)
+    """Datoen til flybildet brukeren vil registrere med."""
 
-    def __init__(self, canvas: QgsMapCanvas, tools: Drawing, parent: QObject):
+    def __init__(self, canvas: QgsMapCanvas, parent: QObject):
         super().__init__(parent)
         self.canvas = canvas
-        self._tools = tools
+        self.tools: Drawing | None = None
+        """Verktøyene som tegner. Redigering setter dem."""
         self.pages: Pages | None = None
         """Panelene. Vinduet setter dem når alle modulene er laget."""
         self.session: Session | None = None
@@ -79,6 +103,10 @@ class Workspace(QObject):
         """Gruppenumrene til flatene og punktene som er valgt."""
         self.curve: int | None = None
         """Serienummeret til grensen som er valgt."""
+        self.hidden = ""
+        """Hvorfor filen ikke kan endres nå, når den er skjult. Tom når den vises."""
+        self.layer_keys = False
+        """Om talltastene slår kartlag av og på, i stedet for å sette klassen."""
         self.outline = QgsRubberBand(canvas, Qgis.GeometryType.Polygon)
         self.outline.setFillColor(QColor(0, 0, 0, 0))
         self.outline.setWidth(3)
@@ -89,12 +117,52 @@ class Workspace(QObject):
             band.setSecondaryStrokeColor(AROUND)
         self._marks: list[QgsVertexMarker] = []
         """Ringene rundt punktene som er valgt."""
+        canvas.xyCoordinates.connect(self.point_at)
+        canvas.installEventFilter(self)
 
     def open(self, session: Session, layers: DocumentLayers, finder: VertexFinder) -> None:
         self.session, self.layers, self.finder = session, layers, finder
 
     def close(self) -> None:
         self.session = self.layers = self.finder = None
+
+    def update(self, before: Document) -> set[int]:
+        """Tegn det som er endret. Svaret er numrene til gruppene det gjelder."""
+        document = self.session.document
+        changed = affected_groups(before, document)
+        if changed is None:
+            # Et verktøy fra en plugin har byttet om objekter, så alt må tegnes på nytt. En gruppe
+            # som har gått fra grense til flate fjernes i første runde og legges til i den andre.
+            changed = set(range(max(len(before.groups), len(document.groups))))
+            self.select(None)
+            self.layers.update(document, changed)
+        self.layers.update(document, changed)
+        self.finder.update(document, changed)
+        return changed
+
+    def keep_chosen(self, changed: set[int]) -> None:
+        """Vis det som er valgt slik det er nå, og slipp det som ikke finnes lenger."""
+        document = self.session.document
+        if changed.intersection(self.chosen):
+            groups = document.groups
+            kept = [i for i in self.chosen if i < len(groups) and (groups[i].name == "FLATE" or is_area_point(groups[i]))]
+            self.choose(kept)
+        if self.curve is not None:
+            curve = document.by_serial.get(self.curve)
+            self.choose_curve(self.curve if curve and curve.name in CURVES else None)
+
+    # Pekeren
+
+    def point_at(self, place: QgsPointXY | None) -> None:
+        """Pekeren er over dette stedet, i kartet eller i et bilde ved siden av."""
+        self.pointer = place
+        self.description_outdated.emit()
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.canvas and event.type() == QEvent.Type.Leave:
+            self.pointer = None  # Ellers virker tastene på flaten pekeren var over sist.
+            self.pointer_left.emit()
+        return False
 
     # Det som er valgt
 
@@ -149,10 +217,16 @@ class Workspace(QObject):
 
     @property
     def drawing(self) -> bool:
-        return self._tools.drawing
+        return self.tools.drawing
 
     def keep_drawing(self) -> None:
-        self._tools.keep_drawing()
+        self.tools.keep_drawing()
+
+    def stop_tool(self) -> None:
+        self.tools.stop_tool()
+
+    def click(self, place: QgsPointXY, adding: bool) -> bool:
+        return self.tools.click(place, adding)
 
     def ready_to_move(self) -> bool:
         """Om kartet kan gå til et annet sted nå. Ellers får brukeren vite hvorfor ikke."""

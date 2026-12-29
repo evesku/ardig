@@ -16,9 +16,9 @@ from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import move_point, fill_in, message  # noqa: E402
 
-from ardig.gui import projects  # noqa: E402
-from ardig.gui.nib import NibError  # noqa: E402
-from ardig.gui.projects import Project, pick, read_error, read_projects  # noqa: E402
+from ardig.gui.visualisation import projects  # noqa: E402
+from ardig.gui.visualisation.nib import NibError  # noqa: E402
+from ardig.gui.visualisation.projects import Project, pick, read_error, read_projects  # noqa: E402
 
 NEWEST, OLD, OLDEST = "Testbygda 2024", "Testbygda & omegn 2017", "Testbygda 1956"
 
@@ -45,8 +45,8 @@ def panel(window, aerial, server, monkeypatch):
     monkeypatch.setattr(projects, "PROJECTS_URL", f"{server}/projects")
     monkeypatch.setattr(projects, "WMS_URL", f"{server}/wms/prosjekter")
     fill_in(monkeypatch, (USER, PASSWORD), remember=False)
-    window._compare_action.trigger()
-    return window._compare
+    window.visualisation.compare_action.trigger()
+    return window.visualisation.compare
 
 
 def test_shows_the_image_before_the_newest_and_steps_through_the_years(window, panel):
@@ -54,12 +54,12 @@ def test_shows_the_image_before_the_newest_and_steps_through_the_years(window, p
     names = [panel.choice.itemData(row).name for row in range(panel.choice.count())]
     assert names == [NEWEST, OLD, OLDEST]
     assert panel.choice.currentText() == "02.06.2017  Testbygda & omegn 2017 (10 cm)"
-    window._older.trigger()
+    window.visualisation.older.trigger()
     shows(panel, OLDEST)
-    window._older.trigger()
+    window.visualisation.older.trigger()
     assert message(window) == "Dette er det eldste bildet her"
-    window._newer.trigger()
-    window._newer.trigger()
+    window.visualisation.newer.trigger()
+    window.visualisation.newer.trigger()
     shows(panel, NEWEST)
 
 
@@ -104,7 +104,7 @@ def test_dragging_the_image_moves_the_map(window, panel):
 
 def test_the_nearest_year_is_shown_where_the_chosen_image_ends(window, panel):
     shows(panel, OLD)
-    window._older.trigger()
+    window.visualisation.older.trigger()
     shows(panel, OLDEST)
     center = window.canvas.extent().center()
     window.canvas.setCenter(QgsPointXY(150000, center.y()))
@@ -118,17 +118,17 @@ def test_the_nearest_year_is_shown_where_the_chosen_image_ends(window, panel):
 
 def test_the_photo_date_is_set_on_what_changes(window, panel):
     shows(panel, OLD)
-    assert window._registration.date is None
+    assert window.editing.registration.date is None
     panel.use_date.click()
-    supported = window.session.specification is not None and bool(window.session.specification.photo_dates)
-    assert window._registration.date == (date(2017, 6, 2) if supported else None)
+    supported = window.workspace.session.specification is not None and bool(window.workspace.session.specification.photo_dates)
+    assert window.editing.registration.date == (date(2017, 6, 2) if supported else None)
     assert ("02.06.2017" in message(window)) == supported
 
 
 def test_a_rejected_token_is_renewed(window, panel, server):
     shows(panel, OLD)
     urllib.request.urlopen(f"{server}/gamle-token").close()
-    window._newer.trigger()
+    window.visualisation.newer.trigger()
     shows(panel, NEWEST)
 
 
@@ -136,7 +136,7 @@ def test_says_when_a_new_token_is_rejected_too(window, panel, monkeypatch):
     shows(panel, OLD)
     monkeypatch.setattr(panel._login, "renew", lambda: None)
     panel._login._token = "feil"
-    window._newer.trigger()
+    window.visualisation.newer.trigger()
     until(lambda: "godtok ikke tokenet" in panel.status.text())
 
 
@@ -152,15 +152,15 @@ def test_reports_the_answer_from_the_service_and_tries_again(window, panel, monk
 
 def test_cancelled_login_keeps_the_panel_closed(window, aerial, monkeypatch):
     fill_in(monkeypatch)
-    window._compare_action.trigger()
-    assert not window._compare_action.isChecked() and not window._compare.isVisible()
-    window._older.trigger()
+    window.visualisation.compare_action.trigger()
+    assert not window.visualisation.compare_action.isChecked() and not window.visualisation.compare.isVisible()
+    window.visualisation.older.trigger()
     assert message(window) == "Slå på «Sammenlign» for å bla i flybildene"
 
 
 def test_opening_another_file_starts_over(window, panel):
     shows(panel, OLD)
-    window._older.trigger()
+    window.visualisation.older.trigger()
     shows(panel, OLDEST)
     assert window.open(FILE)
     assert panel.shown is None

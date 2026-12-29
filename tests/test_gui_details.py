@@ -24,7 +24,7 @@ def opened(window, only_areas):  # noqa: F811
 
 
 def field(window, name):
-    surface = window._surface
+    surface = window.editing.surface
     return (surface.details.fields | surface.optional.details.fields)[name]
 
 
@@ -45,13 +45,13 @@ def write(window, name, text, end=Qt.Key.Key_Return):
 
 
 def values(window, serial, name):
-    return window.session.document.by_serial[serial].values(name)
+    return window.workspace.session.document.by_serial[serial].values(name)
 
 
 def test_surface_properties_are_in_the_same_menu(opened):
     click(opened, *FIELD)
-    details = opened._surface.details
-    assert details.isVisible() and opened._surface.editor.isVisible()
+    details = opened.editing.surface.details
+    assert details.isVisible() and opened.editing.surface.editor.isVisible()
     assert list(details.fields) == ["KLASSIFISERINGSMETODE", "DATAFANGSTDATO", "VERIFISERINGSDATO", "OPPHAV"]
     assert field(opened, "OPPHAV").placeholderText() == "Mangler" == field(opened, "DATAFANGSTDATO").placeholderText()
     pick(opened, "OPPHAV", "NIBIO")
@@ -59,15 +59,15 @@ def test_surface_properties_are_in_the_same_menu(opened):
     assert values(opened, 5, "OPPHAV") == ["nibio"] and values(opened, 5, "DATAFANGSTDATO") == ["20200601"]
     assert field(opened, "DATAFANGSTDATO").text() == "01.06.2020" and opened.canvas.hasFocus()
     assert message(opened) == "Flate 5 er endret: Datafangstdato 1.6.2020"
-    opened.undo()
+    opened.editing.undo()
     assert field(opened, "DATAFANGSTDATO").text() == "" and field(opened, "OPPHAV").currentText() == "NIBIO (nibio)"
 
 
 def test_a_photo_date_does_not_change_the_other_properties(opened):
     click(opened, *FIELD)
     write(opened, "VERIFISERINGSDATO", "1.6.2020")
-    opened._registration.use.setChecked(True)
-    opened._registration.edit.setDate(QDate(2021, 1, 1))
+    opened.editing.registration.use.setChecked(True)
+    opened.editing.registration.edit.setDate(QDate(2021, 1, 1))
     pick(opened, "OPPHAV", "NIBIO")
     assert values(opened, 5, "VERIFISERINGSDATO") == ["20200601"]
 
@@ -76,7 +76,7 @@ def test_wrong_date_is_not_written(opened):
     click(opened, *FIELD)
     write(opened, "DATAFANGSTDATO", "i går")
     assert message(opened) == "Ikke endret. DATAFANGSTDATO må være en dato, som 31.12.2026"
-    assert field(opened, "DATAFANGSTDATO").text() == "" and not opened.session.can_undo
+    assert field(opened, "DATAFANGSTDATO").text() == "" and not opened.workspace.session.can_undo
 
 
 def test_several_surfaces_are_changed_in_one_step(opened):
@@ -87,23 +87,23 @@ def test_several_surfaces_are_changed_in_one_step(opened):
     pick(opened, "OPPHAV", "Kommune")
     assert values(opened, 5, "OPPHAV") == values(opened, 6, "OPPHAV") == ["komm"]
     assert message(opened) == "2 flater er endret: Opphav Kommune"
-    opened.undo()
+    opened.editing.undo()
     assert values(opened, 5, "OPPHAV") == ["nibio"] and values(opened, 6, "OPPHAV") == []
 
 
 def test_boundary_of_a_surface_is_chosen_by_clicking_on_the_line(opened):
     click(opened, *LINE)
     assert opened.workspace.curve == 3 and not opened.workspace.chosen and "Grense 3" in shown(opened)
-    assert not opened._surface.editor.isVisible() and len(opened._surface.details.fields) == 7
+    assert not opened.editing.surface.editor.isVisible() and len(opened.editing.surface.details.fields) == 7
     pick(opened, "ARAVGRTYPE", "Vanngrense")
     pick(opened, "KVALITET.SYNBARHET", "Fullt ut synlig")
     write(opened, "KVALITET.NØYAKTIGHET", "200", None)
     click(opened, *FIELD)  # Det som er skrevet hører til grensen.
     assert values(opened, 3, "ARAVGRTYPE") == ["3000"] and values(opened, 3, "SYNBARHET") == ["0"]
     assert values(opened, 3, "NØYAKTIGHET") == ["200"] and opened.workspace.curve is None
-    assert "Flate 5" in shown(opened) and len(opened._surface.details.fields) == 4
+    assert "Flate 5" in shown(opened) and len(opened.editing.surface.details.fields) == 4
     QTest.keyClick(opened.canvas, Qt.Key.Key_Escape)
-    assert not opened._surface.details.isVisible()
+    assert not opened.editing.surface.details.isVisible()
 
 
 def test_point_and_loose_boundary(loose):  # noqa: F811
@@ -125,28 +125,28 @@ def test_boundary_in_the_worklist_shows_its_properties(opened):
         if opened.workspace.curve is not None:
             break
         opened.workflow.forward.trigger()
-    assert opened.workspace.curve is not None and opened._surface.details.isVisible()
-    assert len(opened._surface.details.fields) == 7
+    assert opened.workspace.curve is not None and opened.editing.surface.details.isVisible()
+    assert len(opened.editing.surface.details.fields) == 7
 
 
 def add_information(window):
-    window._surface.optional.details._adders["INFORMASJON"][0].click()
+    window.editing.surface.optional.details._adders["INFORMASJON"][0].click()
     assert field(window, "INFORMASJON").hasFocus()
 
 
 def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, tmp_path):
-    QTest.keyClicks(opened._registration.initials, "eve")
-    count = opened.session.document.text.count("INFORMASJON")
+    QTest.keyClicks(opened.editing.registration.initials, "eve")
+    count = opened.workspace.session.document.text.count("INFORMASJON")
     click(opened, *FOREST)
     box = field(opened, "INFORMASJON")
-    assert not box.isVisible() and "+ Informasjon" == opened._surface.optional.details._adders["INFORMASJON"][0].text()
-    height = opened._surface.height()
+    assert not box.isVisible() and "+ Informasjon" == opened.editing.surface.optional.details._adders["INFORMASJON"][0].text()
+    height = opened.editing.surface.height()
     add_information(opened)
-    assert box.isVisible() and box.placeholderText() == "Valgfri" and opened._surface.height() > height
+    assert box.isVisible() and box.placeholderText() == "Valgfri" and opened.editing.surface.height() > height
     QTest.keyClick(box, Qt.Key.Key_Return)  # Uten tekst blir ingenting skrevet.
-    assert not box.isVisible() and opened._surface.height() == height and not opened.session.can_undo
+    assert not box.isVisible() and opened.editing.surface.height() == height and not opened.workspace.session.can_undo
     pick(opened, "OPPHAV", "NIBIO")
-    assert opened.session.document.text.count("INFORMASJON") == count
+    assert opened.workspace.session.document.text.count("INFORMASJON") == count
 
     add_information(opened)
     QTest.keyClicks(box, "sjekk i felt")
@@ -154,11 +154,11 @@ def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, t
     assert box.isVisible() and message(opened) == "Flate 6 er endret: Informasjon sjekk i felt"
     click(opened, *LINE)
     assert not field(opened, "INFORMASJON").isVisible()
-    assert list(opened._surface.optional.details.fields) == ["INFORMASJON"]
+    assert list(opened.editing.surface.optional.details.fields) == ["INFORMASJON"]
     add_information(opened)
     QTest.keyClicks(field(opened, "INFORMASJON"), "bekk")
     QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
-    assert opened.save_to(tmp_path / "med.sos")
+    assert opened.files.save_to(tmp_path / "med.sos")
     saved = Document.read(tmp_path / "med.sos")
     assert saved.text.count("INFORMASJON") == count + 2
     assert saved.by_serial[6].values("INFORMASJON") == ['"sjekk i felt"'] and saved.by_serial[6].values("STRENG") == []
@@ -170,7 +170,7 @@ def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, t
     QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
     assert message(opened) == "Flate 6 er endret: Informasjon er fjernet"
     assert not field(opened, "INFORMASJON").isVisible()
-    assert opened.save_to(tmp_path / "uten.sos")
+    assert opened.files.save_to(tmp_path / "uten.sos")
     saved = Document.read(tmp_path / "uten.sos")
     assert saved.text.count("INFORMASJON") == count + 1 and "INFORMASJON" not in saved.by_serial[6].text
 
@@ -190,9 +190,9 @@ def test_only_required_fields_without_a_value_are_red(opened, mode):
     app.setStyleSheet(stylesheet({"lys": LIGHT, "mørk": DARK}[mode]))
     try:
         click(opened, *FIELD)
-        details, optional = opened._surface.details, opened._surface.optional
+        details, optional = opened.editing.surface.details, opened.editing.surface.optional
         assert all(red(box) for box in details.fields.values())
-        assert not any(red(box) for box in opened._surface.editor.choices.values())
+        assert not any(red(box) for box in opened.editing.surface.editor.choices.values())
         pick(opened, "OPPHAV", "NIBIO")
         write(opened, "DATAFANGSTDATO", "1.6.2020")
         assert [name for name, box in details.fields.items() if red(box)] == ["KLASSIFISERINGSMETODE", "VERIFISERINGSDATO"]
@@ -205,7 +205,7 @@ def test_only_required_fields_without_a_value_are_red(opened, mode):
 
 def test_optional_properties_have_a_heading_below_the_required(opened):
     click(opened, *FIELD)
-    surface = opened._surface
+    surface = opened.editing.surface
     required = max(box.mapTo(surface, QPoint(0, 0)).y() for box in surface.details.fields.values())
     heading = surface.optional._heading
     assert heading.isVisible() and heading.text() == "Valgfritt"
@@ -218,18 +218,18 @@ def test_optional_properties_have_a_heading_below_the_required(opened):
 
 def test_class_that_is_missing_can_be_filled_in(window):
     click(window, *FIELD)
-    choices = window._surface.editor.choices
+    choices = window.editing.surface.editor.choices
     assert choices["ARTYPE"].currentText() == "Fulldyrka jord (21)" and not red(choices["ARTYPE"])
     assert all(red(choices[name]) for name in ("ARTRESLAG", "ARSKOGBON", "ARGRUNNF"))
     assert choices["ARTRESLAG"].placeholderText() == "Mangler"
     choice = choices["ARTRESLAG"]
     choice.setCurrentIndex(0)
     choice.activated.emit(0)
-    assert not window.session.can_undo and red(choices["ARGRUNNF"])  # Grunnforhold må velges.
+    assert not window.workspace.session.can_undo and red(choices["ARGRUNNF"])  # Grunnforhold må velges.
     choice = choices["ARGRUNNF"]
     choice.setCurrentIndex(choice.findData("44"))
     choice.activated.emit(choice.currentIndex())
-    assert "..ARTYPE 21\n..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n" in window.session.document.by_serial[5].text
+    assert "..ARTYPE 21\n..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n" in window.workspace.session.document.by_serial[5].text
     assert not any(red(box) for box in choices.values())
-    window.undo()
+    window.editing.undo()
     assert values(window, 5, "ARTRESLAG") == [] and red(choices["ARTRESLAG"])

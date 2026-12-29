@@ -30,6 +30,9 @@ OBJECTS = {"flater": "Flate", "grenser": "Grense"}
 
 
 class Workflow(Module):
+    name = "Arbeidsflyt"
+    icon = "list"
+
     def __init__(self, workspace: Workspace, parent: QObject):
         super().__init__(workspace, parent)
         self.worklist: Worklist | None = None
@@ -133,8 +136,8 @@ class Workflow(Module):
             default="R",
             checkable=True,
         )
-        self.restart = add("Begynn på nytt", self._restart_worklist, "Begynn på arbeidslisten på nytt", icon="restart")
-        self.restart_scan = add("Begynn på nytt", self._restart_scanning, "Begynn på skanningen på nytt", icon="restart")
+        self.restart = add("Begynn på nytt", self._restart_worklist, "Begynn på arbeidslisten på nytt", icon="restart", listed=False)
+        self.restart_scan = add("Begynn på nytt", self._restart_scanning, "Begynn på skanningen på nytt", icon="restart", listed=False)
 
     # Modulen
 

@@ -553,3 +553,20 @@ def _keep_points_inside(before: Document, after: Document, curves: Iterable[int]
 
 def _part(rings: list[_Ring]) -> _Part:
     return _Part((), 0, rings[0], tuple(rings[1:]))
+
+
+Segments = set[tuple[NE, NE]]
+
+
+def changed_segments(before: Document, after: Document) -> tuple[Segments, Segments]:
+    """Linjestykkene i kurvene som er ulike i de to dokumentene."""
+    changed = [
+        (old, new)
+        for old, new in zip(before.groups, after.groups)
+        if old is not new and new.name in CURVES
+    ]
+    return _segments(old for old, _ in changed), _segments(new for _, new in changed)
+
+
+def _segments(curves: Iterable) -> Segments:
+    return {(min(pair), max(pair)) for curve in curves for pair in pairwise(curve.coordinates)}

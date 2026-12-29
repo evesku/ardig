@@ -110,6 +110,9 @@ ICONS = {
     "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
     "more": "M12 5.5v.1 M12 12v.1 M12 18.5v.1",
     "panels": "M3.5 5h17v14h-17Z M9 5v14 M9 12h11.5",
+    "eye": "M2.5 12C5 7.5 8.3 5.5 12 5.5S19 7.5 21.5 12C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
+    "layers": "M12 3.5 21 8.5l-9 5-9-5Z M3.5 12.5l8.5 4.7 8.5-4.7 M3.5 16.3l8.5 4.7 8.5-4.7",
+    "settings": "M4 7h8.5 M17.5 7H20 M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M4 17h2.5 M11.5 17H20 M9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
 }
@@ -177,7 +180,9 @@ def stylesheet(t: Theme) -> str:
     return f"""
     QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 4px; spacing: 2px; }}
     QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
-    #panelsbutton::menu-indicator {{ image: none; }}
+    #panelsbutton::menu-indicator, #modulebutton::menu-indicator {{ image: none; }}
+    #moduler {{ border-bottom: 0; padding: 4px 2px; border-right: 1px solid {t.line}; }}
+    #modulebutton {{ padding: 6px 0; }}
     QToolButton {{ font-size: {SIZE}pt; color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}

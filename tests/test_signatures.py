@@ -18,8 +18,8 @@ from qgis.PyQt.QtGui import QFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import areas, click, message, shown  # noqa: E402
 
-from ardig.gui import style  # noqa: E402
-from ardig.gui.signatures import fit_scale, sign_center  # noqa: E402
+from ardig.gui.view import style  # noqa: E402
+from ardig.gui.view.signatures import fit_scale, sign_center  # noqa: E402
 
 LONG = "EVE Er kommunen enig i egen klassifisering av traktorveg som innmarksbeite?"
 
@@ -56,72 +56,72 @@ def render(window, scale: float, place=None) -> dict[str, list]:
 
 
 def write(window, text: str, *serials: int) -> None:
-    before = window.session.document
-    window.session.run("streng", {"objekt": list(serials), "tekst": text})
-    window._show(before)
+    before = window.workspace.session.document
+    window.workspace.session.run("streng", {"objekt": list(serials), "tekst": text})
+    window.workspace.edited.emit(before)
 
 
 def outline(window, serial: int) -> QgsGeometry:
-    document = window.session.document
-    return window._layers.outline(document.groups.index(document.by_serial[serial]))
+    document = window.workspace.session.document
+    return window.workspace.layers.outline(document.groups.index(document.by_serial[serial]))
 
 
 def surfaces(window) -> list[int]:
-    return [group.serial for group in window.session.document.groups if group.name == "FLATE"]
+    return [group.serial for group in window.workspace.session.document.groups if group.name == "FLATE"]
 
 
 def test_formed_data_can_be_seen_without_surfaces_and_back(window):
-    before, document = drawn(window), window.session.document
-    assert "Flater" in before and not window._layers.fysak
+    before, document = drawn(window), window.workspace.session.document
+    assert "Flater" in before and not window.workspace.layers.fysak
     QTest.keyClick(window.canvas, Qt.Key.Key_Ooblique)
-    assert window._layers.unformed and window._layers.fysak
+    assert window.workspace.layers.unformed and window.workspace.layers.fysak
     assert "Flater" not in drawn(window) and "Signaturer uten flater" in drawn(window)
-    assert window._layers.places.layer.featureCount() == 3 == len(areas(window))
-    assert window.canvas.canvasColor().name() == style.FYSAK_CANVAS and window._layers.strokes
-    window._unformed.trigger()
-    assert drawn(window) == before and not window._layers.fysak
-    assert window.session.document is document and not window.session.can_undo
+    assert window.workspace.layers.places.layer.featureCount() == 3 == len(areas(window))
+    assert window.canvas.canvasColor().name() == style.FYSAK_CANVAS and window.workspace.layers.strokes
+    window.view.unformed.trigger()
+    assert drawn(window) == before and not window.workspace.layers.fysak
+    assert window.workspace.session.document is document and not window.workspace.session.can_undo
 
 
 def test_the_view_without_surfaces_follows_changes(window):
-    window._unformed.trigger()
+    window.view.unformed.trigger()
     click(window, 6600050, 100050)
     assert "Flate 5" in shown(window)
     QTest.keyClick(window.canvas, Qt.Key.Key_3)
-    key = {f["serie"]: f["stil"] for f in window._layers.places.layer.getFeatures()}[5]
+    key = {f["serie"]: f["stil"] for f in window.workspace.layers.places.layer.getFeatures()}[5]
     assert key.startswith("6-") and message(window).startswith("Flate 5 er endret")
-    window._unformed.trigger()
-    assert {f["serie"]: f["stil"] for f in window._layers.signs.layer.getFeatures()}[5] == key
-    window.undo()
-    assert {f["serie"]: f["stil"] for f in window._layers.signs.layer.getFeatures()}[5] != key
+    window.view.unformed.trigger()
+    assert {f["serie"]: f["stil"] for f in window.workspace.layers.signs.layer.getFeatures()}[5] == key
+    window.editing.undo()
+    assert {f["serie"]: f["stil"] for f in window.workspace.layers.signs.layer.getFeatures()}[5] != key
 
 
 def test_only_boundaries_goes_before_the_view_without_surfaces(window):
-    window._unformed.trigger()
-    window._plain.trigger()
-    assert drawn(window) == ["Grenser"] and not window._unformed.isEnabled() and not window._signs.isEnabled()
-    window._plain.trigger()
-    assert "Flater" not in drawn(window) and window._unformed.isEnabled()
+    window.view.unformed.trigger()
+    window.view.plain.trigger()
+    assert drawn(window) == ["Grenser"] and not window.view.unformed.isEnabled() and not window.view.signs.isEnabled()
+    window.view.plain.trigger()
+    assert "Flater" not in drawn(window) and window.view.unformed.isEnabled()
 
 
 def test_dissolving_and_forming_shows_the_surfaces_again(window):
-    window._unformed.trigger()
-    window._form.trigger()
-    assert areas(window) == {} and not window._unformed.isEnabled() and not window._unformed.isChecked()
-    window._form.trigger()
-    assert "Flater" in drawn(window) and window._unformed.isEnabled()
+    window.view.unformed.trigger()
+    window.editing.form.trigger()
+    assert areas(window) == {} and not window.view.unformed.isEnabled() and not window.view.unformed.isChecked()
+    window.editing.form.trigger()
+    assert "Flater" in drawn(window) and window.view.unformed.isEnabled()
 
 
 def test_signatures_can_be_hidden(window):
     assert "Signaturer" in drawn(window)
-    window._signs.trigger()
+    window.view.signs.trigger()
     assert "Signaturer" not in drawn(window)
-    window._signs.trigger()
+    window.view.signs.trigger()
     assert "Signaturer" in drawn(window)
 
 
 def test_the_signature_is_inside_every_surface(window):
-    for feature in window._layers.signs.layer.getFeatures():
+    for feature in window.workspace.layers.signs.layer.getFeatures():
         assert outline(window, feature["serie"]).contains(feature.geometry())
 
 
@@ -167,7 +167,7 @@ def test_the_measured_text_is_large_enough_for_every_screen(font, size):
 def test_texts_are_whole_and_never_outside_their_surface(window, font, unformed, text):
     write(window, text, *surfaces(window))
     if unformed:
-        window._unformed.trigger()
+        window.view.unformed.trigger()
     seen = set()
     for serial in surfaces(window):
         for scale in (300, 600, 1200, 2500, 5000):
@@ -192,28 +192,28 @@ def test_the_area_stands_between_the_signature_and_the_text(window, font):
 
 def test_the_texts_have_their_own_button(window):
     write(window, "EVE sjekk", 5)
-    window._remarks.trigger()
+    window.view.remarks.trigger()
     assert "Merknader" not in drawn(window) and "Fritekster" in drawn(window)
-    window._texts.trigger()
+    window.view.texts.trigger()
     assert "Fritekster" not in drawn(window)
     # Valgene gjelder også neste gang en fil åpnes.
     assert window.open(FILE) and "Fritekster" not in drawn(window)
-    window._texts.trigger()
+    window.view.texts.trigger()
     assert "Fritekster" in drawn(window)
-    window._unformed.trigger()
+    window.view.unformed.trigger()
     assert "Fritekster uten flater" in drawn(window)
-    window._plain.trigger()
-    assert drawn(window) == ["Grenser"] and not window._texts.isEnabled()
+    window.view.plain.trigger()
+    assert drawn(window) == ["Grenser"] and not window.view.texts.isEnabled()
 
 
 def test_removed_text_leaves_the_map(window):
     write(window, "EVE sjekk", 5)
     write(window, "", 5)
-    assert window._layers.texts.layer.featureCount() == 0
+    assert window.workspace.layers.texts.layer.featureCount() == 0
 
 
 def test_the_expressions_are_valid(window):
-    layers = window._layers
+    layers = window.workspace.layers
     for layer in (
         layers.surfaces,
         layers.signs.layer,
