@@ -91,6 +91,9 @@ class Specification:
     new_point: Mapping[str, str] = field(default_factory=dict)
     """Egenskapene et nytt punkt skal ha i tillegg til klassen, der flatene ikke er dannet."""
     free_text: FreeText | None = None
+    required: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    """Egenskapene hver objekttype må ha i tillegg til klassen. En underegenskap har navnet
+    på den den ligger under foran seg, som ``KVALITET.SYNBARHET``."""
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -154,7 +157,7 @@ def parse_specification(
         raise SpecError(f"Ugyldig YAML: {error}") from None
     optional = {
         "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste",
-        "fritekst",
+        "fritekst", "paakrevd",
     }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
@@ -197,6 +200,7 @@ def parse_specification(
         worklist=_worklist(fields.get("arbeidsliste")),
         new_point=_simple_values(fields.get("nytt_punkt", {}), "nytt_punkt"),
         free_text=_free_text(fields.get("fritekst")),
+        required=_required(fields.get("paakrevd", {})),
     )
 
 
@@ -217,6 +221,18 @@ def _free_text(data: Any) -> FreeText | None:
     if not all(isinstance(value, str) for value in fields.values()):
         raise SpecError("fritekst: egenskap, objekttype og etter må være navn")
     return FreeText(fields["egenskap"].upper(), fields["objekttype"], fields["etter"].upper())
+
+
+def _required(data: Any) -> dict[str, tuple[str, ...]]:
+    if not isinstance(data, dict) or not all(isinstance(names, list) for names in data.values()):
+        raise SpecError("paakrevd må ha en liste med egenskaper for hver objekttype")
+    required = {str(kind): tuple(str(name).upper() for name in names) for kind, names in data.items()}
+    for kind, names in required.items():
+        if len({name.rpartition(".")[2] for name in names}) < len(names):
+            raise SpecError(f"paakrevd: {kind} har en egenskap flere ganger")
+        if any(name.count(".") > 1 for name in names):
+            raise SpecError(f"paakrevd: {kind} kan bare ha ett nivå med underegenskaper")
+    return required
 
 
 def _new_boundary(data: Any) -> NewBoundary | None:

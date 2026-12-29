@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
+from .details import set_details
 from .form import dissolve_surfaces, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
@@ -64,6 +65,18 @@ def register(registry: Registry) -> None:
             (
                 Parameter("objekt", int, "serienumrene til flatene", count=None),
                 Parameter("tekst", str, "friteksten, eller tom tekst for å fjerne den"),
+            ),
+            uses_specification=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "påkrevd",
+            "sett påkrevde egenskaper, som datoer og avgrensningstype, også der de mangler",
+            write_details,
+            (
+                Parameter("objekt", int, "serienumrene til objektene", count=None),
+                Parameter("sett", str, "nye verdier", count=None, labels=("NAVN=VERDI",)),
             ),
             uses_specification=True,
         )
@@ -191,6 +204,15 @@ def write_text(
     if not specification or not specification.free_text:
         raise SosiError("Fritekst krever en spesifikasjon med fritekst")
     return ToolResult(set_free_text(document, objekt, specification.free_text, tekst))
+
+
+def write_details(
+    document: Document, objekt: list[int], sett: list[str], specification: Specification | None
+) -> ToolResult:
+    """Bare det brukeren har valgt blir satt, så objektene får ikke fotodatoen i tillegg."""
+    if not specification or not specification.required:
+        raise SosiError("Krever en spesifikasjon med påkrevde egenskaper")
+    return ToolResult(set_details(document, objekt, _values(sett), specification))
 
 
 def split(

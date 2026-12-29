@@ -4,6 +4,7 @@ import gc
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 import weakref
 from datetime import date
@@ -282,12 +283,20 @@ def click(window, n, e, key=Qt.KeyboardModifier.NoModifier):
 
 
 def choices(window) -> list[str]:
-    return [c.currentText() or c.placeholderText() for c in window._surface.editor.choices.values()]
+    """Det listene viser, uten koden i parentes bak."""
+    return [(c.currentText() or c.placeholderText()).partition(" (")[0] for c in window._surface.editor.choices.values()]
+
+
+def test_lists_show_the_code_after_the_name(window, only_areas):
+    assert window.open(only_areas)
+    click(window, 6600050, 100030)
+    shown = [choice.currentText() for choice in window._surface.editor.choices.values()]
+    assert shown == ["Fulldyrka jord (21)", "Ikke relevant (98)", "Ikke relevant (98)", "Jorddekt (44)"]
 
 
 def choose(window, name: str, text: str):
     choice = window._surface.editor.choices[name]
-    index = choice.findText(text)
+    index = choice.findText(f"{text} (", Qt.MatchFlag.MatchStartsWith)
     assert index >= 0, [choice.itemText(i) for i in range(choice.count())]
     choice.setCurrentIndex(index)
     choice.activated.emit(index)
@@ -444,7 +453,7 @@ def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert not dialog.clear_button.isEnabled()
     dialog.list.setCurrentRow(3)
     choice = dialog.editor.choices["ARSKOGBON"]
-    choice.setCurrentIndex(choice.findText("Høy"))
+    choice.setCurrentIndex(choice.findText("Høy (14)"))
     choice.activated.emit(choice.currentIndex())
     dialog.accept()
     expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
@@ -502,7 +511,7 @@ def test_wheel_does_not_change_properties(window, only_areas):
         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False,
     )  # fmt: skip
     QgsApplication.sendEvent(choice, event)
-    assert choice.currentText() == "Fulldyrka jord" and not window.session.can_undo
+    assert choice.currentText() == "Fulldyrka jord (21)" and not window.session.can_undo
 
 
 def test_surface_without_every_property_is_only_shown(window):
@@ -1458,6 +1467,33 @@ def test_vertices_can_be_hidden_and_still_dragged(window):
     assert window.session.can_undo
     window._vertices.trigger()
     assert color_at(window, 6600060, 100080) == white
+
+
+def test_old_drawing_does_not_replace_a_changed_layer(window):
+    vertex, white = (6600060, 100099), (255, 255, 255)
+    window._remarks.setChecked(False)
+    window._remarks_changed()
+    assert color_at(window, *vertex) == white
+    canvas, drawn = window.canvas, []
+    canvas.mapCanvasRefreshed.connect(lambda: drawn.append(True))
+    canvas.clearCache()
+    canvas.refresh()
+    while not canvas.isDrawing():
+        QgsApplication.processEvents()
+    window._vertices.trigger()
+    # Uten hendelser fra klokker blir den gamle tegningen ferdig før den nye kan begynne.
+    drawn.clear()
+    limit = time.monotonic() + 10
+    while not drawn and time.monotonic() < limit:
+        QgsApplication.sendPostedEvents()
+        time.sleep(0.001)
+    assert drawn
+    assert color_at(window, *vertex) != white
+    # Laget skal ikke bli tegnet om og om igjen. Kartet kan tegnes av andre grunner, som ny størrelse.
+    again = []
+    window._layers.curves.repaintRequested.connect(lambda *_: again.append(True))
+    QTest.qWait(200)
+    assert not again
 
 
 def press(edit, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
