@@ -173,6 +173,8 @@ def _palette(theme: Theme) -> QPalette:
         palette.setColor(target, QColor(color))
     for target in (role.WindowText, role.Text, role.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, target, QColor(theme.disabled))
+    # Qt tegner en skygge i denne fargen under grå tekst i menyene. Den skal ikke synes.
+    palette.setColor(QPalette.ColorGroup.Disabled, role.Light, QColor(theme.panel))
     return palette
 
 
