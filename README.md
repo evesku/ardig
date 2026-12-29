@@ -38,6 +38,26 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 
 «Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
+### Data uten flater
+
+Filer med bare grenser og punkt, der hvert punkt har egenskapene til området det ligger i, kan åpnes og redigeres uten å danne flater først. Da tegnes grensene og punktene etter reglene i FYSAK for AR5, på grå bakgrunn. Tegnforklaringen viser strekene som er i bruk.
+
+- **Endre klassen:** Klikk på et punkt for å velge det. Panelet, hurtigklassene, arbeidslisten og skanningen virker som for flater.
+- **Flytte:** Dra i punktet, eller i et punkt på en grense.
+- **«Ny grense» (G)** tegner en grense. Grensene den møter, deles der. «Tegn om» virker også.
+- **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V.
+- **Delete** sletter grensen eller punktet du har klikket på.
+
+«Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Det blir også meldt når en grense har en løs ende eller ligger oppå en annen. Stedene får en rød ring og står øverst i listen «Merknader», og F8 går til dem. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
+
+Er alle flatene dannet, heter knappen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
+
+Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
+
+Tegnereglene ligger i [fysak.py](src/ardig/fysak.py). Reglene for kontroll etter overlay er ikke med.
+
+### Resten av vinduet
+
 De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
@@ -220,6 +240,25 @@ ardig-sosi ny-flate dinfil.sos ny.sos --linje 6600020 100020 6600020 100040 6600
 - Det som stikker utenfor alle flatene blir ikke med.
 - Den nye flaten får egenskapene til flaten den tar mest av, men uten `IDENT`.
 
+`dann-flater` lager flater av grensene og punktene i en fil uten flater, og `fjern-flater` gjør det motsatte:
+
+```
+ardig-sosi dann-flater uten.sos med.sos
+ardig-sosi fjern-flater med.sos uten.sos
+```
+
+- Et punkt blir en flate når det er alene i området og har `ARTYPE`. Serienummeret og egenskapene er de samme.
+- Flater som finnes fra før, beholdes. Områdene som ikke kan bli flater, blir listet opp med koordinater.
+
+`ny-grense`, `nytt-punkt`, `flytt-punkt` og `slett` endrer data uten flater. En ny grense får også egenskapene under `uten_flate` i `ny_grense`, og et nytt punkt får dem under `nytt_punkt`:
+
+```yaml
+ny_grense:
+  egenskaper: {OBJTYPE: ArealressursGrense}
+  uten_flate: {OPPHAV: nibio}
+nytt_punkt: {OBJTYPE: ArealressursFlate, OPPHAV: nibio}
+```
+
 `--registrering` setter faste verdier på de samme objektene som fotodatoen:
 
 ```
@@ -248,7 +287,7 @@ I kartvinduet ligger verktøyene under knappen «Utvidelser» øverst til høyre
 
 Sted og linje festes til punkt på grensene like ved. Med `ny grense` festes bare endene, og endringen vises for hvert klikk. Skjemaet er åpent etter kjøringen, så verktøyet kan brukes på neste objekt. Du kan angre som ellers, og gi verktøyet en egen hurtigtast. Når du starter vinduet med `--utvidelse FIL`, blir filen bare lastet den ene gangen.
 
-ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre`, `del`, `slå-sammen`, `tegn-om` og `ny-flate` er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
+ARDig kontrollerer det et verktøy har endret. Feil i geometrien blir alltid avvist, regelbrudd blir avvist når en spesifikasjon er valgt, og funn fra kontroller blir bare vist. `flytt`, `endre`, `del`, `slå-sammen`, `tegn-om`, `ny-flate` og verktøyene for data uten flater er selv laget med dette API-et, se [builtin.py](src/ardig/builtin.py).
 
 [Eksempelet](examples/ardig-smaflater/ardig_smaflater.py) har én kontroll og ett verktøy. Prøv det uten å installere det:
 
@@ -271,6 +310,7 @@ Installerte pakker blir funnet automatisk gjennom inngangspunktet `ardig.extensi
 ## Begrensninger
 
 - Kartvinduet kan flytte punkt, tegne om grenser, lage nye flater, dele og slå sammen flater, og endre egenskapene til én flate om gangen. Nye kontroller og funn fra utvidelser vises når noe endres, men ikke som omriss i kartet.
+- Egenskapene til en grense, for eksempel avgrensningstypen, kan ikke endres i kartvinduet, bare med `endre`.
 - Bare `.KURVE` og `.LINJE` kan redigeres. Buer og andre kurvetyper gir en feilmelding.
 - Kurver med høyder (`..NØH`) kan ikke deles eller tegnes om.
 - `endre` kan bare gi ny verdi til egenskaper som finnes på objektet og har én verdi.

@@ -23,12 +23,25 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
+from .. import fysak
 from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
-from ..topology import CURVES, Problem, ring_coordinates, surface_area
-from .style import area_label, area_labeling, curve_renderer, remark_symbol, surface_renderer
+from ..topology import CURVES, Problem, is_area_point, ring_coordinates, surface_area
+from .style import (
+    area_label,
+    area_labeling,
+    curve_renderer,
+    load_sign_font,
+    note_labeling,
+    point_renderer,
+    remark_symbol,
+    sign_places,
+    surface_renderer,
+)
 
-TYPE_FIELD, AREA_FIELD = 1, 2
+TYPE_FIELD, AREA_FIELD, STYLE_FIELD, FIRST_NOTE = 1, 2, 3, 4
+SIGN_ROOM = 2.5
+"""Hvor langt fra midten av et tegn et klikk treffer punktet, i millimeter."""
 
 
 class DocumentLayers:
@@ -43,6 +56,7 @@ class DocumentLayers:
         self._origin = tuple(map(float, document.origin))
         self.surfaces = _layer("Flater", "Polygon", document)
         self.curves = _layer("Grenser", "LineString", document)
+        self.points = _layer("Punkt uten flate", "Point", document)
         self.marked = _layer("Merknader", "Polygon", document)
         self.marked.setRenderer(QgsSingleSymbolRenderer(remark_symbol()))
         self.area_types = {
@@ -50,29 +64,72 @@ class DocumentLayers:
         }
         self.surfaces.setRenderer(surface_renderer(self.area_types))
         self.surfaces.setLabeling(area_labeling("areal"))
-        self.curves.setRenderer(curve_renderer())
+        self._show_vertices = True
+        self._strokes: dict[str, tuple[fysak.Stroke, ...]] = {}
+        self._signs: dict[str, tuple[fysak.Sign, ...]] = {}
+        load_sign_font()
+        self.points.setLabeling(note_labeling())
+        self.points.setLabelsEnabled(True)
         self._surface_groups: dict[int, int] = {}
+        self._point_groups: dict[int, int] = {}
         self._marked: dict[int, int] = {}
         self.hidden = 0
         """Antall flater som ikke kan tegnes, for eksempel fordi de har buer."""
-        for layer, names in ((self.surfaces, {"FLATE"}), (self.curves, CURVES)):
-            indexes = [index for index, group in enumerate(document.groups) if group.name in names]
+        kinds = [self._layer_of(document, index) for index in range(len(document.groups))]
+        for layer in (self.surfaces, self.curves, self.points):
+            indexes = [index for index, kind in enumerate(kinds) if kind is layer]
             self._add(layer, document, indexes)
             layer.dataProvider().createSpatialIndex()
             layer.updateExtents()
+        self.fysak = self._without_surfaces
+        """Om grensene har strekene fra FYSAK. Det har de når de fleste flatene ikke er dannet."""
+        self._style_curves()
+        self._style_points()
         self._mark(document, range(len(document.groups)))
+
+    def _layer_of(self, document: Document, index: int) -> QgsVectorLayer | None:
+        """Laget gruppen hører til i."""
+        group = document.groups[index] if index < len(document.groups) else None
+        if group is None:
+            return None
+        if group.name == "FLATE":
+            return self.surfaces
+        if group.name in CURVES:
+            return self.curves
+        return self.points if is_area_point(group) else None
+
+    @property
+    def _without_surfaces(self) -> bool:
+        return self.points.featureCount() > self.surfaces.featureCount() or not self.surfaces.featureCount()
+
+    def _style_curves(self) -> None:
+        self.curves.setRenderer(curve_renderer(self._show_vertices, self._strokes if self.fysak else None))
+
+    def _style_points(self) -> None:
+        self.points.setRenderer(point_renderer(self._signs))
+
+    def show_vertices(self, on: bool) -> None:
+        self._show_vertices = on
+        self._style_curves()
+        self.curves.triggerRepaint()
+
+    @property
+    def strokes(self) -> list[fysak.Stroke]:
+        """Strekene grensene er tegnet med, når det er etter reglene i FYSAK."""
+        used = {stroke for strokes in self._strokes.values() for stroke in strokes} if self.fysak else set()
+        return [stroke for stroke in fysak.STROKES if stroke in used]
 
     @property
     def all(self) -> list[QgsVectorLayer]:
         """Alle lagene, øverste først."""
-        return [self.marked, self.curves, self.surfaces]
+        return [self.marked, self.points, self.curves, self.surfaces]
 
     def _add(self, layer: QgsVectorLayer, document: Document, indexes: list[int]) -> None:
         features, fields = [], layer.fields()
         for index in indexes:
             group = document.groups[index]
             feature = QgsFeature(fields)
-            feature.setAttributes([group.serial, object_value(group, "ARTYPE") or "", self._area(document, index)])
+            feature.setAttributes([group.serial, *self._attributes(document, index).values()])
             geometry = self._geometry(document, index)
             if geometry is None:
                 self.hidden += group.name == "FLATE"
@@ -84,39 +141,53 @@ class DocumentLayers:
             raise RuntimeError("Kartlaget kunne ikke fylles")
         for index, feature in zip(indexes, added):
             self._features[index] = (layer, feature.id())
-        self._surface_groups |= {
-            feature.id(): index for index, feature in zip(indexes, added) if layer is self.surfaces
-        }
+        groups = {self.surfaces.id(): self._surface_groups, self.points.id(): self._point_groups}.get(layer.id())
+        if groups is not None:
+            groups |= {feature.id(): index for index, feature in zip(indexes, added)}
+
+    def _attributes(self, document: Document, index: int) -> dict[int, str]:
+        """Verdiene i feltene etter serienummeret."""
+        group = document.groups[index]
+        style, notes = "", {}
+        if group.name in CURVES:
+            strokes = fysak.curve_strokes(group)
+            style = " ".join(str(fysak.STROKES.index(stroke)) for stroke in strokes)
+            self._strokes.setdefault(style, strokes)
+        elif group.name != "FLATE":
+            signs, notes = fysak.point_signs(group), fysak.point_notes(group)
+            style = " ".join(f"{sign.text}-{'-'.join(map(str, sign.color))}-{sign.size:g}" for sign in signs) or "?"
+            self._signs.setdefault(style, signs)
+        kind = object_value(group, "ARTYPE") or ""
+        values = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index), STYLE_FIELD: style}
+        return values | {FIRST_NOTE + i: notes.get(name, "") for i, name in enumerate(fysak.NOTES)}
 
     def _remove(self, layer: QgsVectorLayer, indexes: list[int]) -> None:
         features = [self._features.pop(index)[1] for index in indexes]
         layer.dataProvider().deleteFeatures(features)
         for index, feature in zip(indexes, features):
-            self._surface_groups.pop(feature, None) if layer is self.surfaces else None
+            if layer is not self.curves:
+                (self._surface_groups if layer is self.surfaces else self._point_groups).pop(feature, None)
             self.areas.pop(index, None)
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
         """Tegn gruppene med disse numrene på nytt. Noen av dem kan være nye eller fjernet."""
-        names = {
-            index: document.groups[index].name if index < len(document.groups) else "" for index in groups
-        }
+        kinds = {index: self._layer_of(document, index) for index in groups}
         self._mark(document, groups)
         new_types: set[str] = set()
-        for layer in (self.surfaces, self.curves):
+        known = len(self._strokes), len(self._signs)
+        for layer in (self.surfaces, self.curves, self.points):
             changed, values = {}, {}
-            kinds = {"FLATE"} if layer is self.surfaces else CURVES
             drawn = [index for index in groups if self._features.get(index, (None,))[0] is layer]
-            removed = [index for index in drawn if names[index] not in kinds]
-            added = [index for index in groups if index not in self._features and names[index] in kinds]
+            removed = [index for index in drawn if kinds[index] is not layer]
+            added = [index for index in groups if index not in self._features and kinds[index] is layer]
             if removed:
                 self._remove(layer, removed)
             for index in drawn:
                 if index in self._features:
                     feature = self._features[index][1]
                     changed[feature] = self._geometry(document, index) or QgsGeometry()
-                    kind = object_value(document.groups[index], "ARTYPE") or ""
-                    values[feature] = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index)}
-                    new_types |= {kind} - self.area_types if layer is self.surfaces else set()
+                    values[feature] = self._attributes(document, index)
+                    new_types |= {values[feature][TYPE_FIELD]} - self.area_types if layer is self.surfaces else set()
             if added:
                 self._add(layer, document, added)
                 if layer is self.surfaces:
@@ -124,13 +195,18 @@ class DocumentLayers:
                     new_types |= drawn_types - self.area_types
             if changed or removed or added:
                 layer.dataProvider().changeGeometryValues(changed)
-                if layer is self.surfaces:
-                    layer.dataProvider().changeAttributeValues(values)
+                layer.dataProvider().changeAttributeValues(values)
                 layer.updateExtents()
                 layer.triggerRepaint()
         if new_types:
             self.area_types |= new_types
             self.surfaces.setRenderer(surface_renderer(self.area_types))
+        if self.fysak != self._without_surfaces or self.fysak and len(self._strokes) > known[0]:
+            self.fysak = self._without_surfaces
+            self._style_curves()
+            self.curves.triggerRepaint()
+        if len(self._signs) > known[1]:
+            self._style_points()
 
     def _mark(self, document: Document, groups: Iterable[int]) -> None:
         """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
@@ -140,11 +216,11 @@ class DocumentLayers:
         old = {self._marked.pop(index) for index in groups if index in self._marked}
         for index in groups:
             self.remarks.pop(index, None)
-        surfaces = [i for i in groups if i < len(document.groups) and document.groups[i].name == "FLATE"]
+        surfaces = [i for i in groups if self._layer_of(document, i) in (self.surfaces, self.points)]
         for index in surfaces:
             if found := self._specification.check_group(document, document.groups[index]):
                 self.remarks[index] = found
-        new = [index for index in surfaces if index in self.remarks]
+        new = [i for i in surfaces if i in self.remarks and document.groups[i].name == "FLATE"]
         features = []
         for index in new:
             feature = QgsFeature(self.marked.fields())
@@ -172,6 +248,31 @@ class DocumentLayers:
             if feature.geometry().contains(point):
                 return self._surface_groups[feature.id()]
         return None
+
+    def area_point_at(self, place: QgsPointXY, millimetre: float) -> int | None:
+        """Gruppenummeret til punktet med signaturen på dette stedet. ``millimetre`` er lengden i kartet."""
+        room = SIGN_ROOM * millimetre
+        area = QgsRectangle(place, place)
+        area.grow(room)
+        area.setXMinimum(area.xMinimum() - 20 * millimetre)
+        best, found = room, None
+        for feature in self.points.getFeatures(QgsFeatureRequest(area)):
+            point = feature.geometry().asPoint()
+            for right in sign_places(self._signs[feature["stil"]]) or [0.0]:
+                distance = place.distance(point.x() + right * millimetre, point.y())
+                if distance < best:
+                    best, found = distance, self._point_groups[feature.id()]
+        return found
+
+    def area_point_near(self, place: QgsPointXY, reach: float) -> int | None:
+        """Gruppenummeret til punktet som er nærmest stedet, innenfor avstanden."""
+        area = QgsRectangle(place, place)
+        area.grow(reach)
+        near = {
+            self._point_groups[feature.id()]: feature.geometry().asPoint().distance(place)
+            for feature in self.points.getFeatures(QgsFeatureRequest(area))
+        }
+        return min(near, key=near.__getitem__, default=None)
 
     def surface_along(self, line: list[QgsPointXY]) -> int | None:
         """Gruppenummeret til flaten den største delen av linjen ligger i."""
@@ -224,10 +325,13 @@ class DocumentLayers:
     def _geometry(self, document: Document, index: int) -> QgsGeometry | None:
         group = document.groups[index]
         try:
+            if is_area_point(group):
+                north, east = document.to_world(group.coordinates[0])
+                return QgsGeometry.fromPointXY(QgsPointXY(float(east), float(north)))
             if group.name != "FLATE":
                 return QgsGeometry(self._line(group.coordinates))
             outer, *holes = (self._line(ring_coordinates(document, ring)) for ring in group.rings)
-        except (SosiError, ValueError):
+        except (SosiError, ValueError, IndexError):
             return None
         polygon = QgsPolygon()
         polygon.setExteriorRing(outer)
@@ -243,7 +347,9 @@ class DocumentLayers:
 
 
 def _layer(name: str, geometry: str, document: Document) -> QgsVectorLayer:
-    layer = QgsVectorLayer(f"{geometry}?field=serie:integer&field=artype:string&field=areal:string", name, "memory")
+    names = ("artype", "areal", "stil", *fysak.NOTES)
+    fields = "".join(f"&field={field}:string" for field in names)
+    layer = QgsVectorLayer(f"{geometry}?field=serie:integer{fields}", name, "memory")
     layer.setCrs(reference_system(document))
     return layer
 

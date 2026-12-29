@@ -2,7 +2,8 @@
 
 Kartet er delt i små celler, og en celle er sett når den har vært i en rute.
 Derfor kan målestokken byttes underveis. Bare cellene som ligger inne i flatene
-er med, så tomme steder i ytterkanten hoppes over.
+er med, så tomme steder i ytterkanten hoppes over. Er ikke alle flatene dannet,
+regnes alt mellom de ytterste grensene i hver rad med.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from math import ceil, floor
 from typing import Any
 
 from .sosi import Document
-from .topology import CURVES
+from .topology import CURVES, is_area_point
 
 CELLS = 250
 """Antall celler langs den lengste siden av kartet."""
@@ -153,17 +154,20 @@ def _frame(document: Document) -> tuple[float, float, float, int, int]:
 def _covered(
     document: Document, north: float, west: float, size: float, rows: int, columns: int
 ) -> frozenset[Cell]:
-    """Cellene med midten inne i en flate.
+    """Cellene med midten inne i en flate, eller mellom grensene når flater mangler.
 
     Kurvene med flate på bare én side er ytterkanten av det kartlagte området.
     """
+    loose = any(is_area_point(group) for group in document.groups)
+    if loose:
+        curves = [group for group in document.groups if group.name in CURVES]
+    else:
+        edges = [serial for serial, surfaces in document.surfaces_by_curve.items() if len(surfaces) == 1]
+        curves = [document.by_serial[serial] for serial in edges if serial in document.by_serial]
     unit = float(document.unit)
     origin_n, origin_e = map(float, document.origin)
     crossings: list[list[float]] = [[] for _ in range(rows)]
-    for serial, surfaces in document.surfaces_by_curve.items():
-        curve = document.by_serial.get(serial)
-        if len(surfaces) != 1 or curve is None:
-            continue
+    for curve in curves:
         points = [(origin_n + n * unit, origin_e + e * unit) for n, e in curve.coordinates]
         for (a_n, a_e), (b_n, b_e) in zip(points, points[1:]):
             if a_n > b_n:
@@ -177,6 +181,8 @@ def _covered(
     cells = set()
     for row, places in enumerate(crossings):
         places.sort()
+        if loose:
+            places = places[:1] + places[-1:]
         for start, stop in zip(places[::2], places[1::2]):
             first, last = ceil((start - west) / size - 0.5), floor((stop - west) / size - 0.5)
             cells |= {(row, column) for column in range(max(first, 0), min(last, columns - 1) + 1)}

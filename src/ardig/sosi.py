@@ -330,17 +330,22 @@ class Document:
         return result
 
     def rewrite(
-        self, texts: Mapping[int, str], added: Iterable[str] = (), removed: Iterable[int] = ()
+        self,
+        texts: Mapping[int, str],
+        added: Iterable[str] = (),
+        removed: Iterable[int] = (),
+        converted: bool = False,
     ) -> Document:
         """Bytt ut hele teksten til grupper, legg til nye rett før .SLUTT, og fjern andre.
 
-        Navn og serienummer på gruppene som finnes kan ikke endres. De beholder
+        Navn og serienummer på gruppene som finnes kan ikke endres. Med
+        ``converted`` kan et punkt likevel bli en flate, eller omvendt. De beholder
         også gruppenummeret sitt, og derfor blir REMOVED stående der en gruppe
         er fjernet, til filen leses på nytt.
         """
         groups = list(self.groups)
         for index, text in texts.items():
-            groups[index] = _same_group(groups[index], text)
+            groups[index] = _same_group(groups[index], text, converted)
         removed = set(removed)
         for index in removed:
             if groups[index].serial is None:
@@ -356,7 +361,11 @@ class Document:
         serials = {group.serial for group in new}
         if None in serials or len(serials) < len(new) or serials & self.by_serial.keys():
             raise SosiError("Nye grupper må ha egne serienumre")
-        return self._changed(groups, {*texts, *removed, *range(first, first + len(new))})
+        result = self._changed(groups, {*texts, *removed, *range(first, first + len(new))})
+        if converted:
+            # Punkt i flater er ikke med i registeret, så det må bygges på nytt.
+            result._places = _Places(result.groups)
+        return result
 
     def _changed(self, groups: list[Group], changed: Iterable[int]) -> Document:
         """Et dokument der bare gruppene med disse numrene er nye."""
@@ -455,12 +464,16 @@ def parse_group(text: str, line: int = 1) -> Group:
     return groups[0]
 
 
-def _same_group(old: Group, text: str) -> Group:
-    """Den nye utgaven av en gruppe. Navn og serienummer må være som før."""
+def _same_group(old: Group, text: str, converted: bool = False) -> Group:
+    """Den nye utgaven av en gruppe. Navn og serienummer må være som før.
+
+    Med ``converted`` kan et punkt bli en flate, og en flate et punkt.
+    """
     try:
         new = parse_group(text, old.tokens[0].line)
     except SosiError as error:
         raise SosiError(f"{old}: endringen bryter opp gruppen. {error}") from None
-    if (new.name, new.serial) != (old.name, old.serial):
+    same_kind = new.name == old.name or converted and {new.name, old.name} == {"PUNKT", "FLATE"}
+    if not same_kind or new.serial != old.serial:
         raise SosiError(f"{old}: endringen gjelder mer enn verdier")
     return new

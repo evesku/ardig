@@ -58,6 +58,8 @@ class ToolResult:
     messages: tuple[str, ...] = ()
     registered: tuple[int, ...] = ()
     """Serienumrene til objektene som er tegnet eller vurdert på nytt. De får fotodatoen."""
+    places: tuple[tuple[str, tuple[int, int]], ...] = ()
+    """Det som må rettes på steder uten en flate å vise til: meldingen, og nord og øst i filens heltall."""
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,8 @@ class Tool:
     parameters: tuple[Parameter, ...] = ()
     uses_specification: bool = False
     """Om ``run`` også skal få ``specification``, som er None når ingen er valgt."""
+    uses_registration: bool = False
+    """Om ``run`` også skal få ``registration``, med fotodatoen og de faste verdiene et nytt objekt skal ha."""
 
 
 @dataclass(frozen=True)

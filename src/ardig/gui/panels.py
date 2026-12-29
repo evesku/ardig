@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from qgis.core import QgsSymbolLayerUtils
@@ -23,8 +24,9 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..fysak import Stroke
 from .properties_panel import PropertyEditor
-from .style import AREA_TYPES, area_text, surface_symbol
+from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symbol
 
 WIDTH = 320
 HEIGHT, EDITOR_HEIGHT = 204, 304
@@ -66,6 +68,21 @@ def swatch(code: str, ratio: float, size: QSize = QSize(22, 16)) -> QPixmap:
     painter.drawPath(shape)
     painter.end()
     return image
+
+
+def stroke_swatch(stroke: Stroke, ratio: float, size: QSize = QSize(22, 16)) -> QPixmap:
+    """En prøve på streken, med samme bakgrunn som kartet har da."""
+    pixmap = QPixmap(size * ratio)
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(QColor(FYSAK_CANVAS))
+    painter = QPainter(pixmap)
+    pen = QPen(QColor(*stroke.color), max(1.5, stroke.width * 4))
+    pen.setStyle(Qt.PenStyle.DashLine if isinstance(stroke.pattern, tuple) else PEN_STYLES[stroke.pattern])
+    pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+    painter.setPen(pen)
+    painter.drawLine(0, size.height() // 2, size.width(), size.height() // 2)
+    painter.end()
+    return pixmap
 
 
 def _label(name: str, text: str = "") -> QLabel:
@@ -151,13 +168,14 @@ class SurfacePanel(QWidget):
         area: Decimal | None,
         remarks: list[str],
         editing: bool = False,
+        formed: bool = True,
     ) -> None:
         code = values.get("ARTYPE") or ""
         self._hint.hide()
         self._swatch.setPixmap(swatch(code, self.devicePixelRatioF()))
         self._swatch.show()
-        self._title(AREA_TYPES.get(code, (code or "Ukjent arealtype", ""))[0], f"Flate {serial}")
-        self._area.setText(area_text(area) if area is not None else "Uten areal")
+        self._title(AREA_TYPES.get(code, (code or "Ukjent arealtype", ""))[0], f"{'Flate' if formed else 'Punkt'} {serial}")
+        self._area.setText(area_text(area) if area is not None else "Uten areal" if formed else "Ikke dannet")
         self._area.show()
         rows = [
             (label, names[values[key]])
@@ -168,12 +186,12 @@ class SurfacePanel(QWidget):
         self.editor.setVisible(editing)
         self._show_remarks(remarks)
 
-    def show_selection(self, count: int, area: Decimal, with_remarks: int, editing: bool) -> None:
-        """Flere flater som er valgt samtidig, med samlet areal."""
+    def show_selection(self, count: int, area: Decimal | None, with_remarks: int, editing: bool) -> None:
+        """Flere flater som er valgt samtidig, med samlet areal. None når de ikke er dannet."""
         for widget in (self._hint, self._swatch):
             widget.hide()
         self._title(f"{count} flater er valgt", "")
-        self._area.setText(area_text(area))
+        self._area.setText("Ikke dannet" if area is None else area_text(area))
         self._area.show()
         self._fill([])
         self.editor.setVisible(editing)
@@ -297,8 +315,13 @@ class Legend(FittedList):
         self.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-    def fill(self, area_types: set[str]) -> None:
+    def fill(self, area_types: set[str], strokes: Sequence[Stroke] = ()) -> None:
+        """Arealtypene, og strekene når grensene er tegnet som i FYSAK."""
         self.clear()
+        for stroke in strokes:
+            item = QListWidgetItem(stroke.name)
+            item.setData(Qt.ItemDataRole.DecorationRole, stroke_swatch(stroke, self.devicePixelRatioF()))
+            self.addItem(item)
         for code, (label, _) in AREA_TYPES.items():
             if code in area_types:
                 item = QListWidgetItem(label)

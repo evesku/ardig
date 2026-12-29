@@ -44,6 +44,8 @@ class ToolRun:
     """Alt som er galt med objektene verktøyet påvirket."""
     affected: frozenset[int] | None
     """Numrene på gruppene verktøyet påvirket. None betyr at alle kan være påvirket."""
+    places: tuple[tuple[str, tuple[int, int]], ...] = ()
+    """Det som må rettes på steder uten en flate å vise til, se ``ToolResult``."""
 
 
 def evaluate(
@@ -84,12 +86,15 @@ def sketch_tool(
     document: Document,
     values: Mapping[str, Any],
     specification: Specification | None = None,
+    registration: Mapping[str, str] | None = None,
 ) -> ToolResult:
     """Kjør et verktøy uten å kontrollere resultatet. Det er raskere, og bare til visning."""
     tool = registry.tools[name]
     arguments = {key.replace("-", "_"): value for key, value in values.items()}
     if tool.uses_specification:
         arguments["specification"] = specification
+    if tool.uses_registration:
+        arguments["registration"] = registration or {}
     try:
         return tool.run(document, **arguments)
     except (SosiError, EditRejected, ExtensionError):
@@ -121,12 +126,13 @@ def run_tool(
     kontrolleres og angres samlet.
     """
     values_to_set = registration_values(specification, photo_date, registration or {})
-    after, messages, registered = document, [], []
+    after, messages, registered, places = document, [], [], []
     for step in (values, *more):
-        result = sketch_tool(registry, name, after, step, specification)
+        result = sketch_tool(registry, name, after, step, specification, values_to_set)
         after = result.document
         messages += result.messages
         registered += result.registered
+        places += result.places
     if values_to_set:
         after = set_registration(document, after, registered, values_to_set)
     affected = affected_groups(document, after)
@@ -149,7 +155,12 @@ def run_tool(
     if difference.geometry:
         raise EditRejected(list(difference.geometry))
     return ToolRun(
-        after, tuple(messages), difference, new, None if affected is None else frozenset(affected)
+        after,
+        tuple(messages),
+        difference,
+        new,
+        None if affected is None else frozenset(affected),
+        tuple(places),
     )
 
 

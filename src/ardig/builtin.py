@@ -9,7 +9,9 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
+from .form import dissolve_surfaces, form_surfaces
 from .island import add_surface
+from .loose import add_boundary, add_point, delete_objects, move_area_point
 from .merge import merge_surfaces
 from .properties import set_properties
 from .redraw import redraw_boundary
@@ -100,6 +102,50 @@ def register(registry: Registry) -> None:
             uses_specification=True,
         )
     )
+    registry.add_tool(Tool("dann-flater", "dann flater av grenser og punkt med egenskaper", form))
+    registry.add_tool(Tool("fjern-flater", "gjør flatene om til punkt med de samme egenskapene", dissolve))
+    registry.add_tool(
+        Tool(
+            "ny-grense",
+            "tegn en grense der flatene ikke er dannet",
+            boundary,
+            (Parameter("linje", number, "punktene på grensen", count=None, labels=("NORD ØST",)),),
+            uses_specification=True,
+            uses_registration=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "nytt-punkt",
+            "sett et punkt med egenskaper der flatene ikke er dannet",
+            point,
+            (
+                Parameter("sted", number, "plassen", count=2, labels=("NORD", "ØST")),
+                Parameter("sett", str, "egenskapene", count=None, labels=("NAVN=VERDI",)),
+            ),
+            uses_specification=True,
+            uses_registration=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "flytt-punkt",
+            "flytt et punkt med egenskaper",
+            shift,
+            (
+                Parameter("punkt", int, "serienummeret til punktet"),
+                Parameter("til", number, "ny plass", count=2, labels=("NORD", "ØST")),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "slett",
+            "slett grenser og punkt som ikke hører til en flate",
+            delete,
+            (Parameter("objekt", int, "serienumrene til objektene", count=None),),
+        )
+    )
     for name, factory in BUILT_IN_RULE_TYPES.items():
         registry.add_rule_type(name, factory)
     for name, source in built_in_specifications().items():
@@ -120,14 +166,7 @@ def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> Tool
 
 
 def edit(document: Document, objekt: int | list[int], sett: list[str]) -> ToolResult:
-    values: dict[str, str] = {}
-    for pair in sett:
-        name, equals, value = pair.partition("=")
-        if not name or not equals:
-            raise SosiError(f"{pair} må skrives som NAVN=VERDI")
-        if name in values:
-            raise SosiError(f"{name} er oppgitt flere ganger")
-        values[name] = value
+    values = _values(sett)
     serials = (objekt,) if isinstance(objekt, int) else tuple(objekt)
     return ToolResult(set_properties(document, serials, values).document, registered=serials)
 
@@ -189,6 +228,85 @@ def island(
         tuple(messages),
         (result.surface, *result.boundaries),
     )
+
+
+def form(document: Document) -> ToolResult:
+    result = form_surfaces(document)
+    messages = [f"{_count(len(result.formed), 'flate')} er dannet"]
+    if result.cut:
+        messages.append(f"{_count(len(result.cut), 'grense')} er delt der de møter andre")
+    messages += (f"{place.message}, ved {_place(document, place.ne)}" for place in result.places)
+    return ToolResult(result.document, tuple(messages), places=tuple((p.message, p.ne) for p in result.places))
+
+
+def dissolve(document: Document) -> ToolResult:
+    result, serials = dissolve_surfaces(document)
+    return ToolResult(result, (f"{_count(len(serials), 'flate')} er gjort om til punkt",))
+
+
+def boundary(
+    document: Document,
+    linje: list[Decimal],
+    specification: Specification | None,
+    registration: Mapping[str, str],
+) -> ToolResult:
+    if not specification or not specification.new_boundary:
+        raise SosiError("En ny grense krever en spesifikasjon med ny_grense")
+    result = add_boundary(document, _line(document, linje), specification.new_boundary, registration)
+    messages = [f"Ny grense: {_list(result.boundaries)}"]
+    if result.cut:
+        messages.append(f"Delte grenser: {_list(result.cut)}")
+    return ToolResult(result.document, (*messages, *_without_date(specification, registration)), result.boundaries)
+
+
+def point(
+    document: Document,
+    sted: list[Decimal],
+    sett: list[str],
+    specification: Specification | None,
+    registration: Mapping[str, str],
+) -> ToolResult:
+    if not specification or not specification.new_point:
+        raise SosiError("Et nytt punkt krever en spesifikasjon med nytt_punkt")
+    properties = {**specification.new_point, **registration, **_values(sett)}
+    if "ARTYPE" not in properties:
+        raise SosiError("Et nytt punkt må ha ARTYPE")
+    result, serial = add_point(document, document.from_world(*sted), properties)
+    return ToolResult(result, (f"Nytt punkt {serial}", *_without_date(specification, registration)), (serial,))
+
+
+def shift(document: Document, punkt: int, til: list[Decimal]) -> ToolResult:
+    return ToolResult(move_area_point(document, punkt, document.from_world(*til)), (f"Punkt {punkt} er flyttet",))
+
+
+def delete(document: Document, objekt: list[int]) -> ToolResult:
+    return ToolResult(delete_objects(document, objekt), (f"Slettet: {_list(tuple(objekt))}",))
+
+
+def _without_date(specification: Specification, registration: Mapping[str, str]) -> list[str]:
+    missing = [name for name in specification.photo_dates if name not in registration]
+    return [f"Uten {' og '.join(missing)}, for fotodatoen er ikke valgt"] if missing else []
+
+
+def _values(pairs: list[str]) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for pair in pairs:
+        name, equals, value = pair.partition("=")
+        if not name or not equals:
+            raise SosiError(f"{pair} må skrives som NAVN=VERDI")
+        if name in values:
+            raise SosiError(f"{name} er oppgitt flere ganger")
+        values[name] = value
+    return values
+
+
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 'r'}"
+
+
+def _place(document: Document, ne: tuple[int, int]) -> str:
+    north, east = document.to_world(ne)
+    return f"{north:.2f} {east:.2f}"
 
 
 def _with_class(document: Document, serial: int, values: Mapping[str, str] | None) -> Document:

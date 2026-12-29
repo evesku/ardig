@@ -1,4 +1,4 @@
-"""Dra i et punkt på en grense, med kontroll mens musen beveger seg."""
+"""Dra i et punkt på en grense, eller et punkt med egenskaper, med kontroll mens musen beveger seg."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from qgis.PyQt.QtGui import QColor
 from ..evaluation import FAILURES, ToolRun
 from ..session import Session
 from ..topology import CURVES, EditRejected
+from .layers import DocumentLayers
 from .vertices import VertexFinder
 
 REACH = 10  # piksler
@@ -36,10 +37,11 @@ class MoveTool(QgsMapTool):
         canvas: QgsMapCanvas,
         session: Session,
         finder: VertexFinder,
+        layers: DocumentLayers,
         describe: Callable[[ToolRun], str],
     ):
         super().__init__(canvas)
-        self._session, self._finder, self._describe = session, finder, describe
+        self._session, self._finder, self._layers, self._describe = session, finder, layers, describe
         self._grabbed: tuple[int, int] | None = None
         self._panning = False
         self._start: QPoint | None = None
@@ -94,10 +96,10 @@ class MoveTool(QgsMapTool):
             self.cancel()
             self.clicked.emit(event.mapPoint(), bool(event.modifiers() & ADDING))
             return
-        values = self._values(event)
+        action, values = self._action, self._values(event)
         self.cancel()
         try:
-            result = self._session.run("flytt", values)
+            result = self._session.run(action, values)
         except FAILURES as error:
             self.message.emit(f"Ikke flyttet. {_reason(error)}")
         else:
@@ -131,8 +133,21 @@ class MoveTool(QgsMapTool):
         self.deleteLater()
 
     def _hit(self, event: QgsMapMouseEvent) -> tuple[int, int] | None:
-        point = event.mapPoint()
-        return self._finder.nearest(point.y(), point.x(), REACH * self.canvas().mapUnitsPerPixel())
+        """Serienummeret og punktnummeret. Et punkt med egenskaper går foran en grense."""
+        point, reach = event.mapPoint(), REACH * self.canvas().mapUnitsPerPixel()
+        index = self._layers.area_point_near(point, reach)
+        if index is not None:
+            return self._session.document.groups[index].serial, 0
+        return self._finder.nearest(point.y(), point.x(), reach)
+
+    @property
+    def _action(self) -> str:
+        """Verktøyet som flytter det brukeren drar i."""
+        return "flytt-punkt" if self._grabbed_point else "flytt"
+
+    @property
+    def _grabbed_point(self) -> bool:
+        return self._session.document.by_serial[self._grabbed[0]].name == "PUNKT"
 
     def _hover(self, event: QgsMapMouseEvent) -> None:
         found = self._hit(event)
@@ -146,7 +161,7 @@ class MoveTool(QgsMapTool):
 
     def _try(self, event: QgsMapMouseEvent) -> None:
         try:
-            result = self._session.preview("flytt", self._values(event))
+            result = self._session.preview(self._action, self._values(event))
         except FAILURES as error:
             color = REJECTED
             self.message.emit(f"Ikke lov her. {_reason(error)}")
@@ -159,11 +174,8 @@ class MoveTool(QgsMapTool):
     def _values(self, event: QgsMapMouseEvent) -> dict:
         serial, index = self._grabbed
         point = event.mapPoint()
-        return {
-            "kurve": serial,
-            "punkt": index + 1,
-            "til": [Decimal(repr(point.y())), Decimal(repr(point.x()))],
-        }
+        what = {"punkt": serial} if self._grabbed_point else {"kurve": serial, "punkt": index + 1}
+        return {**what, "til": [Decimal(repr(point.y())), Decimal(repr(point.x()))]}
 
     def _draw(self, to: QgsPointXY, color: QColor) -> None:
         """Vis hvor linjene vil gå på alle kurvene som følger med."""
@@ -174,7 +186,7 @@ class MoveTool(QgsMapTool):
             Qt.PenStyle.SolidLine if color is ALLOWED else Qt.PenStyle.DashLine
         )
         part = 0
-        for number in document.groups_at(self._old):
+        for number in () if self._grabbed_point else document.groups_at(self._old):
             curve = document.groups[number]
             if curve.name not in CURVES:
                 continue

@@ -50,6 +50,8 @@ class NewBoundary:
     properties: Mapping[str, str | Mapping[str, str]]
     from_surface: tuple[str, ...] = ()
     """Egenskaper som kopieres fra flaten som deles."""
+    alone: Mapping[str, str] = field(default_factory=dict)
+    """Egenskaper grensen får når det ikke er noen flate å kopiere fra."""
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,8 @@ class Specification:
     registration: tuple[str, ...] = ()
     """Egenskapene som kan få en fast verdi på alt som endres. Verdiene står i ``codes``."""
     worklist: WorklistDefinition | None = None
+    new_point: Mapping[str, str] = field(default_factory=dict)
+    """Egenskapene et nytt punkt skal ha i tillegg til klassen, der flatene ikke er dannet."""
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -137,7 +141,9 @@ def parse_specification(
         data = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
-    optional = {"kilde", "egenskaper", "koder", "ny_grense", "fotodato", "registrering", "arbeidsliste"}
+    optional = {
+        "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste"
+    }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
         raise SpecError("regler må være en liste med minst én regel")
@@ -177,6 +183,7 @@ def parse_specification(
         photo_dates=tuple(str(name).upper() for name in dates),
         registration=registration,
         worklist=_worklist(fields.get("arbeidsliste")),
+        new_point=_simple_values(fields.get("nytt_punkt", {}), "nytt_punkt"),
     )
 
 
@@ -193,7 +200,7 @@ def _worklist(data: Any) -> WorklistDefinition | None:
 def _new_boundary(data: Any) -> NewBoundary | None:
     if data is None:
         return None
-    fields = _fields(data, "ny_grense", {"egenskaper"}, {"fra_flaten"})
+    fields = _fields(data, "ny_grense", {"egenskaper"}, {"fra_flaten", "uten_flate"})
     properties, copied = fields["egenskaper"], fields.get("fra_flaten", [])
     if not isinstance(properties, dict) or not isinstance(copied, list):
         raise SpecError("ny_grense må ha egenskaper med verdier, og fra_flaten må være en liste")
@@ -206,7 +213,14 @@ def _new_boundary(data: Any) -> NewBoundary | None:
             for name, value in part.items()
         }
 
-    return NewBoundary(values(properties), tuple(str(name).upper() for name in copied))
+    alone = _simple_values(fields.get("uten_flate", {}), "ny_grense: uten_flate")
+    return NewBoundary(values(properties), tuple(str(name).upper() for name in copied), alone)
+
+
+def _simple_values(data: Any, where: str) -> dict[str, str]:
+    if not isinstance(data, dict):
+        raise SpecError(f"{where} må ha én verdi for hver egenskap")
+    return {str(name).upper(): _code(value, f"{where}: {name}") for name, value in data.items()}
 
 
 def _codes(data: Any) -> dict[str, dict[str, str]]:

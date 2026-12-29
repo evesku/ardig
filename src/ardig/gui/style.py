@@ -2,24 +2,35 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 
 from qgis.core import (
     Qgis,
     QgsCategorizedSymbolRenderer,
     QgsFillSymbol,
+    QgsFontMarkerSymbolLayer,
     QgsLinePatternFillSymbolLayer,
     QgsLineSymbol,
     QgsMarkerLineSymbolLayer,
     QgsMarkerSymbol,
     QgsPalLayerSettings,
     QgsRendererCategory,
+    QgsRuleBasedLabeling,
     QgsRuleBasedRenderer,
+    QgsSimpleLineSymbolLayer,
+    QgsSimpleMarkerSymbolLayer,
     QgsTextBufferSettings,
     QgsTextFormat,
     QgsVectorLayerSimpleLabeling,
 )
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtCore import QPointF, Qt
+from qgis.PyQt.QtGui import QColor, QFont, QFontDatabase
+
+from .. import fysak
+
+SIGN_FONT = Path(__file__).parent / "fonts" / "ARsymboler.ttf"
 
 # Fargene følger presentasjonsreglene for FKB-AR5. 99 har ingen farge der.
 AREA_TYPES = {
@@ -76,10 +87,16 @@ def remark_symbol() -> QgsFillSymbol:
     return QgsFillSymbol.createSimple({"style": "no", "outline_color": "230,85,0", "outline_width": "0.6"})
 
 
-def curve_renderer(show_vertices: bool = True) -> QgsRuleBasedRenderer:
+def curve_renderer(
+    show_vertices: bool = True, styles: Mapping[str, tuple[fysak.Stroke, ...]] | None = None
+) -> QgsRuleBasedRenderer:
+    """Grå grenser, eller med ``styles`` strekene fra FYSAK for hver verdi av feltet ``stil``."""
     root = QgsRuleBasedRenderer.Rule(None)
-    line = QgsLineSymbol.createSimple({"color": "70,70,70", "width": "0.25"})
-    root.appendChild(QgsRuleBasedRenderer.Rule(line))
+    if styles is None:
+        root.appendChild(QgsRuleBasedRenderer.Rule(QgsLineSymbol.createSimple({"color": "70,70,70", "width": "0.25"})))
+    for key, strokes in (styles or {}).items():
+        symbol = QgsLineSymbol([stroke_layer(stroke) for stroke in strokes])
+        root.appendChild(QgsRuleBasedRenderer.Rule(symbol, 0, 0, f"\"stil\" = '{key}'"))
     if not show_vertices:
         return QgsRuleBasedRenderer(root)
 
@@ -93,6 +110,91 @@ def curve_renderer(show_vertices: bool = True) -> QgsRuleBasedRenderer:
     vertices = QgsLineSymbol([markers])
     root.appendChild(QgsRuleBasedRenderer.Rule(vertices, 0, VERTEX_SCALE))
     return QgsRuleBasedRenderer(root)
+
+
+FYSAK_CANVAS = "#7b8380"
+"""Bakgrunnen når grensene er tegnet som i FYSAK. Gult synes ikke på en lys bakgrunn, og svart ikke på en mørk."""
+PEN_STYLES = {
+    fysak.SOLID: Qt.PenStyle.SolidLine,
+    fysak.DASH: Qt.PenStyle.DashLine,
+    fysak.DOT: Qt.PenStyle.DotLine,
+    fysak.DASH_DOT: Qt.PenStyle.DashDotLine,
+    fysak.DASH_DOT_DOT: Qt.PenStyle.DashDotDotLine,
+}
+
+
+def stroke_layer(stroke: fysak.Stroke) -> QgsSimpleLineSymbolLayer:
+    layer = QgsSimpleLineSymbolLayer(QColor(*stroke.color), stroke.width)
+    if isinstance(stroke.pattern, tuple):
+        layer.setUseCustomDashPattern(True)
+        layer.setCustomDashVector(list(stroke.pattern))
+    else:
+        layer.setPenStyle(PEN_STYLES[stroke.pattern])
+    return layer
+
+
+def load_sign_font() -> None:
+    """Gjør skriften med AR5-symbolene kjent for Qt, hvis den ikke er det."""
+    try:
+        families = QFontDatabase.families()
+    except TypeError:  # Qt 5
+        families = QFontDatabase().families()
+    if fysak.FONT not in families:
+        QFontDatabase.addApplicationFont(str(SIGN_FONT))
+
+
+def sign_places(signs: tuple[fysak.Sign, ...]) -> list[float]:
+    """Hvor langt til høyre for punktet hvert tegn står, i millimeter."""
+    places, right = [], 0.0
+    for sign in signs:
+        right += sign.step if places else 0.0
+        places.append(right)
+    return places
+
+
+def point_symbol(signs: tuple[fysak.Sign, ...]) -> QgsMarkerSymbol:
+    """Signaturen til et punkt."""
+    layers = []
+    for sign, right in zip(signs, sign_places(signs)):
+        color = QColor(*sign.color)
+        if not sign.text:
+            layer = QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Square, sign.size)
+            layer.setColor(QColor(0, 0, 0, 0))
+            layer.setStrokeColor(color)
+            layer.setStrokeWidth(0.4)
+        else:
+            layer = QgsFontMarkerSymbolLayer(QFont().family() if sign.plain else fysak.FONT, sign.text, color=color)
+            layer.setSize(sign.size)
+        layer.setOffset(QPointF(right, 0.0))
+        layers.append(layer)
+    if not layers:
+        layers = [QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Cross2, 3.5)]
+        layers[0].setStrokeColor(QColor(*fysak.MAGENTA))
+    return QgsMarkerSymbol(layers)
+
+
+def point_renderer(styles: Mapping[str, tuple[fysak.Sign, ...]]) -> QgsCategorizedSymbolRenderer:
+    categories = [QgsRendererCategory(key, point_symbol(signs), "") for key, signs in styles.items()]
+    return QgsCategorizedSymbolRenderer("stil", categories)
+
+
+def note_labeling() -> QgsRuleBasedLabeling:
+    """Tekstene ved punktene, på faste steder."""
+    root = QgsRuleBasedLabeling.Rule(None)
+    for name, note in fysak.NOTES.items():
+        text = QgsTextFormat()
+        text.setSize(note.height)
+        text.setSizeUnit(Qgis.RenderUnit.Millimeters)
+        text.setColor(QColor(*note.color))
+        settings = QgsPalLayerSettings()
+        settings.fieldName = name
+        settings.placement = Qgis.LabelPlacement.OverPoint
+        settings.quadOffset = Qgis.LabelQuadrantPosition.AboveRight
+        settings.xOffset, settings.yOffset = note.right, -note.up
+        settings.offsetUnits = Qgis.RenderUnit.Millimeters
+        settings.setFormat(text)
+        root.appendChild(QgsRuleBasedLabeling.Rule(settings, 0, 0, f"\"{name}\" <> ''"))
+    return QgsRuleBasedLabeling(root)
 
 
 def area_text(square_metres: Decimal, decimals: int = 2) -> str:
