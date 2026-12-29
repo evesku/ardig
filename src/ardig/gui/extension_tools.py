@@ -44,6 +44,7 @@ class ExtensionTools(QObject):
         self._core = core_registry().tools.keys()
         self.actions: dict[str, QAction] = {}
         self._loaded: set[str] = set()
+        self._blocked = False
         self.menu = QMenu(parent)
         self.menu.setToolTipsVisible(True)
         self.form = ToolForm()
@@ -135,7 +136,12 @@ class ExtensionTools(QObject):
 
     def _enable(self) -> None:
         for action in self.actions.values():
-            action.setEnabled(self._session is not None)
+            action.setEnabled(self._session is not None and not self._blocked)
+
+    def block(self, on: bool) -> None:
+        """Slå av verktøyene mens filen er skjult."""
+        self._blocked = on
+        self._enable()
 
     def _open(self, name: str, _checked: bool = False) -> None:
         self.opening.emit()
