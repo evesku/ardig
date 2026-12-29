@@ -96,6 +96,7 @@ ICONS = {
     "restart": "M5 5v5h5 M5.6 10A7.5 7.5 0 1 1 4.5 14",
     "scan": "M3.5 5h17v14h-17Z M9.2 5v14 M14.8 5v14 M3.5 12h17",
     "compare": "M3.5 5h17v14h-17Z M12 5v14 M6 15l2-3 1.5 2 M14.5 15l2-3 1.5 2",
+    "relief": "M2.5 19 9 6.5l4 7.5 2.5-4L21.5 19Z",
     "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z M15.3 15.3 20.5 20.5",
     "list": "M4 7l1.5 1.5L8 5.5 M4 16l1.5 1.5L8 14.5 M11.5 7.5h8.5 M11.5 16.5h8.5",
     "select": "M4 6.5h1.5 M4 12h1.5 M4 17.5h1.5 M9 6.5h11 M9 12h11 M9 17.5h11",
@@ -200,11 +201,13 @@ def stylesheet(t: Theme) -> str:
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
 
-    #compare {{ background: {t.panel}; border-right: 1px solid {t.line}; }}
+    #compare, #relief {{ background: {t.panel}; border-right: 1px solid {t.line}; }}
     #compare QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 5px 12px; }}
     #compare QPushButton:hover {{ background: {t.hover}; }}
     #compare QPushButton:focus {{ border-color: {t.accent}; }}
     #compare QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
+
+    #compass, #compass:hover {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 17px; padding: 0; }}
 
     #side QScrollArea, #sidebody {{ background: transparent; }}
     #side #fold, #side #fold:checked {{ background: transparent; padding: 0; }}

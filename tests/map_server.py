@@ -74,6 +74,16 @@ def png_rows(width: int, height: int, rows: bytes) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def hill_tiff(width: int, height: int, top: float) -> bytes:
+    """Flat mark i vest, og en skråning opp til ``top`` meter i øst. Den første ruten er uten data."""
+    row = [max(0.0, 2 * (column + 0.5) / width - 1) * top for column in range(width)]
+    data = struct.pack("<f", -32767) + struct.pack(f"<{width * height - 1}f", *(row * height)[1:])
+    tags = [(256, 4, width), (257, 4, height), (258, 3, 32), (259, 3, 1), (262, 3, 1), (273, 4, 8)]
+    tags += [(277, 3, 1), (278, 4, height), (279, 4, len(data)), (339, 3, 3)]
+    entries = b"".join(struct.pack("<HHII", tag, kind, 1, value) for tag, kind, value in tags)
+    return struct.pack("<2sHI", b"II", 42, 8 + len(data)) + data + struct.pack("<H", len(tags)) + entries + bytes(4)
+
+
 class Handler(BaseHTTPRequestHandler):
     issued = 0
     oldest = 1
@@ -134,6 +144,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send("image/png", png(int(query["WIDTH"]), int(query["HEIGHT"]), PROJECTS[query["LAYERS"]][0]))
             else:
                 self._send("text/xml", b"<ServiceExceptionReport><ServiceException>Ukjent lag.</ServiceException></ServiceExceptionReport>")
+        elif query.get("REQUEST") == "GetCoverage":
+            assert query["COVERAGE"] == f"nhm_{url.path[-13:-10]}_topo_25833" and query["CRS"] == "EPSG:25833"
+            top = 40 if "dtm" in url.path else 60
+            self._send("image/tiff", hill_tiff(int(query["WIDTH"]), int(query["HEIGHT"]), top))
         elif query.get("STYLES") == "feil":
             self.send_error(403)
         elif query.get("REQUEST") == "GetMap" and query["LAYERS"] == "kant":

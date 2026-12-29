@@ -88,7 +88,8 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends python3-qgis python3-gdal python3-pytest python3-pytest-xdist python3-yaml
+          sudo apt-get install --yes --no-install-recommends python3-qgis python3-gdal python3-pytest python3-pytest-xdist python3-yaml xvfb libgl1-mesa-dri
       - name: Sjekk at QGIS virker
         run: /usr/bin/python3 -c "import qgis.gui; from qgis.core import Qgis; print(Qgis.version())"
-      - run: /usr/bin/python3 -m pytest -n 4 --durations 5
+      # Med en skjerm har Qt også OpenGL, så visningen i 3D blir testet her.
+      - run: xvfb-run -a /usr/bin/python3 -m pytest -n 4 --durations 5

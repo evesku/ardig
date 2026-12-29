@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import gc
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
@@ -59,6 +59,7 @@ from .redrawing import Redrawing
 from .quick_classes import COUNT, Class, QuickClasses
 from .progress import read_progress, write_progress
 from .registration_panel import RegistrationPanel
+from .relief_panel import ReliefPanel
 from .remarks_panel import RemarksPanel
 from .scan_panel import ScanPanel
 from .search_panel import SearchPanel
@@ -211,6 +212,10 @@ class Window(QMainWindow):
         self._select_hits = QAction("Velg alle treff", self, triggered=lambda: self._select_all_hits())
         self._select_hits.setToolTip("Velg alle flatene i treffene, så du kan endre dem samlet")
         self.addActions([self._search_action, self._next_hit, self._previous_hit, self._select_hits])
+        self._relief_action = QAction("3D", self, triggered=lambda: self._relief_changed())
+        self._relief_action.setCheckable(True)
+        self._relief_action.setAutoRepeat(False)
+        self._relief_action.setToolTip("Vis kartet i 3D, over terrenget fra Kartverket")
         buttons = MapButtons(self.canvas)
         self._legend_action = QAction("Tegnforklaring", self, triggered=lambda: self._legend_changed())
         self._legend_action.setCheckable(True)
@@ -237,7 +242,7 @@ class Window(QMainWindow):
             action.setAutoRepeat(False)
             action.setEnabled(False)  # Ellers kolliderer de med hurtigklassene.
         self.addActions([self._hide_support, self._hide_file, self._pick_layers, *self._layer_actions])
-        for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
+        for action in (self._relief_action, self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
         self._legend = Legend()
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
@@ -345,6 +350,7 @@ class Window(QMainWindow):
             ("sammenlign", self._compare_action, "W"),
             ("eldre_bilde", self._older, "Q"),
             ("nyere_bilde", self._newer, "E"),
+            ("3d", self._relief_action, "Ctrl+3"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
@@ -432,6 +438,11 @@ class Window(QMainWindow):
         self._compare.message.connect(self.statusBar().showMessage)
         self._compare.date_chosen.connect(self._use_photo_date)
         self._compare.hide()
+        self._relief = ReliefPanel(self.canvas)
+        self._relief.message.connect(self.statusBar().showMessage)
+        self._relief.view.pointed.connect(self._point_in_relief)
+        self._relief.view.clicked.connect(self._click_in_relief)
+        self._relief.hide()
         self._quick = QuickClasses()
         self._quick.add_button(self._edit_classes)
         self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
@@ -496,7 +507,7 @@ class Window(QMainWindow):
         row.setSpacing(0)
         maps = self._maps = QSplitter(Qt.Orientation.Horizontal)
         maps.setChildrenCollapsible(False)
-        for part in (self._compare, self.canvas):
+        for part in (self._compare, self._relief, self.canvas):
             maps.addWidget(part)
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
@@ -619,6 +630,7 @@ class Window(QMainWindow):
         text += ". Dra i et punkt på en grense for å flytte det"
         self._background.open(reference_system(session.document), session.path.name)
         self._compare.open(layers.curves)
+        self._relief.open(layers.curves.crs().authid())
         if not self.canvas.mapSettings().destinationCrs().isValid():
             text += ". Kartlag krever at filen oppgir EUREF89 UTM"
         self.statusBar().showMessage(text)
@@ -699,8 +711,9 @@ class Window(QMainWindow):
         if not self.session or not self._may_discard():
             return False
         name = self.session.path.name
-        self._compare_action.setChecked(False)
-        self._compare_changed()
+        for action, turn in ((self._compare_action, self._compare_changed), (self._relief_action, self._relief_changed)):
+            action.setChecked(False)
+            turn()
         self._close_document()
         self._saved_to, self._last_class = [], None
         self._registration.reset(None)
@@ -857,7 +870,35 @@ class Window(QMainWindow):
         on = self._compare.turn(self._compare_action.isChecked())
         self._compare_action.setChecked(on)
         if on:
-            self._maps.setSizes([self._maps.width() // 2] * 2)
+            self._share_room(self._relief_action, self._relief_changed)
+
+    def _relief_changed(self) -> None:
+        on = self._relief.turn(self._relief_action.isChecked())
+        self._relief_action.setChecked(on)
+        if on:
+            self._share_room(self._compare_action, self._compare_changed)
+            self._show_chosen_in_relief()
+
+    def _share_room(self, other: QAction, turn: Callable[[], None]) -> None:
+        """Del plassen likt med kartet. Det er bare plass til ett bilde ved siden av det om gangen."""
+        if other.isChecked():
+            other.setChecked(False)
+            turn()
+        self._maps.setSizes([self._maps.width() // 2] * self._maps.count())
+
+    def _point_in_relief(self, place: QgsPointXY | None) -> None:
+        if self._layers and not self._drawing:
+            self._show_surface(place)
+
+    def _click_in_relief(self, place: QgsPointXY, adding: bool) -> None:
+        """Velg det samme som et klikk på stedet i kartet ville gjort. Tegningen foregår bare i kartet."""
+        if self.canvas.mapTool() is self._tool and not self._drawing:
+            self._click(place, adding)
+        else:
+            self.statusBar().showMessage("Avslutt verktøyet med Esc før du velger i 3D")
+
+    def _show_chosen_in_relief(self) -> None:
+        self._relief.show_chosen([self._outline.asGeometry(), self._curve_band.asGeometry()])
 
     def _split_changed(self) -> None:
         if not self._split.isChecked():
@@ -1053,6 +1094,7 @@ class Window(QMainWindow):
             for ne in self.session.document.by_serial[serial].coordinates:
                 self._curve_band.addPoint(self._map_point(ne))
         self._show_details()
+        self._show_chosen_in_relief()
 
     def _boundary_at(self, point: QgsPointXY) -> int | None:
         """Grensen rett under pekeren, også når den hører til en flate."""
@@ -1256,6 +1298,7 @@ class Window(QMainWindow):
             self._stop_tool()
         self._editing = rule is not None
         self._show_details()
+        self._show_chosen_in_relief()
 
     @property
     def _in_menu(self) -> list[Group]:
@@ -2184,6 +2227,7 @@ class Window(QMainWindow):
             (self._compare_action, "compare"),
             (self._older, "back"),
             (self._newer, "skip"),
+            (self._relief_action, "relief"),
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
@@ -2245,6 +2289,7 @@ class Window(QMainWindow):
         self.canvas.setLayers([])
         self._background.close_layers()
         self._compare.close_document()
+        self._relief.close_document()
         self._show_surface(None)
         self._show_support()
         self._remarks_list.clear()
