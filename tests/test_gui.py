@@ -1489,9 +1489,11 @@ def test_old_drawing_does_not_replace_a_changed_layer(window):
         time.sleep(0.001)
     assert drawn
     assert color_at(window, *vertex) != white
-    count = len(drawn)
+    # Laget skal ikke bli tegnet om og om igjen. Kartet kan tegnes av andre grunner, som ny størrelse.
+    again = []
+    window._layers.curves.repaintRequested.connect(lambda *_: again.append(True))
     QTest.qWait(200)
-    assert len(drawn) == count  # Kartet blir ikke tegnet om og om igjen.
+    assert not again
 
 
 def press(edit, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
