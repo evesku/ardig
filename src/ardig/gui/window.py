@@ -217,7 +217,10 @@ class Window(QMainWindow):
         self._hide_support = QAction("Skjul støttelag", self, triggered=lambda: self._support_hidden())
         self._hide_support.setCheckable(True)
         self._hide_support.setToolTip("Skjul og vis lagene du har lagt til, uten å slå dem av")
-        self.addAction(self._hide_support)
+        self._hide_file = QAction("Skjul filen", self, triggered=lambda: self._file_hidden(self._hide_file.isChecked()))
+        self._hide_file.setCheckable(True)
+        self._hide_file.setToolTip("Skjul og vis filen du jobber i. Den kan ikke endres mens den er skjult")
+        self.addActions([self._hide_support, self._hide_file])
         for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
         self._legend = Legend()
@@ -308,6 +311,7 @@ class Window(QMainWindow):
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
+            ("skjul_filen", self._hide_file, "H"),
             ("stottelag", self._hide_support, "L"),
             ("stottelag_info", self._info_action, "I"),
             ("tegnforklaring", self._legend_action, ""),
@@ -336,6 +340,8 @@ class Window(QMainWindow):
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self._chosen: list[int] = []
         """Gruppenumrene til flatene som er valgt."""
+        self._chosen_before: list[int] = []
+        """Flatene som var valgt da filen ble skjult."""
         self._last_class: Class | None = None
         """Klassen som sist ble satt eller hentet."""
         self._new_class: Class | None = None
@@ -372,6 +378,7 @@ class Window(QMainWindow):
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
+        self._background.file_toggled.connect(lambda on: self._file_hidden(not on))
         self._support_box = SupportBox(self.canvas)
         self._support_timer = QTimer(self)
         self._support_timer.setSingleShot(True)
@@ -486,6 +493,7 @@ class Window(QMainWindow):
         self._close_document()
         self._backup.remove()
         self.session, self._layers, self._finder = session, layers, finder
+        self._redrawing.follow(layers.all)
         QgsProject.instance().addMapLayers(layers.all, False)
         self.canvas.setDestinationCrs(reference_system(session.document))
         self._registration.reset(session.specification)
@@ -553,7 +561,7 @@ class Window(QMainWindow):
         if session.specification:
             text += f". Merknader fra {session.specification.name}: {len(layers.remarks)}"
         text += ". Dra i et punkt på en grense for å flytte det"
-        self._background.open(reference_system(session.document))
+        self._background.open(reference_system(session.document), session.path.name)
         self._compare.open(layers.curves)
         if not self.canvas.mapSettings().destinationCrs().isValid():
             text += ". Kartlag krever at filen oppgir EUREF89 UTM"
@@ -1098,6 +1106,8 @@ class Window(QMainWindow):
         return self._chosen[0] if len(self._chosen) == 1 else None
 
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
+        if self._file_is_hidden:
+            return
         index = self._object_at(point) if point else None
         if not adding:
             curve = None
@@ -1572,6 +1582,11 @@ class Window(QMainWindow):
         share = f"{int(self._scan.share * 100)} % sett" if self._scan else "ikke startet"
         self._tabs.set_status(self._scan_panel, "ferdig" if done else share)
 
+    @property
+    def _drawing(self) -> bool:
+        tools = (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool)
+        return self._tool.dragging or any(tool.drawing for tool in tools)
+
     def _can_visit(self) -> bool:
         if not self.session:
             return False
@@ -1581,8 +1596,7 @@ class Window(QMainWindow):
         return self._ready_to_move()
 
     def _ready_to_move(self) -> bool:
-        tools = (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool)
-        if self._tool.dragging or any(tool.drawing for tool in tools):
+        if self._drawing:
             self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
             return False
         return True
@@ -1834,6 +1848,22 @@ class Window(QMainWindow):
             action.setEnabled(session is not None)
         for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
+        self._hide_file.setEnabled(session is not None)
+        # Ingen skal endre eller godkjenne noe de ikke ser.
+        hidden = self._file_is_hidden
+        classes = (*self._class_actions.values(), self._fetch_class, self._repeat_class, self._write)
+        for action in classes:
+            action.setEnabled(not hidden)
+        if hidden:
+            tools = (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point)
+            steps = (self._forward, self._back, self._approve, self._make_list, self._restart)
+            scans = (self._scan_action, self._restart_scan)
+            finds = (self._next, self._previous, self._search_action, self._next_hit, self._previous_hit, self._select_hits)
+            for action in (*tools, *steps, *scans, *finds, self._undo, self._redo, self._delete, self._form):
+                action.setEnabled(False)
+        for widget in (self._quick, self._tabs):
+            widget.setEnabled(not hidden)
+        self._extensions.block(hidden)
         self._fit_toolbar()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
         name = f"{session.path.name}[*] – " if session else ""
@@ -1875,10 +1905,43 @@ class Window(QMainWindow):
         QgsSettings().setValue(REMARKS, self._remarks.isChecked())
         self._show_background()
 
+    @property
+    def _file_is_hidden(self) -> bool:
+        return self.session is not None and not self._background.file_shown
+
+    def _file_hidden(self, on: bool) -> None:
+        """Skjul eller vis filen som er åpen. Den kan ikke endres mens den er skjult."""
+        if not self.session:
+            self._background.show_file(True)
+            return
+        if on and self._drawing:
+            self._background.show_file(True)
+            self._hide_file.setChecked(False)
+            self.statusBar().showMessage("Gjør ferdig det du tegner først, eller avbryt med Esc")
+            return
+        if on:
+            self._chosen_before = self._chosen
+            self._select(None)  # Lagrer også fritekst som er skrevet.
+            self._stop_tool()
+        self._background.show_file(not on)
+        self._tool.locked = on
+        self._place_band.setVisible(not on)
+        self._compare.view.show_lines(not on)
+        self._refresh_actions()
+        self._show_background()
+        if not on:
+            self._choose(self._chosen_before)
+        self._show_surface(self._pointer)
+        name = self.session.path.name
+        self.statusBar().showMessage(f"{name} er skjult, og kan ikke endres før den vises igjen" if on else f"Viser {name}")
+
     def _show_background(self) -> None:
         hidden = self._background.hidden and self._background.has_support
-        shown = [*self._background.names, *(["støttelag skjult"] if hidden else [])]
-        self._background_fold.set_summary(", ".join(shown) or "ingen", False)
+        gone = self._file_is_hidden
+        shown = [*(["filen er skjult"] if gone else []), *self._background.names]
+        shown += ["støttelag skjult"] if hidden else []
+        self._background_fold.set_summary(", ".join(shown) or "ingen", gone)
+        self._hide_file.setChecked(gone)
         self._hide_support.setChecked(self._background.hidden)
         self._support_timer.start()
         if not self._layers:
@@ -1887,6 +1950,9 @@ class Window(QMainWindow):
         if self._layers.surfaces.opacity() != opacity:
             self._layers.surfaces.setOpacity(opacity)
             self._layers.surfaces.triggerRepaint()
+        if gone:
+            self.canvas.setLayers(self._background.layers)
+            return
         if self._layers.plain:
             layers = [self._layers.curves]
         else:
@@ -1919,6 +1985,12 @@ class Window(QMainWindow):
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis den valgte flaten i panelet, og ellers den under pekeren."""
         self._pointer = point
+        if self._file_is_hidden:
+            key = self._hide_file.shortcut().toString()
+            self._surface.clear(
+                "Filen er skjult, og kan ikke endres nå. Slå den på under «Kartlag»" + (f", eller trykk {key}." if key else ".")
+            )
+            return
         if self._tool and self._tool.dragging:
             return  # Panelet viser arealet før og etter så lenge punktet dras.
         if any(tool and tool.valid for tool in (self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)):

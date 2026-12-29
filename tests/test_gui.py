@@ -4,6 +4,7 @@ import gc
 import os
 import subprocess
 import sys
+import time
 import urllib.request
 import weakref
 from datetime import date
@@ -1471,19 +1472,24 @@ def test_old_drawing_does_not_replace_a_changed_layer(window):
     vertex, white = (6600060, 100099), (255, 255, 255)
     window._remarks.setChecked(False)
     window._remarks_changed()
-    color_at(window, *vertex)
+    assert color_at(window, *vertex) == white
     canvas, drawn = window.canvas, []
+    canvas.mapCanvasRefreshed.connect(lambda: drawn.append(True))
     canvas.clearCache()
     canvas.refresh()
     while not canvas.isDrawing():
         QgsApplication.processEvents()
-    canvas.mapCanvasRefreshed.connect(lambda: drawn.append(True))
     window._vertices.trigger()
-    while not drawn:
-        QgsApplication.processEvents()
+    # Uten hendelser fra klokker blir den gamle tegningen ferdig før den nye kan begynne.
+    drawn.clear()
+    limit = time.monotonic() + 10
+    while not drawn and time.monotonic() < limit:
+        QgsApplication.sendPostedEvents()
+        time.sleep(0.001)
+    assert drawn
     assert color_at(window, *vertex) != white
     count = len(drawn)
-    QTest.qWait(100)
+    QTest.qWait(200)
     assert len(drawn) == count  # Kartet blir ikke tegnet om og om igjen.
 
 
@@ -1639,7 +1645,7 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
     dialog.close()
 
     again = background.BackgroundPanel(window.canvas)
-    assert [source.name for source, on in again._sources() if on] == ["Grønt kart"]
+    assert [source.name for source, on in again._sources() if on and source.uri] == ["Grønt kart"]
     panel._list.setCurrentRow(0)
     assert not panel._remove.isEnabled()
     panel._list.setCurrentItem(item_named(panel, "Grønt kart"))

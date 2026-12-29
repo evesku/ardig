@@ -32,6 +32,8 @@ class ImageView(QWidget):
         super().__init__()
         self._canvas = canvas
         self._curves: QgsVectorLayer | None = None
+        self._shown = True
+        """Om grensene skal vises."""
         self._image: tuple[QImage, QgsRectangle] | None = None
         self._lines: tuple[QImage, QImage, QgsRectangle] | None = None
         self._job: QgsMapRendererParallelJob | None = None
@@ -68,8 +70,14 @@ class ImageView(QWidget):
         self._curves = curves
         curves.repaintRequested.connect(self._draw_lines)
 
+    def show_lines(self, on: bool) -> None:
+        self._shown = on
+        self._draw_lines()
+        self.update()
+
     def close_document(self) -> None:
         self._still.stop()
+        self._shown = True
         if self._curves:
             self._curves.repaintRequested.disconnect(self._draw_lines)
         self._curves = None
@@ -141,7 +149,7 @@ class ImageView(QWidget):
         view = self.extent
         if self._image:
             painter.drawImage(self._place(self._image[1], view), self._image[0])
-        if self._lines:
+        if self._lines and self._shown:
             halo, lines, extent = self._lines
             place = self._place(extent, view)
             for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1)):

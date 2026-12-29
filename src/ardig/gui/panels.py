@@ -34,6 +34,7 @@ HEIGHT, EDITOR_HEIGHT, TEXT_HEIGHT = 204, 280, 31
 TITLE_HEIGHT, DETAIL_HEIGHT = 40, 31
 LEAST = 280
 """Høyden panelet for flaten kan krympe til i et lavt vindu, før det må rulles."""
+HINT = "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, og hold Shift for å velge flere."
 PADDING = 6
 """Luft rundt teksten i en fane."""
 PROPERTIES = {
@@ -157,7 +158,7 @@ class SurfacePanel(QWidget):
         self._kind = _label("kind")
         self._serial = _label("muted")
         self._area = _label("area")
-        self._hint = _label("hint", "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, og hold Shift for å velge flere.")
+        self._hint = _label("hint", HINT)
         self._hint.setWordWrap(True)
         self._remark = _label("remark")
         self._remark.setWordWrap(True)
@@ -188,7 +189,8 @@ class SurfacePanel(QWidget):
         layout.addStretch(1)
         self.clear()
 
-    def clear(self) -> None:
+    def clear(self, hint: str = "") -> None:
+        self._hint.setText(hint or HINT)
         for widget in (self._swatch, self._kind, self._serial, self._area, self._remark):
             widget.hide()
         self._fill([])
