@@ -97,6 +97,9 @@ class TopologyPanel(QWidget):
         self.tolerance.setAccessibleName("Største glippe")
         self.tolerance.setToolTip("En løs ende knyttes til en grense som er høyst så langt unna")
         self.tolerance.valueChanged.connect(self._tolerance_changed)
+        # Knappene i Qt 6 er bredere, og panelet skal få plass der det er smalest.
+        self.check_button.setMinimumWidth(80)
+        self.tolerance.setMinimumWidth(70)
         limit = QLabel("Glippe til")
         limit.setObjectName("muted")
         top = QHBoxLayout()
