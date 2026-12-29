@@ -29,6 +29,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..evaluation import FAILURES, ToolRun, affected_groups
+from ..details import detail, leaf, parsed, required_properties
 from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..rules import AllowedCombinations, FreeText, Specification, object_value
 from ..merge import neighbours
@@ -49,7 +50,7 @@ from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import REACH, REJECTED, MoveTool, _reason
-from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, SidePanel, SurfacePanel, Tabs
+from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, Shrinking, SidePanel, SurfacePanel, Tabs
 from .redraw_tool import RedrawTool
 from .quick_classes import COUNT, Class, QuickClasses
 from .progress import read_progress, write_progress
@@ -74,6 +75,8 @@ SUPPORT_WAIT = 80
 FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
 START = "Åpne en SOSI-fil for å begynne"
+ON_LINE = 4
+"""Hvor nær en grense det må klikkes for å velge den og ikke flaten, i piksler."""
 
 
 CLOSEST = 1000
@@ -354,6 +357,8 @@ class Window(QMainWindow):
         self._surface.editor.chosen.connect(self._change_properties)
         self._surface.text.written.connect(self._change_text)
         self._surface.text.left.connect(self.canvas.setFocus)
+        self._surface.details.chosen.connect(self._change_detail)
+        self._surface.details.left.connect(self.canvas.setFocus)
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
@@ -376,7 +381,7 @@ class Window(QMainWindow):
         self._compare.date_chosen.connect(self._use_photo_date)
         self._compare.hide()
         side = SidePanel()
-        side.add_fixed(self._surface)
+        side.add_fixed(Shrinking(self._surface))
         self._quick = QuickClasses()
         self._quick.add_button(self._edit_classes)
         self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
@@ -591,7 +596,7 @@ class Window(QMainWindow):
     def save(self) -> bool:
         if not self.session:
             return False
-        self._surface.text.commit()
+        self._surface.commit()
         old = self.session.path
         suggestion = old.with_name(f"{old.stem}_redigert{old.suffix}")
         name, _ = QFileDialog.getSaveFileName(self, "Lagre som ny fil", str(suggestion), FILTER)
@@ -611,7 +616,7 @@ class Window(QMainWindow):
         return True
 
     def _choose_file(self) -> None:
-        self._surface.text.commit()
+        self._surface.commit()
         if not self._may_discard():
             return
         name, _ = QFileDialog.getOpenFileName(self, "Åpne SOSI-fil", "", FILTER)
@@ -620,7 +625,7 @@ class Window(QMainWindow):
 
     def close_file(self) -> bool:
         """Lukk filen, og vis vinduet slik det er før en fil åpnes. False betyr at brukeren avbrøt."""
-        self._surface.text.commit()
+        self._surface.commit()
         if not self.session or not self._may_discard():
             return False
         name = self.session.path.name
@@ -687,7 +692,7 @@ class Window(QMainWindow):
                 break
 
     def closeEvent(self, event) -> None:
-        self._surface.text.commit()
+        self._surface.commit()
         if self._may_discard():
             self._backup.remove()
             event.accept()
@@ -697,7 +702,7 @@ class Window(QMainWindow):
     # Redigering
 
     def undo(self) -> None:
-        self._surface.text.commit()
+        self._surface.commit()
         for tool in (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool):
             if tool and tool.drawing:
                 tool.remove_last()
@@ -706,7 +711,7 @@ class Window(QMainWindow):
             self._change(self.session.undo, "Angret")
 
     def redo(self) -> None:
-        self._surface.text.commit()
+        self._surface.commit()
         if self.session and self.session.can_redo:
             self._change(self.session.redo, "Gjort om")
 
@@ -940,6 +945,12 @@ class Window(QMainWindow):
         if serial is not None:
             for ne in self.session.document.by_serial[serial].coordinates:
                 self._curve_band.addPoint(self._map_point(ne))
+        self._show_details()
+
+    def _boundary_at(self, point: QgsPointXY) -> int | None:
+        """Grensen rett under pekeren, også når den hører til en flate."""
+        near = self._layers.curves_near(point, ON_LINE * self.canvas.mapUnitsPerPixel())
+        return min(near, key=lambda serial: near[serial].closestSegmentWithContext(point)[0], default=None)
 
     def _loose_curve_at(self, point: QgsPointXY) -> int | None:
         """Grensen på dette stedet, når den ikke hører til en flate."""
@@ -1084,11 +1095,15 @@ class Window(QMainWindow):
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
         index = self._object_at(point) if point else None
         if not adding:
-            self._select(index)
-            if index is None and point:
-                self._choose_curve(self._loose_curve_at(point))
-                if self._curve is not None:
-                    self.statusBar().showMessage(f"Grense {self._curve} er valgt")
+            curve = None
+            if point and (index is None or index in self._layers.areas):
+                curve = self._boundary_at(point)
+                if curve is None and index is None:
+                    curve = self._loose_curve_at(point)
+            self._select(index if curve is None else None)
+            if curve is not None:
+                self._choose_curve(curve)
+                self.statusBar().showMessage(f"Grense {curve} er valgt")
         elif index in self._chosen:
             self._choose([other for other in self._chosen if other != index])
         elif index is not None:
@@ -1101,8 +1116,8 @@ class Window(QMainWindow):
 
     def _choose(self, indexes: list[int]) -> None:
         """Velg flatene som skal kunne endres samlet."""
-        if indexes != self._chosen:
-            self._surface.text.commit()
+        if indexes != self._chosen or self._curve is not None:
+            self._surface.commit()
         self._chosen = indexes
         self._remarks_list.follow(indexes[-1] if indexes else None)
         self._outline.reset(Qgis.GeometryType.Polygon)
@@ -1128,7 +1143,48 @@ class Window(QMainWindow):
         if self._selected is None and self._merge.isChecked():
             self._stop_tool()
         self._editing = rule is not None
-        self._surface.set_editing(self._editing)
+        self._show_details()
+
+    @property
+    def _in_menu(self) -> list[Group]:
+        """Objektene egenskapene i menyen gjelder: flatene og punktene som er valgt, eller grensen."""
+        if not self.session:
+            return []
+        document = self.session.document
+        if self._curve is not None:
+            return [document.by_serial[self._curve]]
+        return [document.groups[index] for index in self._chosen]
+
+    def _show_details(self) -> None:
+        """Vis de påkrevde egenskapene til det som er valgt, og gi dem plass."""
+        groups = self._in_menu
+        specification = self.session.specification if self.session else None
+        kinds = {required_properties(specification, group) for group in groups}
+        names = kinds.pop() if len(kinds) == 1 else ()
+        values = [[_detail(group, name) for name in names] for group in groups] if names else []
+        key = tuple(group.serial for group in groups)
+        self._surface.details.edit(specification, names, key, values)
+        self._surface.set_editing(self._editing, self._curve is not None)
+
+    def _change_detail(self, name: str, text: str) -> None:
+        """Gi det som er valgt en ny verdi for én av de påkrevde egenskapene."""
+        groups, before = self._in_menu, self.session.document
+        specification = self.session.specification
+        try:
+            value = parsed(specification, name, text)
+            self.session.run("påkrevd", {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
+        except FAILURES as error:
+            self._show_details()
+            self.statusBar().showMessage(f"Ikke endret. {_reason(error)}")
+            return
+        if self.session.document is before:
+            self._show_details()
+            return
+        self._show(before)
+        kind = "Grense" if self._curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
+        which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
+        said = specification.codes.get(leaf(name), {}).get(value, text.strip())
+        self.statusBar().showMessage(f"{which} er endret: {leaf(name).capitalize()} {said}")
 
     def _mark_point(self, place: QgsPointXY) -> QgsVertexMarker:
         mark = QgsVertexMarker(self.canvas)
@@ -1806,6 +1862,11 @@ class Window(QMainWindow):
             with_remarks = sum(index in self._layers.remarks for index in self._chosen)
             self._surface.show_selection(len(self._chosen), sum(areas) if areas else None, with_remarks, self._editing)
             return
+        if self._curve is not None:
+            kind = object_value(self.session.document.by_serial[self._curve], "ARAVGRTYPE") or ""
+            codes = self.session.specification.codes if self.session.specification else {}
+            self._surface.show_boundary(self._curve, codes.get("ARAVGRTYPE", {}).get(kind, "Grense"))
+            return
         index = self._selected
         if index is None and self._layers and point:
             index = self._object_at(point)
@@ -1933,6 +1994,13 @@ class Window(QMainWindow):
         self.canvas.stopRendering()
         self._backup.release()
         self._close_document()
+
+
+def _detail(group: Group, name: str) -> str:
+    try:
+        return detail(group, name)
+    except SosiError:
+        return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
 
 
 def _and(texts: Iterable[str]) -> str:

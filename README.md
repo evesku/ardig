@@ -25,6 +25,13 @@ Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene,
 
 ARDig begynner med klassene under `hurtigklasser` i spesifikasjonen.
 
+Under klassen og fritekst står resten av egenskapene FKB-AR5 krever, og «Mangler» der en ikke er satt:
+
+- **På en flate**, og på et punkt der flaten ikke er dannet: metode, datafangstdato, verifiseringsdato og opphav.
+- **På en grense:** avgrensningstype, målemetode, nøyaktighet, synbarhet, datafangstdato, verifiseringsdato og opphav. Klikk rett på linjen for å velge grensen. En fiktiv grense har bare datafangstdato og opphav.
+
+Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de andre valgene under «Registrering» settes ikke samtidig. `IDENT` og `OPPDATERINGSDATO` er også påkrevd, men dem setter forvaltningsbasen. Hvilke egenskaper som er med, står under `paakrevd` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
+
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
 «Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.

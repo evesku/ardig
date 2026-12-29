@@ -26,11 +26,14 @@ from qgis.PyQt.QtWidgets import (
 
 from .. import fysak
 from ..fysak import Mark, Stroke
-from .properties_panel import PropertyEditor
+from .properties_panel import DetailEditor, PropertyEditor
 from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symbol
 
 WIDTH = 320
-HEIGHT, EDITOR_HEIGHT, TEXT_HEIGHT = 204, 304, 38
+HEIGHT, EDITOR_HEIGHT, TEXT_HEIGHT = 204, 280, 31
+TITLE_HEIGHT, DETAIL_HEIGHT = 40, 31
+LEAST = 280
+"""Høyden panelet for flaten kan krympe til i et lavt vindu, før det må rulles."""
 PADDING = 6
 """Luft rundt teksten i en fane."""
 PROPERTIES = {
@@ -148,6 +151,8 @@ class SurfacePanel(QWidget):
         self.editor = PropertyEditor()
         self.text = self.editor.add_text()
         self.editor.hide()
+        self.details = DetailEditor()
+        self.details.hide()
         self._swatch = QLabel()
         self._kind = _label("kind")
         self._serial = _label("muted")
@@ -178,6 +183,7 @@ class SurfacePanel(QWidget):
         layout.addWidget(self._area)
         layout.addLayout(rows)
         layout.addWidget(self.editor)
+        layout.addWidget(self.details)
         layout.addWidget(self._remark)
         layout.addStretch(1)
         self.clear()
@@ -187,12 +193,19 @@ class SurfacePanel(QWidget):
             widget.hide()
         self._fill([])
         self.editor.hide()
+        self.details.hide()
         self._hint.show()
 
-    def set_editing(self, on: bool) -> None:
-        """Gi plass til nedtrekkslistene så lenge en flate er valgt."""
+    def set_editing(self, on: bool, boundary: bool = False) -> None:
+        """Gi plass til feltene så lenge en flate eller grense er valgt."""
         room = 0 if self.text.isHidden() else TEXT_HEIGHT
-        self.setFixedHeight(EDITOR_HEIGHT + room if on else HEIGHT)
+        rows = DETAIL_HEIGHT * len(self.details.fields)
+        self.setFixedHeight((TITLE_HEIGHT if boundary else EDITOR_HEIGHT + room if on else HEIGHT) + rows)
+
+    def commit(self) -> None:
+        """Skriv det brukeren holder på med i feltene."""
+        self.text.commit()
+        self.details.commit()
 
     def show_surface(
         self,
@@ -221,6 +234,7 @@ class SurfacePanel(QWidget):
             rows.append((text[0], self.fontMetrics().elidedText(text[1], Qt.TextElideMode.ElideRight, 170)))
         self._fill([] if editing else rows)
         self.editor.setVisible(editing)
+        self.details.setVisible(bool(self.details.fields))
         self._show_remarks(remarks)
 
     def show_selection(self, count: int, area: Decimal | None, with_remarks: int, editing: bool) -> None:
@@ -232,13 +246,24 @@ class SurfacePanel(QWidget):
         self._area.show()
         self._fill([])
         self.editor.setVisible(editing)
+        self.details.setVisible(bool(self.details.fields))
         self._show_remarks([f"{with_remarks} av dem har merknader"] if with_remarks else [])
+
+    def show_boundary(self, serial: int, name: str) -> None:
+        """En grense som er valgt, med egenskapene den må ha."""
+        for widget in (self._hint, self._swatch, self._area, self.editor):
+            widget.hide()
+        self._title(name, f"Grense {serial}")
+        self._fill([])
+        self.details.setVisible(bool(self.details.fields))
+        self._show_remarks([])
 
     def show_change(self, changes: Changes, remarks: list[str]) -> None:
         self._hint.hide()
         self._swatch.hide()
         self._area.hide()
         self.editor.hide()
+        self.details.hide()
         self._title("Areal etter endring", "")
         self._fill(_change_rows(changes))
         self._show_remarks(remarks)
@@ -255,7 +280,7 @@ class SurfacePanel(QWidget):
         self._show_areas("Areal av ny flate", [("Ny flate", area_text(island)), *_change_rows(changes)], remarks)
 
     def _show_areas(self, title: str, rows: list[tuple[str, str]], remarks: list[str]) -> None:
-        for widget in (self._hint, self._swatch, self._area, self.editor):
+        for widget in (self._hint, self._swatch, self._area, self.editor, self.details):
             widget.hide()
         self._title(title, "")
         self._fill(rows)
@@ -263,7 +288,7 @@ class SurfacePanel(QWidget):
 
     def show_merge(self, area: Decimal, kept: str, remarks: list[str]) -> None:
         """Arealet når naboen under pekeren blir med, og arealtypen flaten beholder."""
-        for widget in (self._hint, self._swatch, self.editor):
+        for widget in (self._hint, self._swatch, self.editor, self.details):
             widget.hide()
         self._title("Areal etter sammenslåing", "")
         self._area.setText(area_text(area))
@@ -273,7 +298,7 @@ class SurfacePanel(QWidget):
 
     def show_rejected(self, reason: str) -> None:
         """Ingen arealer, for punktet kan ikke slippes her."""
-        for widget in (self._hint, self._swatch, self._area, self.editor):
+        for widget in (self._hint, self._swatch, self._area, self.editor, self.details):
             widget.hide()
         self._title("Ikke lov her", "")
         self._fill([])
@@ -299,6 +324,35 @@ class SurfacePanel(QWidget):
             remarks = [*remarks[:3], f"og {len(remarks) - 3} til"]
         self._remark.setText("\n".join(remarks))
         self._remark.setVisible(bool(remarks))
+
+
+class Shrinking(QScrollArea):
+    """Innholdet i full høyde når det er plass. I et lavt vindu krymper det og kan rulles."""
+
+    def __init__(self, content: QWidget):
+        super().__init__()
+        self.setObjectName("shrinking")
+        content.setObjectName("sidebody")
+        self.setWidget(content)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        content.installEventFilter(self)
+        self._fit()
+
+    def _fit(self) -> None:
+        height = self.widget().minimumHeight()
+        self.setMinimumHeight(min(height, LEAST))
+        self.setMaximumHeight(height)
+        self.updateGeometry()
+
+    def sizeHint(self) -> QSize:
+        return QSize(super().sizeHint().width(), self.widget().minimumHeight())
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.widget() and event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self._fit()
+        return False
 
 
 class FittedList(QListWidget):

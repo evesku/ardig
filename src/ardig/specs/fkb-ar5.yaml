@@ -26,6 +26,22 @@ registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 # ikke en del av FKB-AR5. Mangler den, settes den inn etter grunnforholdet.
 fritekst: {egenskap: STRENG, objekttype: ArealressursFlate, etter: ARGRUNNF}
 
+# Påkrevd i tillegg til klassen, fra kapittel 5.2 i versjon 5.1. Et punkt der flaten
+# ikke er dannet, er også en ArealressursFlate. IDENT og OPPDATERINGSDATO er også
+# påkrevd, men settes av forvaltningsbasen og ikke her.
+paakrevd:
+  ArealressursFlate: [KLASSIFISERINGSMETODE, DATAFANGSTDATO, VERIFISERINGSDATO, OPPHAV]
+  ArealressursGrense:
+    - ARAVGRTYPE
+    - KVALITET.DATAFANGSTMETODE
+    - KVALITET.NØYAKTIGHET
+    - KVALITET.SYNBARHET
+    - DATAFANGSTDATO
+    - VERIFISERINGSDATO
+    - OPPHAV
+  # En fiktiv grense skal ikke ha verifiseringsdato (kapittel 12.1).
+  ArealressursGrenseFiktiv: [DATAFANGSTDATO, OPPHAV]
+
 # Flatene som gås gjennom én etter én ved ajourhold.
 arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
 
@@ -89,6 +105,28 @@ koder:
     uFjern: Fjernmåling, usikker
     uMeld: Melding fra grunneier, usikker
     uAnnen: Annen, usikker
+  ARAVGRTYPE:
+    4206: Arealressursgrense
+    7200: Samferdselsgrense
+    3000: Vanngrense
+    3310: Isbregrense
+    9300: Ikke kartlagt grense
+    9111: Lagringsenhetsgrense
+  # register.geonorge.no/sosi-kodelister/fkb/generell/5.0
+  DATAFANGSTMETODE:
+    dig: Digitalisert
+    fot: Fotogrammetri
+    sat: Satellittmålt
+    lan: Landmålt
+    gen: Generert
+    byg: Som bygget
+    pla: Plandata
+    ukj: Ukjent
+  SYNBARHET:
+    0: Fullt ut synlig
+    1: Dårlig gjenfinnbar
+    2: Middels synlig
+    3: Ikke synlig
 
 regler:
   # Vedlegg C i produktspesifikasjonen: 106 lovlige kombinasjoner.
