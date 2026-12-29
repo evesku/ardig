@@ -42,6 +42,8 @@ class MoveTool(QgsMapTool):
     ):
         super().__init__(canvas)
         self._session, self._finder, self._layers, self._describe = session, finder, layers, describe
+        self.locked = False
+        """Om bare kartet kan flyttes, fordi filen er skjult."""
         self._grabbed: tuple[int, int] | None = None
         self._panning = False
         self._start: QPoint | None = None
@@ -64,7 +66,7 @@ class MoveTool(QgsMapTool):
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        self._grabbed = self._hit(event)
+        self._grabbed = None if self.locked else self._hit(event)
         self._start = event.pixelPoint()
         self._panning = self._grabbed is None
         if self._grabbed:
@@ -150,7 +152,7 @@ class MoveTool(QgsMapTool):
         return self._session.document.by_serial[self._grabbed[0]].name == "PUNKT"
 
     def _hover(self, event: QgsMapMouseEvent) -> None:
-        found = self._hit(event)
+        found = None if self.locked else self._hit(event)
         if not found:
             self._marker.hide()
             self.canvas().setCursor(Qt.CursorShape.OpenHandCursor)
