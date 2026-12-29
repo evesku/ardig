@@ -22,7 +22,7 @@ from .rules import RuleFactory, Specification, SpecSource, load_specification
 from .sosi import Document, Group
 
 ENTRY_POINT = "ardig.extensions"
-RESERVED = {"kontroll", "utvidelser"}
+RESERVED = {"kontroll", "topologi", "utvidelser"}
 PICKS: dict[str, int | None] = {"flate": 1, "kurve": 1, "sted": 2, "linje": None, "ny grense": None}
 """Det som kan velges i kartet, og ``count`` parameteren må ha.
 

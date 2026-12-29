@@ -16,6 +16,7 @@ from .loose import add_boundary, add_point, delete_objects, move_area_point
 from .merge import merge_surfaces
 from .properties import free_text, set_free_text, set_properties
 from .redraw import redraw_boundary
+from .repair import Step, apply_steps, parse_step
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import split_surface
@@ -131,6 +132,14 @@ def register(registry: Registry) -> None:
     )
     registry.add_tool(Tool("dann-flater", "dann flater av grenser og punkt med egenskaper", form))
     registry.add_tool(Tool("fjern-flater", "gjør flatene om til punkt med de samme egenskapene", dissolve))
+    registry.add_tool(
+        Tool(
+            "rett-topologi",
+            "utfør rettinger som kontrollen topologi foreslår",
+            repair,
+            (Parameter("retting", parse_step, "stegene, slik kontrollen skriver dem", count=None, labels=("STEG",)),),
+        )
+    )
     registry.add_tool(
         Tool(
             "ny-grense",
@@ -292,6 +301,10 @@ def form(document: Document) -> ToolResult:
 def dissolve(document: Document) -> ToolResult:
     result, serials = dissolve_surfaces(document)
     return ToolResult(result, (f"{_count(len(serials), 'flate')} er gjort om til punkt",))
+
+
+def repair(document: Document, retting: list[Step]) -> ToolResult:
+    return ToolResult(apply_steps(document, retting))
 
 
 def boundary(

@@ -136,10 +136,11 @@ def test_forming_reports_places_and_can_be_undone(loose):
     loose._form.trigger()
     assert areas(loose) == {3: pytest.approx(10000)}
     assert message(loose) == (
-        "1 flate er dannet. 1 grense er delt der de møter andre. 1 sted må rettes. F8 går til det neste"
+        "1 flate er dannet. 1 grense er delt der de møter andre. 1 sted må rettes, se «Topologi»"
     )
     assert not loose._layers.fysak and loose._layers.points.featureCount() == 0
-    loose._next.trigger()
+    assert loose._topology.isVisible()
+    loose._next_fault.trigger()
     assert message(loose) == "Området på 10,00 daa mangler punkt"
     assert loose.canvas.extent().center().x() > 100100
     # Resten kan rettes og dannes uten å begynne på nytt.
@@ -149,7 +150,7 @@ def test_forming_reports_places_and_can_be_undone(loose):
     click(loose, 6600050, 100150)
     loose._form.trigger()
     assert list(areas(loose).values()) == pytest.approx([10000, 10000])
-    assert loose._places == () and loose._form.text() == "Fjern flater"
+    assert not loose._incomplete and loose._form.text() == "Fjern flater"
     while loose.session.can_undo:
         loose.undo()
     assert loose.session.document is before and areas(loose) == {} and loose._layers.fysak

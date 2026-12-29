@@ -50,7 +50,7 @@ from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
-from .move_tool import REACH, REJECTED, MoveTool, _reason
+from .move_tool import REACH, MoveTool, _reason
 from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, Shrinking, SidePanel, SurfacePanel, Tabs
 from .redraw_tool import RedrawTool
 from .redrawing import Redrawing
@@ -65,6 +65,7 @@ from .split_tool import SplitTool
 from .style import AREA_TYPES, FYSAK_CANVAS, LABEL_CANDIDATES, VERTEX_SCALE, area_text
 from .support import LayerBox, SupportBox, Words
 from .theme import DARK, LIGHT, apply, icon, stylesheet
+from .topology_panel import TopologyPanel
 from .vertices import VertexFinder
 from .worklist_panel import WorklistPanel
 
@@ -264,6 +265,19 @@ class Window(QMainWindow):
         self._newer.setToolTip("Vis et nyere flybilde ved siden av kartet")
         self.addActions([self._older, self._newer])
 
+        self._check = QAction("Finn feil i topologien", self, triggered=lambda: self._check_topology())
+        self._check.setToolTip("Finn glipper, løse ender, doble grenser og andre feil som hindrer flatedanning")
+        self._next_fault = QAction("Neste topologifeil", self, triggered=lambda: self._step_fault(True))
+        self._previous_fault = QAction("Forrige topologifeil", self, triggered=lambda: self._step_fault(False))
+        self._fix_fault = QAction("Rett topologifeil", self, triggered=lambda: self._repair_fault())
+        self._fix_fault.setToolTip("Utfør rettingen som vises i kartet, og gå til den neste feilen")
+        self._other_fix = QAction("Annen retting", self, triggered=lambda: self._topology.other_choice())
+        self._other_fix.setToolTip("Vis den neste av rettingene som er mulige")
+        self._topology_actions = (self._check, self._next_fault, self._previous_fault, self._fix_fault, self._other_fix)
+        for action in self._topology_actions:
+            action.setAutoRepeat(False)
+        self.addActions(self._topology_actions)
+
         self._class_actions = {
             number: QAction(f"Hurtigklasse {number}", self, triggered=partial(self._use_quick_class, number))
             for number in range(1, COUNT + 1)
@@ -298,6 +312,11 @@ class Window(QMainWindow):
             ("nytt_punkt", self._new_point, "N"),
             ("slett", self._delete, "Del"),
             ("dann_flater", self._form, ""),
+            ("finn_topologifeil", self._check, "O"),
+            ("neste_topologifeil", self._next_fault, "J"),
+            ("forrige_topologifeil", self._previous_fault, "Shift+J"),
+            ("rett_topologifeil", self._fix_fault, "Y"),
+            ("annen_retting", self._other_fix, "U"),
             ("bare_grenser", self._plain, "B"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
@@ -374,13 +393,8 @@ class Window(QMainWindow):
         self._curve_band.setStrokeColor(QColor(0, 90, 200))
         self._curve_band.setSecondaryStrokeColor(QColor(255, 255, 255))
         self._curve_band.setWidth(4)
-        self._places: tuple[tuple[str, tuple[int, int]], ...] = ()
-        """Det som må rettes før resten av flatene kan dannes."""
-        self._place_band = QgsRubberBand(self.canvas, Qgis.GeometryType.Point)
-        self._place_band.setIcon(QgsRubberBand.IconType.ICON_CIRCLE)
-        self._place_band.setIconSize(18)
-        self._place_band.setWidth(3)
-        self._place_band.setColor(REJECTED)
+        self._incomplete = False
+        """Om noe måtte rettes før resten av flatene kunne dannes."""
         self._surface = SurfacePanel()
         self._surface.editor.chosen.connect(self._change_properties)
         self._surface.text.written.connect(self._change_text)
@@ -449,12 +463,20 @@ class Window(QMainWindow):
         self._search.chosen.connect(self._go_to_hit)
         self._search.changed.connect(self._show_hits)
         self._search.left.connect(self.canvas.setFocus)
+        self._topology = TopologyPanel(self.canvas, *self._topology_actions)
+        self._topology.add_button(self._form)
+        self._topology.visited.connect(self._visit_fault)
+        self._topology.repaired.connect(self._after_loose)
+        self._topology.message.connect(self.statusBar().showMessage)
+        self._topology.changed.connect(self._show_fault_count)
         self._tabs = Tabs()
         self._tabs.add("Arbeidsliste", self._worklist_panel)
         self._tabs.add("Skanning", self._scan_panel)
         self._tabs.add("Merknader", self._remarks_list)
         self._tabs.add("Søk", self._search)
         self._tabs.set_status(self._search, "–")
+        self._tabs.add("Topologi", self._topology)
+        self._show_fault_count()
         lines = [
             KeyLine((self._hide_file, "Skjul filen"), (self._hide_support, "Skjul støttelag")),
             KeyLine((self._pick_layers, "Slå av og på med 1–9")),
@@ -573,6 +595,7 @@ class Window(QMainWindow):
         self.canvas.setMapTool(self._tool)
         self._show_kind()
         self._search.open(session, layers)
+        self._topology.open(session)
         self._open_lists(progress)
         self._fill_remarks()
         self._zoom_to_all()
@@ -961,20 +984,40 @@ class Window(QMainWindow):
             return
         finally:
             self.unsetCursor()
-        self._set_places(result.places)
+        self._incomplete = bool(result.places)
         self._show(self.session.previous)
         messages = result.messages[: len(result.messages) - len(result.places)]
         if result.places:
-            self._tabs.show_page(self._remarks_list)
+            self._tabs.show_page(self._topology)
+            self._topology.find()
             count = len(result.places)
-            messages += (f"{count} {'sted' if count == 1 else 'steder'} må rettes. F8 går til det neste",)
+            messages += (f"{count} {'sted' if count == 1 else 'steder'} må rettes, se «Topologi»",)
         self.statusBar().showMessage(". ".join(messages))
 
-    def _set_places(self, places: tuple[tuple[str, tuple[int, int]], ...]) -> None:
-        self._places = places
-        self._place_band.reset(Qgis.GeometryType.Point)
-        for _, ne in places:
-            self._place_band.addPoint(self._map_point(ne))
+    # Topologi
+
+    def _check_topology(self) -> None:
+        if self.session:
+            self._tabs.show_page(self._topology)
+            self._topology.find()
+
+    def _step_fault(self, forward: bool) -> None:
+        if self.session and self._ready_to_move():
+            self._tabs.show_page(self._topology)
+            self._topology.step(forward)
+
+    def _repair_fault(self) -> None:
+        if self.session and self._ready_to_move():
+            self._topology.repair()
+
+    def _visit_fault(self, place: QgsPointXY, farthest: float) -> None:
+        self._keep_drawing()
+        self._select(None)
+        self._show_spot(place, farthest)
+
+    def _show_fault_count(self) -> None:
+        faults = self._topology.faults
+        self._tabs.set_status(self._topology, "–" if faults is None else str(len(faults) or "ingen"))
 
     def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
         north, east = self._finder.world(ne)
@@ -1485,6 +1528,7 @@ class Window(QMainWindow):
         self._show_kind()
         self._fill_remarks()
         self._search.update_document(changed)
+        self._topology.update_document()
         if self._worklist is not None:
             self._worklist.update()
             self._fill_worklist()
@@ -1685,11 +1729,11 @@ class Window(QMainWindow):
                 self.canvas.zoomScale(CLOSEST)
         self.canvas.refresh()
 
-    def _show_spot(self, place: QgsPointXY) -> None:
+    def _show_spot(self, place: QgsPointXY, farthest: float = FAR) -> None:
         """Vis et sted som ikke har noen utstrekning, i den målestokken brukeren har når den er nær nok."""
         self.canvas.setCenter(place)
-        if self.canvas.scale() > FAR:
-            self.canvas.zoomScale(FAR)
+        if self.canvas.scale() > farthest * 1.01:
+            self.canvas.zoomScale(farthest)
         self.canvas.refresh()
 
     def _save_progress(self) -> None:
@@ -1777,8 +1821,7 @@ class Window(QMainWindow):
 
     def _fill_remarks(self) -> None:
         document = self.session.document
-        places = [text for text, _ in self._places]
-        self._remarks_list.fill(document, document.known_problems, self._layers.remarks, places=places)
+        self._remarks_list.fill(document, document.known_problems, self._layers.remarks)
         self._tabs.set_status(self._remarks_list, str(self._remarks_list.count or "ingen"))
 
     def _step_remark(self, forward: bool) -> None:
@@ -1787,14 +1830,8 @@ class Window(QMainWindow):
             self.statusBar().showMessage("Ingen flater har merknader")
 
     def _go_to(self, index: int) -> None:
-        """Velg flaten, og vis den med litt av det som ligger rundt. Under 0 er det et sted uten flate."""
+        """Velg flaten, og vis den med litt av det som ligger rundt."""
         self._keep_drawing()
-        if index < 0:
-            self._select(None)
-            message, ne = self._places[-1 - index]
-            self._show_spot(self._map_point(ne))
-            self.statusBar().showMessage(message)
-            return
         self._select(index)
         if index not in self._layers.areas and is_area_point(self.session.document.groups[index]):
             self._show_spot(self._layers.outline(index).asPoint())
@@ -1860,7 +1897,7 @@ class Window(QMainWindow):
         self._redraw.setEnabled(session is not None)
         surfaces = session is not None and self._layers.surfaces.featureCount() > 0
         points = session is not None and self._layers.points.featureCount() > 0
-        loose = session is not None and (points or not surfaces or bool(self._places))
+        loose = session is not None and (points or not surfaces or self._incomplete)
         self._island.setEnabled(surfaces)
         for action in (self._boundary, self._new_point):
             action.setEnabled(loose)
@@ -1889,6 +1926,8 @@ class Window(QMainWindow):
         self._hide_file.setEnabled(session is not None)
         # Ingen skal endre eller godkjenne noe de ikke ser.
         hidden = self._file_is_hidden
+        for action in self._topology_actions:
+            action.setEnabled(session is not None and not hidden)
         classes = (*self._class_actions.values(), self._fetch_class, self._repeat_class, self._write)
         for action in classes:
             action.setEnabled(not hidden)
@@ -1987,7 +2026,7 @@ class Window(QMainWindow):
             self._stop_tool()
         self._background.show_file(not on)
         self._tool.locked = on
-        self._place_band.setVisible(not on)
+        self._topology.show_marks(not on)
         self._compare.view.show_lines(not on)
         self._refresh_actions()
         self._show_background()
@@ -2141,6 +2180,8 @@ class Window(QMainWindow):
             (self._restart, "restart"),
             (self._scan_action, "scan"),
             (self._restart_scan, "restart"),
+            (self._previous_fault, "previous"),
+            (self._next_fault, "next"),
             (self._extensions_action, "extension"),
             (self._keys_action, "keyboard"),
             (self._theme_action, "sun" if theme is DARK else "moon"),
@@ -2171,7 +2212,7 @@ class Window(QMainWindow):
         self._extensions.close_document()
         self._stop_tool()
         self._select(None)
-        self._set_places(())
+        self._incomplete = False
         tools = (self._tool, self._split_tool, self._merge_tool, self._redraw_tool, self._island_tool)
         for tool in (*tools, self._boundary_tool, self._point_tool):
             self.canvas.unsetMapTool(tool)
@@ -2183,6 +2224,7 @@ class Window(QMainWindow):
         self._show_support()
         self._remarks_list.clear()
         self._search.close_document()
+        self._topology.close_document()
         self._redrawing.forget()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self._pick_layers.setChecked(False)

@@ -41,7 +41,7 @@ def tool(run, *parameters) -> Tool:
 
 def test_core_tools_use_the_same_api(registry):
     surfaces = {"flytt", "endre", "del", "slå-sammen", "tegn-om", "ny-flate", "streng", "påkrevd"}
-    loose = {"dann-flater", "fjern-flater", "ny-grense", "nytt-punkt", "flytt-punkt", "slett"}
+    loose = {"dann-flater", "fjern-flater", "ny-grense", "nytt-punkt", "flytt-punkt", "slett", "rett-topologi"}
     assert set(registry.tools) == surfaces | loose
     assert set(registry.rule_types) == {"lovlige_kombinasjoner", "minsteareal"}
     assert set(registry.specifications) == {"fkb-ar5"}
