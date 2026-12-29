@@ -1467,6 +1467,26 @@ def test_vertices_can_be_hidden_and_still_dragged(window):
     assert color_at(window, 6600060, 100080) == white
 
 
+def test_old_drawing_does_not_replace_a_changed_layer(window):
+    vertex, white = (6600060, 100099), (255, 255, 255)
+    window._remarks.setChecked(False)
+    window._remarks_changed()
+    color_at(window, *vertex)
+    canvas, drawn = window.canvas, []
+    canvas.clearCache()
+    canvas.refresh()
+    while not canvas.isDrawing():
+        QgsApplication.processEvents()
+    canvas.mapCanvasRefreshed.connect(lambda: drawn.append(True))
+    window._vertices.trigger()
+    while not drawn:
+        QgsApplication.processEvents()
+    assert color_at(window, *vertex) != white
+    count = len(drawn)
+    QTest.qWait(100)
+    assert len(drawn) == count  # Kartet blir ikke tegnet om og om igjen.
+
+
 def press(edit, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
     edit.setFocus()
     QTest.keyClick(edit, key, modifier)

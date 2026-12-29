@@ -52,6 +52,7 @@ from .merge_tool import MergeTool
 from .move_tool import REACH, REJECTED, MoveTool, _reason
 from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, Shrinking, SidePanel, SurfacePanel, Tabs
 from .redraw_tool import RedrawTool
+from .redrawing import Redrawing
 from .quick_classes import COUNT, Class, QuickClasses
 from .progress import read_progress, write_progress
 from .registration_panel import RegistrationPanel
@@ -127,6 +128,7 @@ class Window(QMainWindow):
         # Bakgrunnskartet skal ikke hentes på nytt når en grense flyttes.
         self.canvas.setCachingEnabled(True)
         self.canvas.setParallelRenderingEnabled(True)
+        self._redrawing = Redrawing(self.canvas)
         self.resize(1280, 820)
 
         bar = self._bar = self.addToolBar("Fil og redigering")
@@ -2046,6 +2048,7 @@ class Window(QMainWindow):
         self._show_support()
         self._remarks_list.clear()
         self._search.close_document()
+        self._redrawing.forget()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
         self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
         self._stop_scanning()
