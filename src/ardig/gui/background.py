@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -109,7 +110,7 @@ class BackgroundPanel(QWidget):
         self._renewal = QTimer(self)
         self._renewal.setSingleShot(True)
         self._renewal.timeout.connect(self.renew_token)
-        self._checked = 0.0
+        self._checked = -math.inf
 
         self._list = LayerList()
         self._add_file = QPushButton("Legg til fil …")
