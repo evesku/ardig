@@ -442,7 +442,7 @@ def test_class_is_not_set_in_the_middle_of_something_else(window, only_areas):
 def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert window.open(only_areas)
     panel = window._quick
-    assert panel.list.item(3).text() == "4  Barskog"
+    assert panel.list.item(3).text() == "4  Barskog (30, 31, 13, 44)"
     assert panel.list.item(3).toolTip() == "Skog, barskog, middels, jorddekt"
     click(window, 6600050, 100150)
     dialog = panel.edit(window._class_of(window._selected), window)
@@ -459,6 +459,7 @@ def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
     assert expected.items() <= panel.classes.items() and 2 not in panel.classes
     assert panel.list.count() == 8
+    assert panel.list.item(2).text().endswith("(30, 31, 14, 44)")
 
     again = Window()
     assert again.open(only_areas) and again._quick.classes == panel.classes

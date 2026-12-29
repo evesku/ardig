@@ -45,6 +45,7 @@ from .backup import Backup, BackupKeeper, abandoned
 from .compare_panel import ComparePanel
 from .extension_tools import ExtensionTools
 from .island_tool import IslandTool
+from .keys import FieldKey, KeyLabel, KeyLine, show_keys
 from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
@@ -401,6 +402,7 @@ class Window(QMainWindow):
         self._quick = QuickClasses()
         self._quick.add_button(self._edit_classes)
         self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
+        self._quick.add_keys(KeyLine((self._fetch_class, "Hent"), (self._repeat_class, "Gjenta")))
         self._show_class_keys()
         self._quick_section = side.add_fixed(self._quick)
         self._registration = RegistrationPanel()
@@ -439,6 +441,7 @@ class Window(QMainWindow):
         self._tabs.add("Merknader", self._remarks_list)
         self._tabs.add("Søk", self._search)
         self._tabs.set_status(self._search, "–")
+        self._background.layout().insertWidget(1, KeyLine((self._hide_file, "Skjul filen"), (self._hide_support, "Skjul støttelag")))
         self._background_fold = Fold("Kartlag", self._background)
         # Bare én er åpen om gangen, så resten av panelet beholder plassen.
         self._registration_fold.opened.connect(self._background_fold.close_content)
@@ -459,6 +462,9 @@ class Window(QMainWindow):
         row.addWidget(maps, 1)
         row.addWidget(side)
         self.setCentralWidget(center)
+        FieldKey(self._search.field, self._search_action)
+        FieldKey(self._surface.text, self._write)
+        self._button_keys = show_keys(self, (command.action for command in self.shortcuts.commands.values()))
 
         self.canvas.xyCoordinates.connect(self._show_surface)
         self.canvas.xyCoordinates.connect(lambda _point: self._support_timer.start())
@@ -699,7 +705,10 @@ class Window(QMainWindow):
                 styles = Qt.ToolButtonStyle
                 style = styles.ToolButtonIconOnly if number < narrow else styles.ToolButtonTextBesideIcon
                 for action in actions:
-                    self._bar.widgetForAction(action).setToolButtonStyle(style)
+                    button = self._bar.widgetForAction(action)
+                    if button.toolButtonStyle() != style:
+                        button.setToolButtonStyle(style)
+                        self._button_keys[button].fit()
             self._bar.layout().invalidate()
             if self._bar.sizeHint().width() + FILE_ROOM <= self.width():
                 break
@@ -2164,6 +2173,9 @@ class FileLabel(QLabel):
         self.button.setFixedSize(self.CROSS, self.CROSS)
         self.button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.button.hide()
+        self._key = KeyLabel(self, close)
+        self._key.fit = self._place
+        self._key.hide()
 
     def sizeHint(self) -> QSize:
         return QSize(60, super().sizeHint().height())
@@ -2196,6 +2208,9 @@ class FileLabel(QLabel):
     def _place(self) -> None:
         _, place = self._shown()
         self.button.move(place.x() + place.width() + 2, (self.height() - self.CROSS) // 2)
+        size = self._key.sizeHint()
+        self._key.setGeometry(self.button.geometry().right() + 5, (self.height() - size.height()) // 2, size.width(), size.height())
+        self._key.setVisible(bool(self.text()) and self._key.geometry().right() < self.width())
 
     def paintEvent(self, event) -> None:
         text, place = self._shown()
