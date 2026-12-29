@@ -45,3 +45,9 @@ class WorklistPanel(QWidget):
         self._bar.setRange(0, max(count, 1))
         self._bar.setValue(done)
         self.status.setText(f"Alle {count} er godkjent" if done == count else f"{done} av {count} er godkjent")
+
+    def clear(self) -> None:
+        """Vis panelet slik det er før en fil er åpnet."""
+        self._title.clear()
+        self.status.clear()
+        self._bar.reset()

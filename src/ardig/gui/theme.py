@@ -179,6 +179,7 @@ def stylesheet(t: Theme) -> str:
     #heading {{ font-size: 10pt; font-weight: 600; color: {t.text}; }}
     #error {{ color: {t.warning}; }}
     #file {{ font-weight: 600; }}
+    #closefile {{ padding: 0; margin: 0; }}
     #muted, #hint {{ color: {t.muted}; }}
     #kind {{ font-size: 11pt; font-weight: 600; }}
     #area {{ font-size: 23pt; font-weight: 600; }}

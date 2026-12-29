@@ -145,6 +145,8 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
 
+Krysset ved siden av filnavnet (**Ctrl+W**) lukker filen uten å avslutte ARDig. Er det endringer som ikke er lagret, spør ARDig først om du vil lagre dem.
+
 Endringer som ikke er lagret, blir kopiert til en egen mappe noen sekunder etter hver endring: `~/.local/share/ardig/sikkerhetskopier` på Linux, og `%LOCALAPPDATA%\ardig\sikkerhetskopier` på Windows. Krasjer programmet, spør ARDig neste gang om du vil hente dem fram. Kopien slettes når du lagrer, angrer alt eller lukker uten å lagre.
 
 ## Kommandolinjen

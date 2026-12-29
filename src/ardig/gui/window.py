@@ -12,7 +12,7 @@ from pathlib import Path
 
 from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsRectangle, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QEvent, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
 from qgis.PyQt.QtWidgets import (
     QApplication,
@@ -72,6 +72,7 @@ SUPPORT_WAIT = 80
 """Millisekunder pekeren må stå stille før støttelagene leses."""
 FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
+START = "Åpne en SOSI-fil for å begynne"
 
 
 CLOSEST = 1000
@@ -149,7 +150,11 @@ class Window(QMainWindow):
         self._new_point.setCheckable(True)
         self._new_point.setToolTip("Sett et punkt med klassen til området, der flatene ikke er dannet")
         self._form = bar.addAction("Dann flater", self._form_or_dissolve)
-        self._file = FileLabel()
+        self._close = QAction("Lukk fil", self, triggered=lambda: self.close_file())
+        self._close.setToolTip("Lukk filen uten å avslutte ARDig")
+        self._close.setAutoRepeat(False)
+        self.addAction(self._close)
+        self._file = FileLabel(self._close)
         self._file.setObjectName("file")
         bar.addWidget(self._file)
         self._plain = bar.addAction("Bare grenser", self._plain_changed)
@@ -250,6 +255,7 @@ class Window(QMainWindow):
         for key, action, default in (
             ("apne", self._open, "Ctrl+O"),
             ("lagre", self._save, "Ctrl+S"),
+            ("lukk_fil", self._close, "Ctrl+W"),
             ("angre", self._undo, "Ctrl+Z"),
             ("gjor_om", self._redo, redo),
             ("del", self._split, "D"),
@@ -436,7 +442,7 @@ class Window(QMainWindow):
         self._refresh_actions()
         if errors:
             self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
-        self.statusBar().showMessage("Åpne en SOSI-fil for å begynne")
+        self.statusBar().showMessage(START)
 
     # Fil
 
@@ -601,6 +607,33 @@ class Window(QMainWindow):
         name, _ = QFileDialog.getOpenFileName(self, "Åpne SOSI-fil", "", FILTER)
         if name:
             self.open(Path(name))
+
+    def close_file(self) -> bool:
+        """Lukk filen, og vis vinduet slik det er før en fil åpnes. False betyr at brukeren avbrøt."""
+        if not self.session or not self._may_discard():
+            return False
+        name = self.session.path.name
+        self._compare_action.setChecked(False)
+        self._compare_changed()
+        self._close_document()
+        self._saved_to, self._last_class = [], None
+        self._registration.reset(None)
+        self._quick.open(None)
+        for widget in self._quick_section:
+            widget.setVisible(True)
+        self._worklist_panel.clear()
+        self._tabs.set_available(self._worklist_panel, True)
+        self._tabs.show_page(self._worklist_panel)
+        self._fill_scan()
+        for page, status in ((self._worklist_panel, ""), (self._scan_panel, ""), (self._remarks_list, ""), (self._search, "–")):
+            self._tabs.set_status(page, status)
+        self._legend.fill(set())
+        self._show_background()
+        self._color_canvas()
+        self._refresh_actions()  # Fjerner også sikkerhetskopien.
+        self.canvas.refresh()
+        self.statusBar().showMessage(f"{name} er lukket. {START}")
+        return True
 
     def _may_discard(self) -> bool:
         """Spør om endringer skal lagres. False betyr at brukeren avbrøt."""
@@ -1565,6 +1598,7 @@ class Window(QMainWindow):
     def _refresh_actions(self) -> None:
         session = self.session
         self._save.setEnabled(session is not None)
+        self._close.setEnabled(session is not None)
         self._redraw.setEnabled(session is not None)
         surfaces = session is not None and self._layers.surfaces.featureCount() > 0
         points = session is not None and self._layers.points.featureCount() > 0
@@ -1723,6 +1757,7 @@ class Window(QMainWindow):
         for action, name in (
             (self._open, "open"),
             (self._save, "save"),
+            (self._close, "close"),
             (self._undo, "undo"),
             (self._redo, "redo"),
             (self._split, "split"),
@@ -1820,11 +1855,22 @@ def _and(texts: Iterable[str]) -> str:
 
 
 class FileLabel(QLabel):
-    """Filnavnet midt i verktøylinjen. Det forkortes før knappene mister plassen."""
+    """Filnavnet midt i verktøylinjen, med et kryss som lukker filen. Navnet forkortes før knappene mister plassen."""
 
-    def __init__(self):
+    CROSS = 20
+    """Bredden på krysset."""
+
+    def __init__(self, close: QAction):
         super().__init__()
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.button = QToolButton(self)
+        self.button.setObjectName("closefile")
+        self.button.setDefaultAction(close)
+        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.button.setIconSize(QSize(14, 14))
+        self.button.setFixedSize(self.CROSS, self.CROSS)
+        self.button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.button.hide()
 
     def sizeHint(self) -> QSize:
         return QSize(60, super().sizeHint().height())
@@ -1832,11 +1878,37 @@ class FileLabel(QLabel):
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+        self.button.setVisible(bool(text))
+        self._place()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._place()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
+            self._place()
+
+    def _shown(self) -> tuple[str, QRect]:
+        """Teksten det er plass til, og hvor den står. Navnet og krysset står midt i feltet sammen."""
+        metrics, room = self.fontMetrics(), self.width() - self.CROSS - 8
+        text = metrics.elidedText(self.text(), Qt.TextElideMode.ElideMiddle, room)
+        width = min(metrics.horizontalAdvance(text) + 2, room)
+        return text, QRect((self.width() - width - self.CROSS) // 2, 0, width, self.height())
+
+    def _place(self) -> None:
+        _, place = self._shown()
+        self.button.move(place.x() + place.width() + 2, (self.height() - self.CROSS) // 2)
+
     def paintEvent(self, event) -> None:
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, self.width() - 8)
+        text, place = self._shown()
         painter = QPainter(self)
         painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, text)
+        painter.drawText(place, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
         painter.end()
 
 
