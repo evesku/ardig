@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from decimal import Decimal
+from functools import partial
 from math import sqrt
 
 from qgis.core import (
@@ -27,6 +28,7 @@ from .. import fysak
 from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
 from ..topology import CURVES, Problem, is_area_point, ring_coordinates, surface_area
+from .control_layers import ControlLayers
 from .style import (
     area_label,
     area_labeling,
@@ -54,10 +56,10 @@ class DocumentLayers:
         """Areal i kvadratmeter for hvert gruppenummer som er en hel flate."""
         self._scale = float(document.unit)
         self._origin = tuple(map(float, document.origin))
-        self.surfaces = _layer("Flater", "Polygon", document)
-        self.curves = _layer("Grenser", "LineString", document)
-        self.points = _layer("Punkt uten flate", "Point", document)
-        self.marked = _layer("Merknader", "Polygon", document)
+        self.surfaces = _layer("Flater", "Polygon", document=document)
+        self.curves = _layer("Grenser", "LineString", document=document)
+        self.points = _layer("Punkt uten flate", "Point", document=document)
+        self.marked = _layer("Merknader", "Polygon", document=document)
         self.marked.setRenderer(QgsSingleSymbolRenderer(remark_symbol()))
         self.area_types = {
             object_value(group, "ARTYPE") or "" for group in document.groups if group.name == "FLATE"
@@ -85,7 +87,10 @@ class DocumentLayers:
         """Om grensene har strekene fra FYSAK. Det har de når de fleste flatene ikke er dannet."""
         self._style_curves()
         self._style_points()
-        self._mark(document, range(len(document.groups)))
+        self.controls = ControlLayers(partial(_layer, document=document), self._geometry, self.areas)
+        everything = range(len(document.groups))
+        self._mark(document, everything)
+        self.controls.update(document, everything)
 
     def _layer_of(self, document: Document, index: int) -> QgsVectorLayer | None:
         """Laget gruppen hører til i."""
@@ -122,7 +127,12 @@ class DocumentLayers:
     @property
     def all(self) -> list[QgsVectorLayer]:
         """Alle lagene, øverste først."""
-        return [self.marked, self.points, self.curves, self.surfaces]
+        return [self.marked, self.controls.marks, *self.without_remarks[:2], self.controls.fills, self.surfaces]
+
+    @property
+    def without_remarks(self) -> list[QgsVectorLayer]:
+        """Lagene uten merknader og påvisninger."""
+        return [self.points, self.curves, self.surfaces]
 
     def _add(self, layer: QgsVectorLayer, document: Document, indexes: list[int]) -> None:
         features, fields = [], layer.fields()
@@ -207,6 +217,7 @@ class DocumentLayers:
             self.curves.triggerRepaint()
         if len(self._signs) > known[1]:
             self._style_points()
+        self.controls.update(document, groups)
 
     def _mark(self, document: Document, groups: Iterable[int]) -> None:
         """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
@@ -346,8 +357,9 @@ class DocumentLayers:
         )
 
 
-def _layer(name: str, geometry: str, document: Document) -> QgsVectorLayer:
-    names = ("artype", "areal", "stil", *fysak.NOTES)
+def _layer(
+    name: str, geometry: str, names: Iterable[str] = ("artype", "areal", "stil", *fysak.NOTES), *, document: Document
+) -> QgsVectorLayer:
     fields = "".join(f"&field={field}:string" for field in names)
     layer = QgsVectorLayer(f"{geometry}?field=serie:integer{fields}", name, "memory")
     layer.setCrs(reference_system(document))

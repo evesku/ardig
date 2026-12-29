@@ -19,8 +19,10 @@ from qgis.core import (
     QgsRendererCategory,
     QgsRuleBasedLabeling,
     QgsRuleBasedRenderer,
+    QgsSimpleFillSymbolLayer,
     QgsSimpleLineSymbolLayer,
     QgsSimpleMarkerSymbolLayer,
+    QgsSymbol,
     QgsTextBufferSettings,
     QgsTextFormat,
     QgsVectorLayerSimpleLabeling,
@@ -178,14 +180,65 @@ def point_renderer(styles: Mapping[str, tuple[fysak.Sign, ...]]) -> QgsCategoriz
     return QgsCategorizedSymbolRenderer("stil", categories)
 
 
-def note_labeling() -> QgsRuleBasedLabeling:
+def control_symbol(mark: fysak.Mark) -> QgsSymbol:
+    """Tegnet ved punktet, eller fargen på flaten."""
+    color = QColor(*mark.color)
+    if mark.shape == fysak.FILL:
+        color.setAlpha(110)
+        return QgsFillSymbol([QgsSimpleFillSymbolLayer(color, strokeStyle=Qt.PenStyle.NoPen)])
+    if mark.shape == fysak.HATCH:
+        pattern = QgsLinePatternFillSymbolLayer()
+        pattern.setLineAngle(45)
+        pattern.setDistance(2)
+        pattern.setSubSymbol(QgsLineSymbol([QgsSimpleLineSymbolLayer(color, 0.3)]))
+        return QgsFillSymbol([pattern])
+    if mark.shape == fysak.SIGN:
+        layers = []
+        # Skriften er svart med en hvit kant rundt, så den synes på alle farger.
+        for ink, edge in ((QColor(*fysak.WHITE), 1.0), (color, 0.0)):
+            layer = QgsFontMarkerSymbolLayer(fysak.FONT, mark.text, color=ink)
+            layer.setSize(mark.size)
+            layer.setStrokeColor(ink)
+            layer.setStrokeWidth(edge)
+            layers.append(layer)
+    else:
+        shapes = Qgis.MarkerShape
+        known = {fysak.CIRCLE: shapes.Circle, fysak.SQUARE: shapes.Square, fysak.DIAMOND: shapes.Diamond}
+        layer = QgsSimpleMarkerSymbolLayer(known.get(mark.shape, shapes.Line), mark.size)
+        layer.setColor(QColor(0, 0, 0, 0))
+        layer.setStrokeColor(color)
+        layer.setStrokeWidth(0.6)
+        if mark.shape == fysak.LINE:
+            layer.setAngle(90)
+        layers = [layer]
+    for layer in layers:
+        # Forskyvningen dreies med tegnet, så en liggende strek flyttes langs sin egen akse.
+        layer.setOffset(QPointF(-mark.up, 0) if mark.shape == fysak.LINE else QPointF(0, -mark.up))
+    return QgsMarkerSymbol(layers)
+
+
+def control_renderer(marks: Mapping[str, fysak.Mark], text: str) -> QgsCategorizedSymbolRenderer:
+    """``text`` er stilen til steder som bare har tekst. QGIS skriver ikke tekst uten et symbol."""
+    categories = [QgsRendererCategory(key, control_symbol(mark), mark.name) for key, mark in marks.items()]
+    nothing = QgsMarkerSymbol.createSimple({"name": "circle", "color": "0,0,0,0", "outline_style": "no"})
+    return QgsCategorizedSymbolRenderer("stil", [*categories, QgsRendererCategory(text, nothing, "")])
+
+
+def note_labeling(notes: Mapping[str, fysak.Note] = fysak.NOTES) -> QgsRuleBasedLabeling:
     """Tekstene ved punktene, på faste steder."""
     root = QgsRuleBasedLabeling.Rule(None)
-    for name, note in fysak.NOTES.items():
+    for name, note in notes.items():
         text = QgsTextFormat()
         text.setSize(note.height)
         text.setSizeUnit(Qgis.RenderUnit.Millimeters)
         text.setColor(QColor(*note.color))
+        if min(note.color) > 128:
+            # Lyse tekster må ha en mørk kant for å synes på de lyse flatene.
+            buffer = QgsTextBufferSettings()
+            buffer.setEnabled(True)
+            buffer.setSize(0.5)
+            buffer.setColor(QColor(60, 60, 60))
+            text.setBuffer(buffer)
         settings = QgsPalLayerSettings()
         settings.fieldName = name
         settings.placement = Qgis.LabelPlacement.OverPoint

@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from qgis.core import QgsSymbolLayerUtils
-from qgis.PyQt.QtCore import QEvent, QRectF, QSize, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from qgis.PyQt.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from qgis.PyQt.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -24,7 +24,8 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ..fysak import Stroke
+from .. import fysak
+from ..fysak import Mark, Stroke
 from .properties_panel import PropertyEditor
 from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symbol
 
@@ -81,6 +82,36 @@ def stroke_swatch(stroke: Stroke, ratio: float, size: QSize = QSize(22, 16)) -> 
     pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     painter.setPen(pen)
     painter.drawLine(0, size.height() // 2, size.width(), size.height() // 2)
+    painter.end()
+    return pixmap
+
+
+def mark_swatch(mark: Mark, ratio: float, size: QSize = QSize(22, 16)) -> QPixmap:
+    """Merket slik det er i kartet, men mindre."""
+    pixmap = QPixmap(size * ratio)
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(QColor(FYSAK_CANVAS))
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color, middle = QColor(*mark.color), QRectF(6, 3, 10, 10)
+    painter.setPen(QPen(color, 1.5))
+    if mark.shape == fysak.FILL:
+        painter.fillRect(QRectF(0, 0, size.width(), size.height()), color)
+    elif mark.shape == fysak.HATCH:
+        painter.fillRect(QRectF(0, 0, size.width(), size.height()), QBrush(color, Qt.BrushStyle.BDiagPattern))
+    elif mark.shape == fysak.CIRCLE:
+        painter.drawEllipse(middle)
+    elif mark.shape == fysak.SQUARE:
+        painter.drawRect(middle)
+    elif mark.shape == fysak.LINE:
+        painter.drawLine(4, 8, 18, 8)
+    elif mark.shape == fysak.DIAMOND:
+        painter.drawPolygon([QPointF(11, 3), QPointF(16, 8), QPointF(11, 13), QPointF(6, 8)])
+    else:
+        font = QFont(fysak.FONT)
+        font.setPixelSize(14)
+        painter.setFont(font)
+        painter.drawText(QRectF(0, 0, size.width(), size.height()), Qt.AlignmentFlag.AlignCenter, mark.text)
     painter.end()
     return pixmap
 
@@ -315,9 +346,13 @@ class Legend(FittedList):
         self.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-    def fill(self, area_types: set[str], strokes: Sequence[Stroke] = ()) -> None:
-        """Arealtypene, og strekene når grensene er tegnet som i FYSAK."""
+    def fill(self, area_types: set[str], strokes: Sequence[Stroke] = (), marks: Sequence[Mark] = ()) -> None:
+        """Påvisningene fra en kontroll, strekene når grensene er tegnet som i FYSAK, og arealtypene."""
         self.clear()
+        for mark in {mark.name: mark for mark in marks}.values():
+            item = QListWidgetItem(mark.name)
+            item.setData(Qt.ItemDataRole.DecorationRole, mark_swatch(mark, self.devicePixelRatioF()))
+            self.addItem(item)
         for stroke in strokes:
             item = QListWidgetItem(stroke.name)
             item.setData(Qt.ItemDataRole.DecorationRole, stroke_swatch(stroke, self.devicePixelRatioF()))

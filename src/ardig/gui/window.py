@@ -878,7 +878,7 @@ class Window(QMainWindow):
     def _show_kind(self) -> None:
         """Vis det som avhenger av om flatene er dannet: tegnforklaringen, bakgrunnen og verktøyene."""
         layers = self._layers
-        self._legend.fill(layers.area_types if layers.surfaces.featureCount() else set(), layers.strokes)
+        self._legend.fill(layers.area_types if layers.surfaces.featureCount() else set(), layers.strokes, layers.controls.used)
         self.canvas.setCanvasColor(QColor(FYSAK_CANVAS if layers.fysak else self._theme.canvas))
 
     def _release(self, *actions: QAction) -> None:
@@ -1595,7 +1595,7 @@ class Window(QMainWindow):
         if self._layers.surfaces.opacity() != opacity:
             self._layers.surfaces.setOpacity(opacity)
             self._layers.surfaces.triggerRepaint()
-        layers = self._layers.all if self._remarks.isChecked() else self._layers.all[1:]
+        layers = self._layers.all if self._remarks.isChecked() else self._layers.without_remarks
         self.canvas.setLayers([*self._search.layers, *layers, *self._background.layers])
 
     def _show_surface(self, point: QgsPointXY | None) -> None:

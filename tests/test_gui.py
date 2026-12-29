@@ -1647,7 +1647,7 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     assert len(panel.layers) == 1
     panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
-    assert len(window.canvas.layers()) == 4
+    assert len(window.canvas.layers()) == 6
 
 
 def test_wms_is_added_from_the_dialog_in_qgis(window, server):

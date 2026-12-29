@@ -14,6 +14,7 @@ from test_gui import areas, choices, click, drag, draw, message, move_mouse, rig
 from ardig import fysak  # noqa: E402
 from ardig.form import dissolve_surfaces  # noqa: E402
 from ardig.gui import style  # noqa: E402
+from ardig.gui.panels import mark_swatch  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
 FIELD = "..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n"
@@ -175,3 +176,32 @@ def test_dissolved_file_is_saved_and_opened(window, tmp_path):
     assert window.open(path) and window._layers.points.featureCount() == 3
     move_mouse(window, (6600050, 100050))
     assert "Punkt 5" in shown(window)
+
+
+def test_controls_are_drawn_until_they_no_longer_apply(window, tmp_path):
+    path = tmp_path / "kontroll.sos"
+    changed = point(3, 5000, 5000, extra=FIELD + "..ARTYPE_VAR 22\n..ARTYPE_NY 21\n..ARTYPE_GML 30\n..KARTID 012\n")
+    document(FRAME, changed).write(path)
+    assert window.open(path)
+    controls = window._layers.controls
+    assert [m.name for m in controls.used] == ["Endret til fulldyrka"] and controls.fills.featureCount() == 0
+    window._form.trigger()
+    names = {m.name for m in controls.used}
+    assert names == {"Endret til fulldyrka", "Nytt jordbruksareal", "Ny arealtype, nederst", "Gammel arealtype, øverst"}
+    assert controls.fills.featureCount() == 1 and controls.marks in window.canvas.layers()
+    window._remarks.trigger()
+    assert controls.marks not in window.canvas.layers() and controls.fills not in window.canvas.layers()
+    window._remarks.trigger()
+    click(window, 6600050, 100050)
+    QTest.keyClick(window.canvas, Qt.Key.Key_2)  # samme type som før
+    assert "Endret til fulldyrka" not in {m.name for m in controls.used}
+    window.undo()
+    window.undo()
+    assert [m.name for m in controls.used] == ["Endret til fulldyrka"] and controls.fills.featureCount() == 0
+
+
+def test_every_control_has_a_symbol_and_a_swatch(window):
+    marks = [mark for mark in vars(fysak).values() if isinstance(mark, fysak.Mark)]
+    marks += [*fysak._CHANGED_FIELD.values(), *fysak._NODES.values(), fysak.Mark("Tegn", fysak.BLACK, fysak.SIGN, 5, "=")]
+    for mark in marks:
+        assert style.control_symbol(mark).symbolLayerCount() and not mark_swatch(mark, 1).isNull()

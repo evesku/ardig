@@ -54,7 +54,20 @@ Er alle flatene dannet, heter knappen «Fjern flater». Den gjør hver flate om 
 
 Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
 
-Tegnereglene ligger i [fysak.py](src/ardig/fysak.py). Reglene for kontroll etter overlay er ikke med.
+Tegnereglene ligger i [fysak.py](src/ardig/fysak.py).
+
+### Påvisninger fra en kontroll
+
+Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og uten flater. Tegnforklaringen viser dem som er i bruk, og knappen «Merknader» skjuler dem.
+
+| Egenskap | I kartet |
+| --- | --- |
+| `ARTYPE_VAR` | Sirkel når typen jordbruksareal er endret: rosa til fulldyrka, rød til overflatedyrka og blå til innmarksbeite. Grønn strek når arealet er blitt jordbruksareal, og svart når det ikke er det lenger |
+| `ARTYPE_NY` og `ARTYPE_GML` | Gul flate for en annen type jordbruksareal, grønn for nytt og rød for tapt. Symbolet for den gamle typen står over den nye. Gjelder flater over 500 m² |
+| `SJEKKET` | Rød firkant, og hvit skravur på flaten |
+| `SIGNATURFEIL` 1 til 3 | Lilla firkant |
+| `ARTYPE_DMK`, `AREALSJEKK`, `KARTID`, `INFO` | Tekst |
+| `KP` 996 til 998 på en grense | Rosa sirkel eller rute |
 
 ### Resten av vinduet
 
