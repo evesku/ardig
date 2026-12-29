@@ -75,6 +75,7 @@ ICONS = {
     "plus": "M12 5v14 M5 12h14",
     "minus": "M5 12h14",
     "area": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9 12.5h6",
+    "hide": "M2.5 12C5 7.5 8.3 5.5 12 5.5S19 7.5 21.5 12C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M4.5 20 19.5 4",
     "vertices": "M3.5 15.5h5v5h-5Z M15.5 3.5h5v5h-5Z M8.5 15.5l7-7",
     "split": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M15.5 2.5 8.5 21.5",
     "merge": "M3.5 6h7v12h-7Z M13.5 6h7v12h-7Z M8 12h8 M13.5 9.8 16 12l-2.5 2.2",
@@ -98,6 +99,7 @@ ICONS = {
     "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z M15.3 15.3 20.5 20.5",
     "select": "M4 6.5h1.5 M4 12h1.5 M4 17.5h1.5 M9 6.5h11 M9 12h11 M9 17.5h11",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
+    "info": "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z M12 11v5.5 M12 7.8v.1",
     "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
@@ -165,7 +167,7 @@ def _palette(theme: Theme) -> QPalette:
 def stylesheet(t: Theme) -> str:
     return f"""
     QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 6px 10px; spacing: 2px; }}
-    QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px 8px; }}
+    QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
     QToolButton {{ color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}
@@ -235,7 +237,7 @@ def stylesheet(t: Theme) -> str:
     #mapbuttons QToolButton {{ padding: 7px; border-radius: 6px; }}
     #mapbuttons QToolButton:focus {{ padding: 6px; }}
 
-    #legendbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
+    #legendbox, #supportbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
     #legendbox QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 

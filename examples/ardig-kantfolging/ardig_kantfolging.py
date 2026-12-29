@@ -310,6 +310,11 @@ def _canvas():
     return canvas
 
 
+def _is_picture(layer) -> bool:
+    """Høydemodeller og temakart fra filer har ett bånd, og viser ingen kanter i terrenget."""
+    return layer.providerType() == "wms" or layer.bandCount() >= 3
+
+
 def fetch(left: float, bottom: float, right: float, top: float) -> Picture:
     """Tegn det øverste bakgrunnskartet i dette området til et bilde i minnet."""
     from qgis.core import QgsMapRendererParallelJob, QgsMapSettings, QgsRasterLayer, QgsRectangle
@@ -317,9 +322,9 @@ def fetch(left: float, bottom: float, right: float, top: float) -> Picture:
     from qgis.PyQt.QtGui import QColor, QImage
 
     canvas = _canvas()
-    layer = next((layer for layer in canvas.layers() if isinstance(layer, QgsRasterLayer)), None)
+    layer = next((layer for layer in canvas.layers() if isinstance(layer, QgsRasterLayer) and _is_picture(layer)), None)
     if layer is None:
-        raise SosiError("Slå på et flybilde under «Bakgrunnskart» først")
+        raise SosiError("Slå på et flybilde under «Kartlag» først")
     columns, rows = (int((high - low) / RESOLUTION) + 1 for low, high in ((left, right), (bottom, top)))
     if max(columns, rows) > LARGEST:
         raise SosiError(f"Området er for stort. Zoom inn til under {LARGEST * RESOLUTION / 1000:.1f} km")

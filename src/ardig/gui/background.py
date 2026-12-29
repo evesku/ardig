@@ -1,22 +1,33 @@
-"""Bakgrunnskart fra WMS og WMTS, som ligger under flatene."""
+"""Kartlagene ved siden av SOSI-filen: bakgrunnskart fra WMS og WMTS, og støttelag fra filer."""
 
 from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 from qgis.core import (
     Qgis,
     QgsApplication,
     QgsCoordinateReferenceSystem,
+    QgsMapLayer,
+    QgsPointXY,
+    QgsProviderRegistry,
     QgsRasterLayer,
     QgsSettings,
+    QgsStyle,
+    QgsSymbolLayerUtils,
+    QgsVectorLayer,
 )
-from qgis.gui import QgsGui, QgsMapCanvas
-from qgis.PyQt.QtCore import QCoreApplication, Qt, QTimer, pyqtSignal
+from qgis.gui import QgsGui, QgsMapCanvas, QgsProviderSublayersDialog, QgsRendererPropertiesDialog
+from qgis.PyQt.QtCore import QCoreApplication, QSize, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
+    QAbstractItemView,
     QApplication,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidgetItem,
@@ -28,8 +39,10 @@ from qgis.PyQt.QtWidgets import (
 
 from .nib import MINUTES, LoginDialog, LoginRejected, NibError, NibLogin
 from .panels import FittedList
+from .support import COLORS, FILTER, Found, LoadError, Support, Words, load, style_file
 
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"
+ORDER, OPACITIES, FOLDER = "ardig/rekkefolge", "ardig/dekkevne_lag", "ardig/mappe_lag"
 KARTVERKET = "https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml"
 TILE_SETS = {"EPSG:25832": "utm32n", "EPSG:25833": "utm33n", "EPSG:25835": "utm35n"}
 
@@ -41,6 +54,18 @@ class Source:
     """Kilden slik QGIS skriver den. Tom for kartene som følger med."""
     layer: str = ""
     """Laget hos Kartverket. Flisene velges i samme UTM-sone som filen."""
+    provider: str = "wms"
+    """Hvordan laget leses. ``sosi`` leses av ARDig, og resten av QGIS."""
+    color: str = ""
+
+    @property
+    def key(self) -> str:
+        """Skiller laget fra andre med samme navn."""
+        return self.uri or self.name
+
+    @property
+    def from_file(self) -> bool:
+        return self.provider != "wms"
 
     def uri_for(self, system: QgsCoordinateReferenceSystem) -> str:
         if self.uri:
@@ -57,12 +82,14 @@ BUILT_IN = (
     Source("Kartverket, farger", layer="topo"),
 )
 NIB = Source("Norge i bilder")
+SURFACES = Source("Flatene i filen", provider="")
+"""Plassen til flatene i listen. Lag over den tegnes oppå flatene, men under grensene."""
 CHECK_INTERVAL = 60
 """Minste antall sekunder mellom hver gang tokenet kontrolleres fordi bilder mangler."""
 
 
 class BackgroundPanel(QWidget):
-    """Listen over bakgrunnskart. Et kart hentes først når det slås på.
+    """Listen over kartlag. Et lag hentes først når det slås på.
 
     Listen huskes i innstillingene til QGIS, sammen med tilkoblingene der.
     """
@@ -74,7 +101,9 @@ class BackgroundPanel(QWidget):
         super().__init__()
         self._canvas = canvas
         self._system = QgsCoordinateReferenceSystem()
-        self._loaded: dict[Source, QgsRasterLayer] = {}
+        self._loaded: dict[Source, QgsRasterLayer | Support] = {}
+        self._hidden = False
+        """Om støttelagene er skjult med hurtigtasten."""
         self.dialog: QWidget | None = None
         self.login = NibLogin()
         self._renewal = QTimer(self)
@@ -82,54 +111,119 @@ class BackgroundPanel(QWidget):
         self._renewal.timeout.connect(self.renew_token)
         self._checked = 0.0
 
-        self._list = FittedList()
-        self._add = QPushButton("Legg til WMS/WMTS …")
+        self._list = LayerList()
+        self._add_file = QPushButton("Legg til fil …")
+        self._add_file.setToolTip("GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre filer QGIS kan lese")
+        self._add_file.clicked.connect(self.choose_files)
+        self._add = QPushButton("WMS/WMTS …")
+        self._add.setToolTip("Legg til et kart fra WMS eller WMTS")
         self._add.clicked.connect(self.choose)
+        self._style = QPushButton("Stil …")
+        self._style.setToolTip("Velg farger og symboler for laget")
+        self._style.clicked.connect(self.edit_style)
         self._remove = QPushButton("Fjern")
+        self._remove.setToolTip("Ta laget ut av listen. Filen blir ikke slettet")
         self._remove.clicked.connect(self._remove_selected)
-        self._opacity = QSlider(Qt.Orientation.Horizontal)
-        self._opacity.setRange(0, 100)
-        self._opacity.setValue(QgsSettings().value(OPACITY, 40, type=int))
-        self._opacity.valueChanged.connect(self._opacity_changed)
-
         self._geoid = QPushButton("GeoID …")
         self._geoid.setToolTip("Innlogging for Norge i bilder")
         self._geoid.clicked.connect(self.log_in)
+        settings = QgsSettings()
+        self._opacity = _slider(settings.value(OPACITY, 40, type=int))
+        self._opacity.valueChanged.connect(self._opacity_changed)
+        self._layer_opacity = _slider(100)
+        self._layer_opacity.valueChanged.connect(self._layer_opacity_changed)
 
-        buttons = QHBoxLayout()
-        buttons.addWidget(self._geoid, 1)
-        buttons.addWidget(self._remove, 1)
-        opacity = QHBoxLayout()
-        opacity.addWidget(QLabel("Dekkevne for flatene"))
-        opacity.addWidget(self._opacity, 1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         layout.addWidget(self._list)
-        layout.addWidget(self._add)
-        layout.addLayout(buttons)
-        layout.addLayout(opacity)
+        for widgets in ((self._add_file, self._add), (self._style, self._remove, self._geoid)):
+            row = QHBoxLayout()
+            for widget in widgets:
+                row.addWidget(widget, 1)
+            layout.addLayout(row)
+        for text, slider in (("Dekkevne for flatene", self._opacity), ("Dekkevne for laget", self._layer_opacity)):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(text))
+            row.addWidget(slider, 1)
+            layout.addLayout(row)
 
-        settings = QgsSettings()
+        self._opacities: dict[str, int] = dict(_load(settings.value(OPACITIES, "[]")))
         visible = _load(settings.value(VISIBLE, "[]"))
-        added = [Source(name, uri) for name, uri in _load(settings.value(SOURCES, "[]"))]
-        for source in (*BUILT_IN, NIB, *added):
-            self._append(source, source.name in visible)
+        # Før støttelagene kom, var bare navnet og kilden lagret.
+        added = [Source(name, uri, "", *rest) for name, uri, *rest in _load(settings.value(SOURCES, "[]"))]
+        order = {key: number for number, key in enumerate(_load(settings.value(ORDER, "[]")))}
+        sources = [SURFACES, *BUILT_IN, NIB, *added]
+        for source in sorted(sources, key=lambda source: order.get(source.key, len(order))):
+            self._insert(self._list.count(), source, source.key in visible or not source.from_file and source.name in visible)
         self._list.itemChanged.connect(self._toggled)
         self._list.currentRowChanged.connect(self._refresh)
+        self._list.reordered.connect(self._reordered)
         self._refresh()
         # Kartlaget sier ikke fra selv når bildene uteblir, det står bare i loggen.
         QgsApplication.messageLog().messageReceived[str, str, Qgis.MessageLevel].connect(self._logged)
 
     @property
-    def layers(self) -> list[QgsRasterLayer]:
-        """Kartene som skal vises, øverste først."""
-        return [self._loaded[s] for s, on in self._sources() if on and s in self._loaded]
+    def layers(self) -> list[QgsMapLayer]:
+        """Lagene som skal vises, øverste først."""
+        return [*self.above, *self.below]
+
+    @property
+    def above(self) -> list[QgsMapLayer]:
+        """Lagene som ligger oppå flatene."""
+        return self._shown_layers(True)
+
+    @property
+    def below(self) -> list[QgsMapLayer]:
+        """Lagene som ligger under flatene."""
+        return self._shown_layers(False)
+
+    @property
+    def names(self) -> list[str]:
+        """Navnene på lagene som vises."""
+        return [source.name for source, _ in self._shown()]
+
+    @property
+    def has_support(self) -> bool:
+        """Om noen av støttelagene er slått på, også når de er skjult."""
+        return any(on and source in self._loaded and _own(source) for source, on in self._sources())
+
+    @property
+    def hidden(self) -> bool:
+        return self._hidden
+
+    def hide_support(self, on: bool) -> None:
+        """Skjul eller vis alle lagene brukeren har lagt til, uten å slå dem av."""
+        self._hidden = on
+        self.changed.emit()
+
+    def found_at(self, place: QgsPointXY, reach: float, words: Words) -> Iterator[tuple[str, Found]]:
+        """Hva støttelagene fra filer sier på dette stedet, det øverste først."""
+        for source, loaded in self._shown():
+            if isinstance(loaded, Support) and (found := loaded.at(place, self._system, reach, words)):
+                yield source.name, found
+
+    def _shown(self) -> list[tuple[Source, QgsRasterLayer | Support]]:
+        return [
+            (source, self._loaded[source])
+            for source, on in self._sources()
+            if on and source in self._loaded and not (self._hidden and _own(source))
+        ]
+
+    def _shown_layers(self, above: bool) -> list[QgsMapLayer]:
+        order = [source for source, _ in self._sources()]
+        middle = order.index(SURFACES)
+        return [
+            layer
+            for source, loaded in self._shown()
+            if (order.index(source) < middle) == above
+            for layer in (loaded.layers if isinstance(loaded, Support) else [loaded])
+        ]
 
     @property
     def surface_opacity(self) -> float:
-        """Hvor mye flatene skal dekke. Uten bakgrunnskart dekker de alt."""
-        return self._opacity.value() / 100 if self.layers else 1.0
+        """Hvor mye flatene skal dekke. Uten kart under dekker de alt."""
+        return self._opacity.value() / 100 if self.below else 1.0
 
     def open(self, system: QgsCoordinateReferenceSystem) -> None:
         """Gjør klar kartene for en fil med dette koordinatsystemet."""
@@ -192,21 +286,106 @@ class BackgroundPanel(QWidget):
         dialog.show()
         self.dialog = dialog
 
-    def add(self, name: str, uri: str) -> None:
-        source = Source(name, uri)
-        if source not in [other for other, _ in self._sources()]:
-            self._append(source, False)
+    def choose_files(self) -> None:
+        folder = QgsSettings().value(FOLDER, "")
+        files, _ = QFileDialog.getOpenFileNames(self.window(), "Legg til støttelag", folder, FILTER)
+        if files:
+            QgsSettings().setValue(FOLDER, str(Path(files[0]).parent))
+        for file in files:
+            self.add_file(Path(file))
+
+    def add_file(self, file: Path) -> None:
+        """Legg til lagene i filen. Har den flere, velger brukeren i dialogen fra QGIS."""
+        if file.suffix.lower() == ".sos":
+            self.add(file.stem, str(file), "sosi")
+            return
+        registry = QgsProviderRegistry.instance()
+        found = registry.querySublayers(str(file), Qgis.SublayerQueryFlag.ResolveGeometryType)
+        kinds = {"ogr": Qgis.LayerType.Vector, "gdal": Qgis.LayerType.Raster}
+        parts = [
+            part
+            for part in found
+            if kinds.get(part.providerKey()) == part.type()
+            and (part.providerKey() == "gdal" or part.wkbType() != Qgis.WkbType.NoGeometry)
+        ]
+        if not parts:
+            self.message.emit(f"{file.name} har ingen kartlag som kan leses")
+            return
+        several = len(parts) > 1
+        if several:
+            parts = self.choose_parts(file, parts)
+        for part in parts:
+            name = part.name() if several and part.name() else file.stem
+            self.add(name, part.uri(), part.providerKey())
+
+    def choose_parts(self, file: Path, parts: list) -> list:
+        """Spør hvilke av lagene i filen som skal med."""
+        types = [Qgis.LayerType.Vector, Qgis.LayerType.Raster]
+        dialog = QgsProviderSublayersDialog(str(file), "", str(file), parts, types, self.window())
+        dialog.setWindowTitle(f"Velg lag fra {file.name}")
+        return dialog.selectedLayers() if dialog.exec() else []
+
+    def add(self, name: str, uri: str, provider: str = "wms") -> None:
+        """Legg til laget og slå det på. Vektordata legges oppå flatene, og bilder rett under."""
+        sources = [source for source, _ in self._sources()]
+        source = next((other for other in sources if other.key == uri), None)
+        if source is None:
+            used = [other.color for other in sources]
+            color = min(COLORS, key=used.count) if provider in ("ogr", "sosi") else ""
+            source = Source(name, uri, "", provider, color)
+            self._insert(0 if color else sources.index(SURFACES) + 1, source, False)
+        self._hidden = False
         for row in range(self._list.count()):
             item = self._list.item(row)
             if item.data(Qt.ItemDataRole.UserRole) == source:
+                self._list.setCurrentRow(row)
                 item.setCheckState(Qt.CheckState.Checked)
 
-    def _append(self, source: Source, visible: bool) -> None:
+    def edit_style(self) -> None:
+        """Vis dialogen for symboler fra QGIS, og husk valget til neste gang."""
+        source = self._current()
+        support = self._loaded.get(source)
+        if not isinstance(support, Support) or not isinstance(support.main, QgsVectorLayer):
+            return
+        dialog = QgsRendererPropertiesDialog(support.main, QgsStyle.defaultStyle(), False, self.window())
+        dialog.setWindowTitle(f"Stil for {source.name}")
+        dialog.setMapCanvas(self._canvas)
+        if dialog.exec():
+            self.save_style(source)
+
+    def save_style(self, source: Source) -> None:
+        layer, file = self._loaded[source].main, style_file(source.uri)
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            saved = layer.saveNamedStyle(str(file))[1]
+        except OSError:
+            saved = False
+        if not saved:
+            self.message.emit("Stilen kunne ikke lagres, og gjelder bare til ARDig lukkes")
+        layer.triggerRepaint()
+        self._show_symbols()
+        self.changed.emit()
+
+    def _current(self) -> Source | None:
+        item = self._list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def _insert(self, row: int, source: Source, visible: bool) -> None:
         item = QListWidgetItem(source.name)
         item.setData(Qt.ItemDataRole.UserRole, source)
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        item.setCheckState(Qt.CheckState.Checked if visible else Qt.CheckState.Unchecked)
-        self._list.addItem(item)
+        item.setToolTip(source.uri.split("|")[0] if source.from_file and source.uri else source.name)
+        # Et lag kan slippes mellom andre, men ikke oppå dem.
+        flags = item.flags() & ~Qt.ItemFlag.ItemIsDropEnabled
+        if source == SURFACES:
+            font = item.font()
+            font.setBold(True)
+            item.setFont(font)
+            item.setToolTip("Dra lag over denne for å vise dem oppå flatene, og under for å vise dem bak")
+            item.setFlags(flags & ~Qt.ItemFlag.ItemIsUserCheckable)
+        else:
+            item.setFlags(flags | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if visible else Qt.CheckState.Unchecked)
+        self._list.insertItem(row, item)
 
     def _sources(self) -> list[tuple[Source, bool]]:
         items = map(self._list.item, range(self._list.count()))
@@ -225,11 +404,14 @@ class BackgroundPanel(QWidget):
 
     def _toggled(self, item: QListWidgetItem) -> None:
         source, on = item.data(Qt.ItemDataRole.UserRole), item.checkState() == Qt.CheckState.Checked
+        if on and _own(source):
+            self._hidden = False
         if source == NIB and on and not self.login.known and not self.log_in():
             self._uncheck(NIB)
         if self._system.isValid():
             self._load_checked()
         self._remember()
+        self._refresh()
         self.changed.emit()
 
     def _load_checked(self) -> None:
@@ -240,26 +422,51 @@ class BackgroundPanel(QWidget):
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
                 QCoreApplication.processEvents()
-                uri = (self.login if source == NIB else source).uri_for(self._system)
-                layer = QgsRasterLayer(uri, source.name, "wms")
-            except NibError as error:
+                loaded, note = self._read(source)
+            except (NibError, LoadError) as error:
                 self._uncheck(source)
                 self.message.emit(f"{source.name} kunne ikke hentes. {error}")
                 continue
             finally:
                 QApplication.restoreOverrideCursor()
-            if layer.isValid():
-                self._loaded[source] = layer
-                if source == NIB:
-                    self._renewal.start(int(MINUTES * 60_000 * 0.9))
-                self.message.emit(f"Viser {source.name}")
-                continue
-            self._uncheck(source)
-            reason = layer.error().summary() or "Tjenesten svarte ikke"
-            self.message.emit(f"{source.name} kunne ikke hentes. {reason}")
+            self._loaded[source] = loaded
+            self._set_opacity(source)
+            if source == NIB:
+                self._renewal.start(int(MINUTES * 60_000 * 0.9))
+            self.message.emit(f"Viser {source.name}" + (f". {note}" if note else ""))
+        self._show_symbols()
+
+    def _read(self, source: Source) -> tuple[QgsRasterLayer | Support, str]:
+        """Laget, og noe brukeren må vite om det."""
+        if source.from_file:
+            support = load(source.uri, source.name, source.provider, source.color, self._system)
+            return support, support.note
+        layer = QgsRasterLayer((self.login if source == NIB else source).uri_for(self._system), source.name, "wms")
+        if not layer.isValid():
+            raise LoadError(layer.error().summary() or "Tjenesten svarte ikke")
+        return layer, ""
+
+    def _set_opacity(self, source: Source) -> None:
+        loaded = self._loaded.get(source)
+        value = self._opacities.get(source.key)
+        if loaded is not None and value is not None:
+            for layer in loaded.layers if isinstance(loaded, Support) else [loaded]:
+                layer.setOpacity(value / 100)
+                layer.triggerRepaint()
+
+    def _show_symbols(self) -> None:
+        """Vis symbolet til laget foran navnet, når det bare har ett."""
+        self._list.blockSignals(True)
+        for row in range(self._list.count()):
+            item = self._list.item(row)
+            loaded = self._loaded.get(item.data(Qt.ItemDataRole.UserRole))
+            renderer = loaded.main.renderer() if isinstance(loaded, Support) else None
+            symbol = renderer.symbol() if renderer and renderer.type() == "singleSymbol" else None
+            item.setIcon(QgsSymbolLayerUtils.symbolPreviewIcon(symbol, QSize(16, 16)) if symbol else QIcon())
+        self._list.blockSignals(False)
 
     def _logged(self, text: str, tag: str, level: Qgis.MessageLevel) -> None:
-        if tag != "WMS" or level == Qgis.MessageLevel.Info or not self.layers:
+        if tag != "WMS" or level == Qgis.MessageLevel.Info or not self._online:
             return
         # Tokenet slutter å virke når det er for gammelt, eller når maskinen får ny IP-adresse.
         if NIB in self._loaded and time.monotonic() - self._checked > CHECK_INTERVAL:
@@ -275,33 +482,59 @@ class BackgroundPanel(QWidget):
             self.renew_token()
 
     def _report_missing(self) -> None:
-        if self.layers:
+        if self._online:
             self.message.emit("Bakgrunnskartet mangler bilder her. Sjekk nettet og tilgangen til tjenesten")
 
+    @property
+    def _online(self) -> bool:
+        """Om noen av lagene som vises, hentes fra nettet."""
+        return any(not source.from_file for source, _ in self._shown())
+
     def _remove_selected(self) -> None:
-        item = self._list.takeItem(self._list.currentRow())
-        self._loaded.pop(item.data(Qt.ItemDataRole.UserRole), None)
+        source = self._current()
+        self._list.takeItem(self._list.currentRow())
+        self._loaded.pop(source, None)
+        self._opacities.pop(source.key, None)
+        if source.from_file:
+            style_file(source.uri).unlink(missing_ok=True)
         self._remember()
         self._refresh()
+        self.changed.emit()
+
+    def _reordered(self) -> None:
+        self._remember()
         self.changed.emit()
 
     def _opacity_changed(self, value: int) -> None:
         QgsSettings().setValue(OPACITY, value)
         self.changed.emit()
 
+    def _layer_opacity_changed(self, value: int) -> None:
+        source = self._current()
+        self._opacities[source.key] = value
+        QgsSettings().setValue(OPACITIES, json.dumps(list(self._opacities.items())))
+        self._set_opacity(source)
+
     def _remember(self) -> None:
         sources = self._sources()
         settings = QgsSettings()
-        settings.setValue(SOURCES, json.dumps([(s.name, s.uri) for s, _ in sources if s.uri]))
-        settings.setValue(VISIBLE, json.dumps([s.name for s, on in sources if on]))
+        added = [(s.name, s.uri, s.provider, s.color) for s, _ in sources if s.uri]
+        settings.setValue(SOURCES, json.dumps(added))
+        settings.setValue(VISIBLE, json.dumps([s.key for s, on in sources if on]))
+        settings.setValue(ORDER, json.dumps([s.key for s, _ in sources]))
+        settings.setValue(OPACITIES, json.dumps(list(self._opacities.items())))
 
     def _refresh(self, *_args) -> None:
-        ready = self._system.isValid()
-        for widget in (self._list, self._add, self._geoid, self._opacity):
+        ready, source = self._system.isValid(), self._current()
+        for widget in (self._list, self._add_file, self._add, self._geoid, self._opacity):
             widget.setEnabled(ready)
-        item = self._list.currentItem()
-        own = item is not None and bool(item.data(Qt.ItemDataRole.UserRole).uri)
-        self._remove.setEnabled(ready and own)
+        self._remove.setEnabled(ready and source is not None and bool(source.uri))
+        loaded = self._loaded.get(source)
+        self._style.setEnabled(isinstance(loaded, Support) and isinstance(loaded.main, QgsVectorLayer))
+        self._layer_opacity.setEnabled(loaded is not None)
+        self._layer_opacity.blockSignals(True)
+        self._layer_opacity.setValue(self._opacities.get(source.key, 100) if source else 100)
+        self._layer_opacity.blockSignals(False)
 
 
 def _load(text: str) -> list:
@@ -309,3 +542,31 @@ def _load(text: str) -> list:
         return json.loads(text)
     except ValueError:
         return []
+
+
+def _own(source: Source) -> bool:
+    """Om brukeren har lagt til laget selv."""
+    return bool(source.uri)
+
+
+def _slider(value: int) -> QSlider:
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(value)
+    return slider
+
+
+class LayerList(FittedList):
+    """Lagene i rekkefølgen de tegnes, det øverste først. De flyttes ved å dra dem."""
+
+    reordered = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+
+    def dropEvent(self, event) -> None:
+        super().dropEvent(event)
+        self.reordered.emit()

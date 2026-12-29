@@ -25,10 +25,11 @@ def application(tmp_path_factory):
 
 @pytest.fixture
 def backups(tmp_path, monkeypatch) -> Path:
-    from ardig.gui import backup, progress
+    from ardig.gui import backup, progress, support
 
     folder = tmp_path / "kopier"
     monkeypatch.setattr(backup, "backup_folder", lambda: folder)
+    monkeypatch.setattr(support, "style_folder", lambda: tmp_path / "stiler")
     monkeypatch.setattr(progress, "progress_folder", lambda: tmp_path / "fremdrift")
     return folder
 

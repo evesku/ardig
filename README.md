@@ -11,7 +11,7 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 - **Windows:** Last ned repoet og dobbeltklikk på `ardig.bat`. Du kan også dra en SOSI-fil og slippe den på `ardig.bat`.
 - **Linux:** Installer QGIS med Python-støtte, og kjør `python3 src/start_ardig.py dinfil.sos`.
 
-Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Knappen «Hurtigtaster» øverst til høyre viser hurtigtastene, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
+Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Knappen «Hurtigtaster» øverst til høyre viser hurtigtastene, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. «Bare grenser» (B) skjuler flatene, punktene, symbolene, arealtallene og merknadene i kartet, så bare svarte grenser ligger over flybildet. Du kan fortsatt velge og endre alt, og B viser alt igjen. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
@@ -71,11 +71,11 @@ Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og ut
 
 ### Resten av vinduet
 
-De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
+De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, L skjuler støttelagene, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen, merknadene og søket i hver sin fane, som viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Bakgrunnskart» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen, merknadene og søket i hver sin fane, som viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Kartlag» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
 Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
@@ -127,15 +127,30 @@ Listen går i striper fram og tilbake fra nord mot sør. Kartet beholder målest
 
 Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flytter kartet. Steder uten flater hoppes over. ARDig husker også hva du har sett til neste gang.
 
-Under «Bakgrunnskart» kan du slå på kart fra Kartverket, eller legge til en annen WMS eller WMTS. Dialogen kommer fra QGIS og viser tilkoblingene du har lagret i standardprofilen der. Flatene blir gjennomsiktige når et bakgrunnskart er på, og du velger selv hvor mye de skal dekke. Filen må oppgi EUREF89 UTM som koordinatsystem.
+### Kartlag
+
+Under «Kartlag» kan du slå på kart fra Kartverket, og legge til egne lag å støtte deg til: datasett fra filer med «Legg til fil …», og kart fra andre tjenester med «WMS/WMTS …». Lagene er bare til å se på, og ARDig endrer dem aldri. SOSI-filen du redigerer, må oppgi EUREF89 UTM som koordinatsystem.
+
+- **Filer:** GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre formater QGIS kan lese. Har filen flere lag, velger du hvilke du vil ha. Lagene flyttes til koordinatsystemet i SOSI-filen din. Buer i SOSI-filer vises ikke.
+- **Rekkefølge:** Listen viser det øverste laget først. Dra et lag over «Flatene i filen» for å vise det oppå flatene, og under for å vise det bak. Grensene dine ligger alltid øverst.
+- **Dekkevne:** Velg et lag i listen, og dra i «Dekkevne for laget». «Dekkevne for flatene» gjelder når noe ligger under dem.
+- **Stil:** «Stil …» åpner symbolene fra QGIS, der du for eksempel kan gi hver verdi sin egen farge. Har laget en stil fra QGIS, i en `.qml`-fil ved siden av eller i GeoPackage-filen, brukes den.
+- **Under pekeren:** Boksen nede til venstre viser hva lagene fra filer sier der pekeren er. Kodene for AR5 vises med navn. **I** slår boksen av og på.
+- **L** skjuler alle lagene du har lagt til, og viser dem igjen.
+
+ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og WMTS kommer fra QGIS, og viser tilkoblingene du har lagret i standardprofilen der.
 
 «Norge i bilder» krever en GeoID-bruker med tilgang. Slå på kartet, og skriv inn GeoID og passord i vinduet som kommer opp. ARDig henter et token som varer i ett døgn, og fornyer det selv. Velger du «Husk innloggingen», lagres passordet kryptert i QGIS, som kan spørre om hovedpassordet sitt. Knappen «GeoID …» bytter eller glemmer innloggingen.
+
+### Flybilder fra andre år
 
 «Sammenlign» viser et flybilde fra et annet år til venstre for kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
 
 - **W** viser og skjuler bildet, **Q** går til et eldre og **E** til et nyere. Du kan også velge fra listen over bildet.
 - Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.
 - «Bruk fotodatoen» setter datoen til bildet under «Registrering». Et prosjekt har bare én dato i listen, også når det er fløyet over flere dager.
+
+### Lagring
 
 «Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
 

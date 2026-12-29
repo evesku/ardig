@@ -132,7 +132,7 @@ class Finder:
                 continue
             record = self._records.get(index)
             if record is None or record.group is not group:
-                record = Record(index, group, _kind(group), dict(_values(group)))
+                record = Record(index, group, _kind(group), dict(group_values(group)))
             # Arealet avhenger av grensene også, så det må hentes selv om flaten er den samme.
             record.area = _area(document, record) if areas is None else areas.get(index)
             records[index] = record
@@ -613,7 +613,7 @@ def _kind(group: Group) -> str:
     return "punkter" if group.name in ("PUNKT", "SYMBOL") else ""
 
 
-def _values(group: Group) -> Iterator[tuple[str, tuple[str, ...]]]:
+def group_values(group: Group) -> Iterator[tuple[str, tuple[str, ...]]]:
     """Egenskapene til objektet, uten koordinater og det som står på hvert punkt."""
     found: dict[str, list[str]] = {}
     name, inside = "", False
