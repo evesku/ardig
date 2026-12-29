@@ -25,12 +25,14 @@ Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene,
 
 ARDig begynner med klassene under `hurtigklasser` i spesifikasjonen.
 
-Under klassen og fritekst står resten av egenskapene FKB-AR5 krever, og «Mangler» der en ikke er satt:
+Under klassen står resten av egenskapene FKB-AR5 krever. En påkrevd egenskap uten verdi får rød ramme og teksten «Mangler». Det gjelder også klassen, og er flere flater valgt, står det «Mangler på noen» når bare noen av dem har verdien.
 
 - **På en flate**, og på et punkt der flaten ikke er dannet: metode, datafangstdato, verifiseringsdato og opphav.
 - **På en grense:** avgrensningstype, målemetode, nøyaktighet, synbarhet, datafangstdato, verifiseringsdato og opphav. Klikk rett på linjen for å velge grensen. En fiktiv grense har bare datafangstdato og opphav.
 
-Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de andre valgene under «Registrering» settes ikke samtidig. `IDENT` og `OPPDATERINGSDATO` er også påkrevd, men dem setter forvaltningsbasen. Hvilke egenskaper som er med, står under `paakrevd` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
+Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de andre valgene under «Registrering» settes ikke samtidig. `IDENT` og `OPPDATERINGSDATO` er også påkrevd, men dem setter forvaltningsbasen. Hvilke egenskaper som er med, står under `paakrevd` i spesifikasjonen.
+
+Nederst, under «Valgfritt», står fritekst og informasjon. De får aldri rød ramme. «+ Informasjon» legger til en valgfri tekst på flater, punkter og grenser, på høyst 255 tegn. Den lagres i `INFORMASJON` uten initialer foran. Objekter uten tekst får ikke egenskapen, og den tas bort når feltet tømmes. Den står under `valgfri` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
 
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
@@ -88,7 +90,7 @@ Arealet i dekar står på flatene der det er plass, og for flaten under pekeren 
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
-Under grunnforholdet kan du skrive en fritekst på flaten, til kontrollen i produksjonen. Den lagres i egenskapen `STRENG` på samme nivå som arealtypen:
+Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produksjonen. Den lagres i egenskapen `STRENG` på samme nivå som arealtypen:
 
 - Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.

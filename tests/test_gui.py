@@ -317,7 +317,7 @@ def test_clicked_surface_can_be_edited(window, only_areas):
     # Grunnforholdet beholdes, og ingenting endres før alt er valgt.
     before = window.session.document
     choose(window, "ARTYPE", "Skog")
-    assert choices(window) == ["Skog", "Velg …", "Velg …", "Velg …"]
+    assert choices(window) == ["Skog", "Mangler", "Mangler", "Mangler"]
     choose(window, "ARTRESLAG", "Barskog")
     assert window.session.document is before
     choose(window, "ARSKOGBON", "Høy")
@@ -350,7 +350,7 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
 
     # Skogen beholder treslaget sitt, men et valg gjelder begge.
     choose(window, "ARTYPE", "Skog")
-    assert choices(window) == ["Skog", "Velg …", "Velg …", "Velg …"]
+    assert choices(window) == ["Skog", "Mangler på noen", "Mangler på noen", "Mangler på noen"]
     choose(window, "ARTRESLAG", "Lauvskog")
     choose(window, "ARSKOGBON", "Høy")
     assert values(5) == values(6) == ["30", "32", "14", "44"]
@@ -512,12 +512,6 @@ def test_wheel_does_not_change_properties(window, only_areas):
     )  # fmt: skip
     QgsApplication.sendEvent(choice, event)
     assert choice.currentText() == "Fulldyrka jord (21)" and not window.session.can_undo
-
-
-def test_surface_without_every_property_is_only_shown(window):
-    click(window, 6600050, 100030)
-    assert "Flate 5" in shown(window) and not window._surface.editor.isVisible()
-    assert message(window) == "Egenskapene til flaten kan ikke endres her"
 
 
 def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):

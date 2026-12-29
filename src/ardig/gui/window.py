@@ -29,7 +29,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..evaluation import FAILURES, ToolRun, affected_groups
-from ..details import detail, leaf, parsed, required_properties
+from ..details import detail, leaf, optional_properties, parsed, required_properties
 from ..extensions import ExtensionError, Registry, ToolResult, load_registry
 from ..rules import AllowedCombinations, FreeText, Specification, object_value
 from ..merge import neighbours
@@ -385,8 +385,9 @@ class Window(QMainWindow):
         self._surface.editor.chosen.connect(self._change_properties)
         self._surface.text.written.connect(self._change_text)
         self._surface.text.left.connect(self.canvas.setFocus)
-        self._surface.details.chosen.connect(self._change_detail)
-        self._surface.details.left.connect(self.canvas.setFocus)
+        for editor in (self._surface.details, self._surface.optional.details):
+            editor.chosen.connect(self._change_detail)
+            editor.left.connect(self.canvas.setFocus)
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
@@ -1182,7 +1183,6 @@ class Window(QMainWindow):
             rule = None
         if rule:
             self._surface.editor.edit(rule, self.session.specification.codes, [values for _, values in found])
-            self._show_texts()
         elif indexes:
             which = "flaten" if len(indexes) == 1 else "disse flatene samlet"
             self.statusBar().showMessage(f"Egenskapene til {which} kan ikke endres her")
@@ -1202,18 +1202,23 @@ class Window(QMainWindow):
         return [document.groups[index] for index in self._chosen]
 
     def _show_details(self) -> None:
-        """Vis de påkrevde egenskapene til det som er valgt, og gi dem plass."""
+        """Vis resten av egenskapene til det som er valgt, og gi dem plass. De valgfrie står nederst."""
         groups = self._in_menu
         specification = self.session.specification if self.session else None
-        kinds = {required_properties(specification, group) for group in groups}
-        names = kinds.pop() if len(kinds) == 1 else ()
-        values = [[_detail(group, name) for name in names] for group in groups] if names else []
         key = tuple(group.serial for group in groups)
-        self._surface.details.edit(specification, names, key, values)
+        for editor, properties in (
+            (self._surface.details, required_properties),
+            (self._surface.optional.details, optional_properties),
+        ):
+            kinds = {properties(specification, group) for group in groups}
+            names = kinds.pop() if len(kinds) == 1 else ()
+            values = [[_detail(group, name) for name in names] for group in groups] if names else []
+            editor.edit(specification, names, key, values)
+        self._show_texts()
         self._surface.set_editing(self._editing, self._curve is not None)
 
     def _change_detail(self, name: str, text: str) -> None:
-        """Gi det som er valgt en ny verdi for én av de påkrevde egenskapene."""
+        """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
         groups, before = self._in_menu, self.session.document
         specification = self.session.specification
         try:
@@ -1230,7 +1235,7 @@ class Window(QMainWindow):
         kind = "Grense" if self._curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
         which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
         said = specification.codes.get(leaf(name), {}).get(value, text.strip())
-        self.statusBar().showMessage(f"{which} er endret: {leaf(name).capitalize()} {said}")
+        self.statusBar().showMessage(f"{which} er endret: {leaf(name).capitalize()} {said or 'er fjernet'}")
 
     def _mark_point(self, place: QgsPointXY) -> QgsVertexMarker:
         mark = QgsVertexMarker(self.canvas)
@@ -1241,12 +1246,13 @@ class Window(QMainWindow):
         mark.setCenter(place)
         return mark
 
-    def _editable(self, index: int) -> tuple[AllowedCombinations | None, list[str]]:
-        """Regelen for lovlige valg og verdiene nå. Uten regel når en verdi mangler."""
+    def _editable(self, index: int) -> tuple[AllowedCombinations | None, list[str | None]]:
+        """Regelen for lovlige valg og verdiene nå, None der en mangler. Uten regel når en står flere ganger."""
         group, specification = self.session.document.groups[index], self.session.specification
         rule = specification.combinations_for(group) if specification else None
         values = [object_value(group, name) for name in rule.properties] if rule else []
-        return (None, []) if None in values else (rule, values)
+        several = any(len(group.values(name)) > 1 for name in rule.properties) if rule else False
+        return (None, []) if several else (rule, values)
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.canvas and event.type() == QEvent.Type.Leave:
@@ -1302,12 +1308,12 @@ class Window(QMainWindow):
         if not indexes:
             self.statusBar().showMessage("Velg en flate først, eller pek på den og bruk hurtigtasten")
             return
-        old = [self._class_of(index) for index in indexes]
-        if None in old:
+        found = [self._editable(index) for index in indexes]
+        if any(other is not rule for other, _ in found):
             self.statusBar().showMessage("Egenskapene til flaten kan ikke endres her")
             return
         self._last_class = values
-        new = [{n: v for n, v, o in zip(rule.properties, values, before) if v != o} for before in old]
+        new = [{n: v for n, v, o in zip(rule.properties, values, before) if v != o} for _, before in found]
         if any(new):
             self._change_properties(new, indexes)
         else:
@@ -1359,7 +1365,7 @@ class Window(QMainWindow):
 
     def _class_of(self, index: int) -> Class | None:
         rule, values = self._editable(index)
-        return tuple(values) if rule and rule is self._quick.rule else None
+        return tuple(values) if rule and rule is self._quick.rule and None not in values else None
 
     def _edit_quick_classes(self) -> None:
         self._quick.edit(self._class_of(self._selected) if self._selected is not None else None, self).exec()
@@ -1418,8 +1424,8 @@ class Window(QMainWindow):
 
     def _show_texts(self) -> None:
         """Vis friteksten til flatene som er valgt."""
-        definition = self._free_text
-        self._surface.editor.show_text(self._title_of(definition.property) if definition else "")
+        definition = self._free_text if self._editing and self._curve is None else None
+        self._surface.optional.show_text(self._title_of(definition.property) if definition else "")
         if definition:
             initials = self._registration.initials.text()
             hint = f"{initials} fritekst" if initials else "Fritekst"

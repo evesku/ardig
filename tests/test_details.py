@@ -52,8 +52,8 @@ def test_a_point_without_a_surface_has_the_same_properties_as_a_surface():
         ("OPPHAV", " ", "påkrevd og kan ikke være tom"),
         ("DATAFANGSTDATO", "31.02.2020", "må være en dato"),
         ("DATAFANGSTDATO", f"{date.today() + timedelta(1):%d.%m.%Y}", "frem i tid"),
-        ("KLASSIFISERINGSMETODE", "sOrto", "ikke en påkrevd egenskap på .KURVE 2"),
-        ("IDENT", "1", "ikke en påkrevd egenskap"),
+        ("KLASSIFISERINGSMETODE", "sOrto", "kan ikke settes på .KURVE 2"),
+        ("IDENT", "1", "kan ikke settes på"),
     ],
 )
 def test_wrong_values_are_rejected(name, value, message):
@@ -63,7 +63,7 @@ def test_wrong_values_are_rejected(name, value, message):
 
 def test_fictive_boundary_has_no_verification_date():
     old = document(FRAME, curve(2, (0, 1), (5, 5), kind="ArealressursGrenseFiktiv"))
-    with pytest.raises(SosiError, match="ikke en påkrevd egenskap"):
+    with pytest.raises(SosiError, match="kan ikke settes på"):
         change(old, 2, VERIFISERINGSDATO="20200101")
     assert detail(change(old, 2, DATAFANGSTDATO="20200101").by_serial[2], "DATAFANGSTDATO") == "20200101"
 
@@ -74,6 +74,25 @@ def test_quality_on_one_line_and_on_single_points():
         change(old, 2, SYNBARHET="0")
     text = document(FRAME, LINE).text.replace("10000 10000\n.SLUTT", "10000 10000\n..KVALITET\n...SYNBARHET 3\n.SLUTT")
     assert detail(Document(text).by_serial[2], "KVALITET.SYNBARHET") == ""
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_information_is_optional_and_removed_when_empty(eol):
+    old = Document(document(FRAME, LINE, point(3, 5, 5)).text.replace("\n", eol))
+    for serial in (2, 3):
+        new = change(old, serial, INFORMASJON=" sjekk i felt ")
+        assert f'..INFORMASJON "sjekk i felt"{eol}..NØ' in new.text
+        assert detail(Document(new.text).by_serial[serial], "INFORMASJON") == "sjekk i felt"
+        assert change(new, serial, INFORMASJON="").text == old.text
+    assert change(old, 2, INFORMASJON="") is old
+    with pytest.raises(SosiError, match="høyst 255 tegn, og har 256"):
+        change(old, 2, INFORMASJON="x" * 256)
+
+
+def test_information_without_quotes_keeps_its_spaces():
+    old = document(FRAME, point(3, 5, 5, extra="..INFORMASJON to  ord ! merknad\n"))
+    assert detail(old.by_serial[3], "INFORMASJON") == "to  ord"
+    assert "..ARTYPE 21\n ! merknad\n..NØ" in change(old, 3, INFORMASJON="").text
 
 
 def test_dates_are_shown_as_they_are_written():
