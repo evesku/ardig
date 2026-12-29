@@ -1,0 +1,95 @@
+"""De påkrevde egenskapene utenom klassen."""
+
+from datetime import date, timedelta
+
+import pytest
+from loose_data import FRAME, curve, document, point
+
+from ardig.details import detail, set_details, shown
+from ardig.evaluation import run_tool
+from ardig.extensions import load_registry
+from ardig.rules import SpecError, load_specification, parse_specification
+from ardig.sosi import Document, SosiError
+
+SPECIFICATION = load_specification("fkb-ar5")
+QUALITY = "..KVALITET\n...DATAFANGSTMETODE fot\n...NØYAKTIGHET 200\n"
+LINE = curve(2, (0, 10000), (10000, 10000), extra=f"..ARAVGRTYPE 7200\n{QUALITY}..OPPHAV samf\n")
+
+
+def change(old, serial, **values):
+    return set_details(old, [serial], values, SPECIFICATION)
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_a_value_is_changed_and_a_missing_one_is_inserted_in_its_place(eol):
+    old = Document(document(FRAME, LINE).text.replace("\n", eol))
+    new = change(old, 2, ARAVGRTYPE="3000", SYNBARHET="0", VERIFISERINGSDATO="1.2.2020")
+    expected = (
+        "..ARAVGRTYPE 3000\n..KVALITET\n...DATAFANGSTMETODE fot\n...NØYAKTIGHET 200\n...SYNBARHET 0\n"
+        "..VERIFISERINGSDATO 20200201\n..OPPHAV samf\n..NØ\n"
+    )
+    assert expected.replace("\n", eol) in new.text
+    assert Document(new.text).text == new.text and new.by_serial[1] == old.by_serial[1]
+    assert change(new, 2, SYNBARHET="0") is new
+
+
+def test_everything_can_be_added_to_a_bare_boundary():
+    values = {"ARAVGRTYPE": "4206", "DATAFANGSTMETODE": "dig", "NØYAKTIGHET": "200", "SYNBARHET": "0"}
+    new = change(document(FRAME), 1, **values)
+    assert "Grense\n..ARAVGRTYPE 4206\n..KVALITET\n...DATAFANGSTMETODE dig\n...NØYAKTIGHET 200\n...SYNBARHET 0\n..NØ" in new.text
+
+
+def test_a_point_without_a_surface_has_the_same_properties_as_a_surface():
+    new = change(document(FRAME, point(3, 5, 5)), 3, KLASSIFISERINGSMETODE="sOrto", OPPHAV="nibio")
+    assert "..ARTYPE 21\n..KLASSIFISERINGSMETODE sOrto\n..OPPHAV nibio\n..NØ" in new.text
+
+
+@pytest.mark.parametrize(
+    "name, value, message",
+    [
+        ("ARAVGRTYPE", "1", "ARAVGRTYPE kan ikke være 1"),
+        ("NØYAKTIGHET", "2,5", "helt tall over 0"),
+        ("OPPHAV", " ", "påkrevd og kan ikke være tom"),
+        ("DATAFANGSTDATO", "31.02.2020", "må være en dato"),
+        ("DATAFANGSTDATO", f"{date.today() + timedelta(1):%d.%m.%Y}", "frem i tid"),
+        ("KLASSIFISERINGSMETODE", "sOrto", "ikke en påkrevd egenskap på .KURVE 2"),
+        ("IDENT", "1", "ikke en påkrevd egenskap"),
+    ],
+)
+def test_wrong_values_are_rejected(name, value, message):
+    with pytest.raises(SosiError, match=message):
+        change(document(FRAME, LINE), 2, **{name: value})
+
+
+def test_fictive_boundary_has_no_verification_date():
+    old = document(FRAME, curve(2, (0, 1), (5, 5), kind="ArealressursGrenseFiktiv"))
+    with pytest.raises(SosiError, match="ikke en påkrevd egenskap"):
+        change(old, 2, VERIFISERINGSDATO="20200101")
+    assert detail(change(old, 2, DATAFANGSTDATO="20200101").by_serial[2], "DATAFANGSTDATO") == "20200101"
+
+
+def test_quality_on_one_line_and_on_single_points():
+    old = document(FRAME, curve(2, (0, 1), (5, 5), extra="..KVALITET 24 200\n"))
+    with pytest.raises(SosiError, match="KVALITET på én linje"):
+        change(old, 2, SYNBARHET="0")
+    text = document(FRAME, LINE).text.replace("10000 10000\n.SLUTT", "10000 10000\n..KVALITET\n...SYNBARHET 3\n.SLUTT")
+    assert detail(Document(text).by_serial[2], "KVALITET.SYNBARHET") == ""
+
+
+def test_dates_are_shown_as_they_are_written():
+    assert shown("dato", "20181023") == "23.10.2018" == shown("dato", "20181023120000")
+    assert shown("dato", "ukjent") == "ukjent"
+
+
+def test_only_the_chosen_property_is_changed_by_the_tool():
+    old = document(FRAME, LINE)
+    values = {"objekt": [2], "sett": ["ARAVGRTYPE=3000"]}
+    result = run_tool(load_registry()[0], "påkrevd", old, values, SPECIFICATION, date(2020, 1, 1), {"OPPHAV": "nibio"})
+    assert result.document.by_serial[2].values("OPPHAV") == ["samf"]
+
+
+@pytest.mark.parametrize("value", ["[A]", "{X: A}", "{X: [A, B.A]}", "{X: [A.B.C]}"])
+def test_specification_is_checked(value):
+    text = "navn: T\nversjon: 1\nregler:\n  - {id: R, type: lovlige_kombinasjoner, objekttype: X, egenskaper: [A], lovlige: [[1]]}\n"
+    with pytest.raises(SpecError, match="paakrevd"):
+        parse_specification(f"{text}paakrevd: {value}\n")

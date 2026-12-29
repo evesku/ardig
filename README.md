@@ -15,7 +15,7 @@ Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punkte
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
-Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
+Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene har koden i parentes bak navnet, som «Innmarksbeite (23)». Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
 Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
@@ -24,6 +24,13 @@ Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene,
 - **V** gjentar klassen du sist satte eller hentet.
 
 ARDig begynner med klassene under `hurtigklasser` i spesifikasjonen.
+
+Under klassen og fritekst står resten av egenskapene FKB-AR5 krever, og «Mangler» der en ikke er satt:
+
+- **På en flate**, og på et punkt der flaten ikke er dannet: metode, datafangstdato, verifiseringsdato og opphav.
+- **På en grense:** avgrensningstype, målemetode, nøyaktighet, synbarhet, datafangstdato, verifiseringsdato og opphav. Klikk rett på linjen for å velge grensen. En fiktiv grense har bare datafangstdato og opphav.
+
+Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de andre valgene under «Registrering» settes ikke samtidig. `IDENT` og `OPPDATERINGSDATO` er også påkrevd, men dem setter forvaltningsbasen. Hvilke egenskaper som er med, står under `paakrevd` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
 
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 

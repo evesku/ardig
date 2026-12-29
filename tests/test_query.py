@@ -136,7 +136,7 @@ def test_shows_how_the_query_was_understood(finder):
         ("skog og bon", 8, "Bonitet"),
         ("bonitet ", 8, "Impediment"),
         ("bonitet = hø", 10, "Høy"),
-        ("synbarhet ", 10, "2"),
+        ("synbarhet ", 10, "Fullt ut synlig"),
         ("ikke tre", 0, "Ikke tresatt"),
     ],
 )
