@@ -1659,7 +1659,9 @@ def test_only_the_boundaries_are_left_with_one_key(window, server, monkeypatch):
     QTest.keyClick(window.canvas, Qt.Key.Key_B)
     assert window._plain.isChecked() and window._plain.toolTip().endswith("(B)")
     assert color_at(window, *inside) == WMTS_COLOR
-    assert max(color_at(window, *boundary)) < 90
+    # Streken er rundt én piksel bred, og kantutjevningen kan dele den på to.
+    assert max(color_at(window, *boundary)) <= 0.6 * max(WMTS_COLOR)
+    assert window._layers.curves.renderer().symbol().color().getRgb()[:3] == (0, 0, 0)
     assert not any(action.isEnabled() for action in (window._labels, window._vertices, window._remarks))
     assert [window._legend.item(i).text() for i in range(window._legend.count())] == ["Grense"]
 
