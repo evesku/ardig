@@ -10,14 +10,14 @@ np = pytest.importorskip("numpy")
 from map_server import hill_tiff  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsRectangle  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPointF, QSize, Qt  # noqa: E402
-from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
+from qgis.PyQt.QtGui import QMouseEvent, QSurfaceFormat  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_compare import until  # noqa: E402
 from test_gui import click, drag, message  # noqa: E402
 
 from ardig.gui import heights, relief_panel  # noqa: E402
 from ardig.gui.heights import Heights, read_heights, request_url  # noqa: E402
-from ardig.gui.scene import Camera, Scene, SceneError, distance_for, place_at, project  # noqa: E402
+from ardig.gui.scene import Camera, Scene, SceneError, distance_for, place_at, project, wanted_format  # noqa: E402
 
 AREA = QgsRectangle(100000, 6600000, 100200, 6600200)
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
@@ -57,6 +57,11 @@ def test_a_place_in_the_image_is_found_again_on_the_ground(application, turn, ti
     assert place_at(Camera(AREA.center(), 0, 300, 0, 8), size, ground, QPointF(200, 1)) is None  # himmelen
 
 
+def test_asks_for_desktop_opengl():
+    """Ellers kan Qt velge OpenGL ES, som ikke har versjon 2.1. Det skjer på Wayland med NVIDIA."""
+    assert wanted_format().renderableType() == QSurfaceFormat.RenderableType.OpenGL
+
+
 def test_says_why_it_cannot_be_shown(window, monkeypatch):
     def broken():
         raise SceneError("3D krever OpenGL, som ikke er tilgjengelig her")
@@ -93,6 +98,7 @@ def move(view, at: QPointF, button) -> None:
 
 
 def test_shows_the_map_over_the_terrain(window, relief):
+    assert relief.status.text() == relief_panel.HELP
     assert relief.isVisible() and relief._area.contains(window.canvas.extent())
     before, view = picture(relief), relief.view
     middle = before.pixelColor(before.width() // 2, before.height() // 2)
@@ -158,6 +164,39 @@ def test_closing_the_file_closes_3d(window, relief):
     assert not relief.isVisible() and relief.view._scene is None
     window._relief_action.trigger()
     assert not relief.isVisible() and "Åpne en fil" in message(window)
+
+
+class Unbound:
+    """Som en QOpenGLBuffer i PyQt 6.12: uten binding er lengden ugyldig, og den kan ikke prøves som sann."""
+
+    def __init__(self, buffer):
+        self._buffer = buffer
+
+    def __len__(self):
+        raise SystemError("lengden er -1")
+
+    def __getattr__(self, name):
+        return getattr(self._buffer, name)
+
+
+def test_can_be_turned_off_and_on_after_the_terrain_is_drawn(window, relief):
+    scene = relief.view._scene
+    assert not picture(relief).isNull()
+    scene._points, scene._corners = Unbound(scene._points), Unbound(scene._corners)
+    window._relief_action.trigger()
+    assert not relief.isVisible() and relief.view._scene is None and scene._points is None
+    window._relief_action.trigger()
+    ready(relief)
+    assert relief.status.text() == relief_panel.HELP
+
+
+def test_signatures_and_texts_are_only_shown_in_the_map(window, relief):
+    layers = window._layers
+    window._signs.setChecked(True)
+    window._signs_changed()
+    assert layers.signs.layer in window.canvas.layers()
+    assert layers.signs.layer not in relief._layers and layers.texts.layer not in relief._layers
+    assert layers.curves in relief._layers and layers.surfaces in relief._layers
 
 
 def test_no_contact_is_told_and_tried_again(window, relief, server, monkeypatch):
