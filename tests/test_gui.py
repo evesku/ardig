@@ -1630,11 +1630,16 @@ def test_saved_shortcuts_survive_missing_extensions_and_new_defaults(window):
     assert window.shortcuts.current()["punkter"] == "P"
 
 
+def item_named(panel, name):
+    (item,) = panel._list.findItems(name, Qt.MatchFlag.MatchExactly)
+    return item
+
+
 def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     monkeypatch.setattr(background, "KARTVERKET", f"{server}/WMTSCapabilities.xml")
     panel = window._background
     assert panel.layers == [] and window._layers.surfaces.opacity() == 1
-    panel._list.item(0).setCheckState(Qt.CheckState.Checked)
+    item_named(panel, "Kartverket, gråtone").setCheckState(Qt.CheckState.Checked)
     assert message(window) == "Viser Kartverket, gråtone"
     assert window.canvas.layers()[-1].crs().authid() == "EPSG:25833"
     assert window._layers.surfaces.opacity() == pytest.approx(0.4)
@@ -1645,7 +1650,7 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     # Kartet er på igjen neste gang en fil åpnes.
     assert window.open(FILE)
     assert len(panel.layers) == 1
-    panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
+    item_named(panel, "Kartverket, gråtone").setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
     assert len(window.canvas.layers()) == 6
 
@@ -1708,7 +1713,7 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
     assert [source.name for source, on in again._sources() if on] == ["Grønt kart"]
     panel._list.setCurrentRow(0)
     assert not panel._remove.isEnabled()
-    panel._list.setCurrentRow(3)
+    panel._list.setCurrentItem(item_named(panel, "Grønt kart"))
     panel._remove.click()
     assert panel.layers == [] and "Grønt" not in settings.value(background.SOURCES)
 
@@ -1730,8 +1735,7 @@ def test_images_that_fail_are_reported(window, server):
 
 
 def nib_item(panel):
-    (item,) = panel._list.findItems("Norge i bilder", Qt.MatchFlag.MatchExactly)
-    return item
+    return item_named(panel, "Norge i bilder")
 
 
 def fill_in(monkeypatch, *attempts, remember=True):
@@ -1832,7 +1836,7 @@ def test_background_needs_a_known_coordinate_system(window, tmp_path):
     path = tmp_path / "lokalt.sos"
     path.write_bytes(FILE.read_bytes().replace(b"KOORDSYS 23", b"KOORDSYS 99"))
     assert window.open(path)
-    assert "Bakgrunnskart krever" in message(window)
+    assert "Kartlag krever" in message(window)
     assert not window._background._add.isEnabled()
 
 

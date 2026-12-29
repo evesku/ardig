@@ -12,7 +12,7 @@ from pathlib import Path
 
 from qgis.core import Qgis, QgsLabelingEngineSettings, QgsPointXY, QgsProject, QgsRectangle, QgsSettings
 from qgis.gui import QgsCredentialDialog, QgsMapCanvas, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QEvent, QSize, Qt
+from qgis.PyQt.QtCore import QEvent, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QColor, QKeySequence, QPainter
 from qgis.PyQt.QtWidgets import (
     QApplication,
@@ -59,6 +59,7 @@ from .search_panel import SearchPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, FYSAK_CANVAS, LABEL_CANDIDATES, VERTEX_SCALE, area_text
+from .support import SupportBox, Words
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
 from .worklist_panel import WorklistPanel
@@ -66,6 +67,9 @@ from .worklist_panel import WorklistPanel
 FILTER = "SOSI (*.sos *.SOS);;Alle filer (*)"
 LABELS, VERTICES, REMARKS = "ardig/arealtall", "ardig/punkter", "ardig/merknader"
 THEME, LEGEND = "ardig/tema", "ardig/tegnforklaring"
+SUPPORT_INFO = "ardig/stottelag_under_pekeren"
+SUPPORT_WAIT = 80
+"""Millisekunder pekeren må stå stille før støttelagene leses."""
 FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
 
@@ -191,7 +195,15 @@ class Window(QMainWindow):
         self._legend_action = QAction("Tegnforklaring", self, triggered=lambda: self._legend_changed())
         self._legend_action.setCheckable(True)
         self._legend_action.setChecked(QgsSettings().value(LEGEND, False, type=bool))
-        for action in (self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
+        self._info_action = QAction("Støttelag under pekeren", self, triggered=lambda: self._info_changed())
+        self._info_action.setCheckable(True)
+        self._info_action.setChecked(QgsSettings().value(SUPPORT_INFO, True, type=bool))
+        self._info_action.setToolTip("Vis hva støttelagene sier der pekeren er")
+        self._hide_support = QAction("Skjul støttelag", self, triggered=lambda: self._support_hidden())
+        self._hide_support.setCheckable(True)
+        self._hide_support.setToolTip("Skjul og vis lagene du har lagt til, uten å slå dem av")
+        self.addAction(self._hide_support)
+        for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
         self._legend = Legend()
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
@@ -271,6 +283,8 @@ class Window(QMainWindow):
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
+            ("stottelag", self._hide_support, "L"),
+            ("stottelag_info", self._info_action, "I"),
             ("tegnforklaring", self._legend_action, ""),
             ("tema", self._theme_action, ""),
             ("hurtigtaster", self._keys_action, ""),
@@ -330,6 +344,16 @@ class Window(QMainWindow):
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
+        self._support_box = SupportBox(self.canvas)
+        self._support_timer = QTimer(self)
+        self._support_timer.setSingleShot(True)
+        self._support_timer.setInterval(SUPPORT_WAIT)
+        self._support_timer.timeout.connect(self._show_support)
+        specifications = [self._registry.load_specification(name) for name in self._registry.specifications]
+        self._words = Words(
+            {name: codes for spec in specifications for name, codes in spec.codes.items()},
+            {name: title for spec in specifications for name, title in spec.titles.items()},
+        )
         self._background.message.connect(self.statusBar().showMessage)
         self._compare = ComparePanel(self.canvas, self._background.login, self._background.log_in)
         self._compare.add_button(self._older)
@@ -377,7 +401,7 @@ class Window(QMainWindow):
         self._tabs.add("Merknader", self._remarks_list)
         self._tabs.add("Søk", self._search)
         self._tabs.set_status(self._search, "–")
-        self._background_fold = Fold("Bakgrunnskart", self._background)
+        self._background_fold = Fold("Kartlag", self._background)
         # Bare én er åpen om gangen, så resten av panelet beholder plassen.
         self._registration_fold.opened.connect(self._background_fold.close_content)
         self._background_fold.opened.connect(self._registration_fold.close_content)
@@ -399,6 +423,7 @@ class Window(QMainWindow):
         self.setCentralWidget(center)
 
         self.canvas.xyCoordinates.connect(self._show_surface)
+        self.canvas.xyCoordinates.connect(lambda _point: self._support_timer.start())
         self.canvas.installEventFilter(self)
         self._class_label = QLabel()
         self.statusBar().addPermanentWidget(self._class_label)
@@ -506,7 +531,7 @@ class Window(QMainWindow):
         self._background.open(reference_system(session.document))
         self._compare.open(layers.curves)
         if not self.canvas.mapSettings().destinationCrs().isValid():
-            text += ". Bakgrunnskart krever at filen oppgir EUREF89 UTM"
+            text += ". Kartlag krever at filen oppgir EUREF89 UTM"
         self.statusBar().showMessage(text)
         # Uten dette kan Pythons minneopprydding gi rykk når et punkt dras.
         gc.collect()
@@ -1071,6 +1096,9 @@ class Window(QMainWindow):
     def eventFilter(self, watched, event) -> bool:
         if watched is self.canvas and event.type() == QEvent.Type.Leave:
             self._pointer = None  # Ellers virker tastene på flaten pekeren var over sist.
+            self._show_support()
+        elif watched is self.canvas and event.type() == QEvent.Type.Resize:
+            self._support_box.place()
         return False
 
     def _use_quick_class(self, number: int, _checked: bool = False, pointing: bool = True) -> None:
@@ -1609,8 +1637,11 @@ class Window(QMainWindow):
         self._show_background()
 
     def _show_background(self) -> None:
-        shown = ", ".join(layer.name() for layer in self._background.layers)
-        self._background_fold.set_summary(shown or "ingen", False)
+        hidden = self._background.hidden and self._background.has_support
+        shown = [*self._background.names, *(["støttelag skjult"] if hidden else [])]
+        self._background_fold.set_summary(", ".join(shown) or "ingen", False)
+        self._hide_support.setChecked(self._background.hidden)
+        self._support_timer.start()
         if not self._layers:
             return
         opacity = self._background.surface_opacity
@@ -1621,7 +1652,30 @@ class Window(QMainWindow):
             layers = [self._layers.curves]
         else:
             layers = self._layers.all if self._remarks.isChecked() else self._layers.without_remarks
-        self.canvas.setLayers([*self._search.layers, *layers, *self._background.layers])
+        fills = [layer for layer in layers if layer in (self._layers.controls.fills, self._layers.surfaces)]
+        lines = [layer for layer in layers if layer not in fills]
+        background = self._background
+        self.canvas.setLayers([*self._search.layers, *lines, *background.above, *fills, *background.below])
+
+    def _support_hidden(self) -> None:
+        on = self._hide_support.isChecked()
+        self._background.hide_support(on)
+        self.statusBar().showMessage(f"Støttelagene er {'skjult' if on else 'vist'}")
+
+    def _info_changed(self) -> None:
+        QgsSettings().setValue(SUPPORT_INFO, self._info_action.isChecked())
+        self._show_support()
+
+    def _show_support(self) -> None:
+        """Vis hva støttelagene sier under pekeren."""
+        self._support_timer.stop()
+        on = self._info_action.isChecked() and self._layers and self._pointer
+        reach = REACH * self.canvas.mapUnitsPerPixel()
+        if not on:
+            self._support_box.show_found(())
+            return
+        pointer = self.canvas.getCoordinateTransform().transform(self._pointer).toQPointF().toPoint()
+        self._support_box.show_found(self._background.found_at(self._pointer, reach, self._words), pointer)
 
     def _show_surface(self, point: QgsPointXY | None) -> None:
         """Vis den valgte flaten i panelet, og ellers den under pekeren."""
@@ -1688,6 +1742,7 @@ class Window(QMainWindow):
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
+            (self._info_action, "info"),
             (self._legend_action, "legend"),
             (self._previous, "previous"),
             (self._next, "next"),
@@ -1741,6 +1796,7 @@ class Window(QMainWindow):
         self._background.close_layers()
         self._compare.close_document()
         self._show_surface(None)
+        self._show_support()
         self._remarks_list.clear()
         self._search.close_document()
         self._chosen_by_search = set()
