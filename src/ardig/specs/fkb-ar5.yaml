@@ -10,6 +10,11 @@ ny_grense:
     ARAVGRTYPE: 4206
     KVALITET: {DATAFANGSTMETODE: dig, NØYAKTIGHET: 200, SYNBARHET: 0}
   fra_flaten: [DATAFANGSTDATO, VERIFISERINGSDATO, OPPHAV, REGISTRERINGSVERSJON]
+  # Der flatene ikke er dannet, er det ingen å kopiere fra.
+  uten_flate: {OPPHAV: nibio}
+
+# Et punkt som settes der flatene ikke er dannet. Klassen kommer i tillegg.
+nytt_punkt: {OBJTYPE: ArealressursFlate, OPPHAV: nibio}
 
 # Er grunnlaget flybilde, skal begge være fotodatoen (kapittel 12.1.1).
 fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]

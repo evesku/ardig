@@ -61,6 +61,11 @@ class MoveResult:
     """Om OMRÅDE i filhodet måtte utvides."""
 
 
+def is_area_point(group: Group) -> bool:
+    """Om gruppen er et punkt med egenskapene til en flate som ikke er dannet."""
+    return group.name == "PUNKT" and bool(group.values("ARTYPE"))
+
+
 def ring_coordinates(document: Document, refs: tuple[int, ...]) -> list[NE]:
     """Koordinatene rundt en ring. Første og siste punkt er like.
 

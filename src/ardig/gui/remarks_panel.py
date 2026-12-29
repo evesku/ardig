@@ -1,14 +1,14 @@
-"""Liste over flatene som har feil eller merknader, så brukeren kan gå fra den ene til den neste."""
+"""Liste over flatene og stedene som har feil eller merknader, så brukeren kan gå fra den ene til den neste."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 
 from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QToolButton, QVBoxLayout, QWidget
 
 from ..sosi import Document
-from ..topology import Problem
+from ..topology import Problem, is_area_point
 
 HEIGHT = 70
 INDEX = Qt.ItemDataRole.UserRole
@@ -16,7 +16,7 @@ INDEX = Qt.ItemDataRole.UserRole
 
 class RemarksPanel(QWidget):
     chosen = pyqtSignal(int)
-    """Gruppenummeret til flaten brukeren vil gå til."""
+    """Gruppenummeret til flaten brukeren vil gå til. -1 er det første stedet uten flate, -2 det andre, og så videre."""
 
     def __init__(self):
         super().__init__()
@@ -58,18 +58,28 @@ class RemarksPanel(QWidget):
         self._current = None
         self._fill([], [])
 
-    def fill(self, document: Document, *sources: Mapping[int, Iterable[Problem]]) -> None:
-        """Vis flatene i ``sources``: feil i geometrien og merknader. Det som må rettes kommer først."""
+    def fill(
+        self, document: Document, *sources: Mapping[int, Iterable[Problem]], places: Sequence[str] = ()
+    ) -> None:
+        """Vis flatene i ``sources``: feil i geometrien og merknader. Det som må rettes kommer først.
+
+        ``places`` er meldingene for steder uten flate, og står øverst.
+        """
         found: dict[int, list[Problem]] = {}
         for source in sources:
             for index, problems in source.items():
-                if problems and index < len(document.groups) and document.groups[index].name == "FLATE":
+                if index >= len(document.groups):
+                    continue
+                group = document.groups[index]
+                if problems and (group.name == "FLATE" or is_area_point(group)):
                     found.setdefault(index, []).extend(problems)
         indexes = sorted(found, key=lambda index: (all(p.advisory for p in found[index]), index))
         texts = [
             f"{document.groups[index].serial}: " + ". ".join(dict.fromkeys(p.message for p in found[index]))
             for index in indexes
         ]
+        indexes = [*(-1 - number for number in range(len(places))), *indexes]
+        texts = [*places, *texts]
         if (indexes, texts) != (self._indexes, self._texts):
             self._fill(indexes, texts)
 
@@ -112,7 +122,8 @@ class RemarksPanel(QWidget):
             self.list.addItem(item)
         self.list.blockSignals(False)
         self.list.setVisible(bool(indexes))
-        self._title.setText(("1 flate" if len(indexes) == 1 else f"{len(indexes)} flater") if indexes else "Ingen merknader")
+        what = ("sted", "steder") if any(index < 0 for index in indexes) else ("flate", "flater")
+        self._title.setText(f"{len(indexes)} {what[len(indexes) != 1]}" if indexes else "Ingen merknader")
         self.list.verticalScrollBar().setValue(place)
         self._mark(self._current)
 

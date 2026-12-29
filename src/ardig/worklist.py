@@ -14,7 +14,7 @@ from typing import Any
 
 from .rules import WorklistDefinition, object_value
 from .sosi import Document, Group
-from .topology import NE
+from .topology import NE, is_area_point
 
 STRIP = 1.5
 """Høyden på en stripe, målt i den gjennomsnittlige avstanden mellom flatene."""
@@ -68,7 +68,7 @@ class Worklist:
     def _read(self, document: Document) -> None:
         items, known = {}, {}
         for index, group in enumerate(document.groups):
-            if group.name != "FLATE":
+            if group.name != "FLATE" and not is_area_point(group):
                 continue
             before = self._known.get(index)
             item = before[1] if before and before[0] is group else self._item(index, group)

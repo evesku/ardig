@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from ardig.form import dissolve_surfaces
 from ardig.scan import Scan, Tile
 from ardig.sosi import Document
 
@@ -76,3 +77,8 @@ def test_document_without_surfaces():
     text = FILE.read_text("utf-8").split(".KURVE 1:")[0] + ".SLUTT\n"
     scan = Scan(Document(text))
     assert scan.move(10, 10) is None and scan.share == 1
+
+
+def test_without_surfaces_everything_between_the_outer_boundaries_is_scanned(scan):
+    loose, _ = dissolve_surfaces(Document.read(FILE))
+    assert Scan(loose).cells == scan.cells

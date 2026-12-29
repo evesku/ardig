@@ -243,28 +243,7 @@ def _trace(edges: list[int], old: list[_Ring], coordinates: Callable[[int], Sequ
     Ringene får samme retning som i ``old``, ringene flaten hadde fra før.
     """
     points = {edge: _without_repeats(coordinates(edge)) for edge in edges}
-    leaving: dict[NE, list[int]] = {}
-    for edge in edges:
-        leaving.setdefault(points[edge][0], []).append(edge)
-
-    cycles: list[list[int]] = []
-    unused = dict.fromkeys(edges)
-    while unused:
-        edge = next(iter(unused))
-        path: list[int] = []
-        while edge in unused:
-            del unused[edge]
-            path.append(edge)
-            node = points[edge][-1]
-            # En ring som møter seg selv i et knutepunkt er flere ringer.
-            for i, earlier in enumerate(path):
-                if points[earlier][0] == node:
-                    cycles.append(path[i:])
-                    del path[i:]
-                    break
-            edge = _next_edge(points[edge][-2], node, leaving[node], points)
-        if path:
-            raise SosiError("Kantene rundt flaten henger ikke sammen")
+    cycles = _cycles(points)
 
     outers: list[tuple[list[int], int, _Ring]] = []
     holes: list[tuple[list[int], int, _Ring]] = []
@@ -302,6 +281,33 @@ def _trace(edges: list[int], old: list[_Ring], coordinates: Callable[[int], Sequ
         )
         for (cycle, area, ring), own in zip(outers, inside)
     ]
+
+
+def _cycles(points: Mapping[int, list[NE]]) -> list[list[int]]:
+    """Ringene kantene danner, med området til venstre. Kantene er nøklene, og verdiene er punktene langs dem."""
+    leaving: dict[NE, list[int]] = {}
+    for edge in points:
+        leaving.setdefault(points[edge][0], []).append(edge)
+
+    cycles: list[list[int]] = []
+    unused = dict.fromkeys(points)
+    while unused:
+        edge = next(iter(unused))
+        path: list[int] = []
+        while edge in unused:
+            del unused[edge]
+            path.append(edge)
+            node = points[edge][-1]
+            # En ring som møter seg selv i et knutepunkt er flere ringer.
+            for i, earlier in enumerate(path):
+                if points[earlier][0] == node:
+                    cycles.append(path[i:])
+                    del path[i:]
+                    break
+            edge = _next_edge(points[edge][-2], node, leaving[node], points)
+        if path:
+            raise SosiError("Kantene rundt flaten henger ikke sammen")
+    return cycles
 
 
 def _next_edge(previous: NE, node: NE, leaving: list[int], points: Mapping[int, list[NE]]) -> int:
@@ -495,6 +501,10 @@ class _Editor:
             lines[-1] += f" {word}" if lines[-1] else word
         return self._eol.join(lines)
 
+    def ref_rows(self, rings: tuple[tuple[int, ...], ...]) -> str:
+        """..REF slik den skal stå i en flate, med linjeskift."""
+        return f"..REF {self._ref_text(rings)}{self._eol}"
+
     def finish(self) -> Document:
         """Rett ..REF i de andre flatene, og lag dokumentet."""
         users = {i for serial in self._parts for i in self._document.surfaces_by_curve.get(serial, ())}
@@ -564,13 +574,25 @@ def _boundary_properties(
     if boundary is None:
         kind = next((c for c in curves if c.values("OBJTYPE")), None)
         return _properties(kind) if kind else ""
+    text = property_rows(document, boundary.properties)
+    for name in boundary.from_surface:
+        if values := surface.values(name):
+            text += f"..{name} {' '.join(values)}{eol}"
+    return text
+
+
+def property_rows(document: Document, properties: Mapping[str, str | Mapping[str, str]]) -> str:
+    """Teksten med egenskapene til et nytt objekt."""
+    eol = "\r\n" if "\r\n" in document.head.text else "\n"
     rows = []
-    for name, value in boundary.properties.items():
+    for name, value in properties.items():
         if isinstance(value, Mapping):
             rows += [f"..{name}", *(f"...{part} {quote(v)}" for part, v in value.items())]
         else:
             rows.append(f"..{name} {quote(value)}")
-    for name in boundary.from_surface:
-        if values := surface.values(name):
-            rows.append(f"..{name} {' '.join(values)}")
-    return "".join(row + eol for row in rows)
+    text = "".join(row + eol for row in rows)
+    try:
+        text.encode(document.encoding)
+    except UnicodeEncodeError:
+        raise SosiError("En av egenskapene kan ikke skrives i tegnsettet til filen") from None
+    return text

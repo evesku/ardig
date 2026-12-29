@@ -654,10 +654,10 @@ def test_every_button_fits_in_the_toolbar(window, size):
     for width in range(900, 2201, 50):
         window.resize(width, 700)
         QgsApplication.processEvents()
-        buttons = [bar.widgetForAction(action) for action in bar.actions()]
+        buttons = [bar.widgetForAction(action) for action in bar.actions() if action.isVisible()]
         assert all(button.isVisible() for button in buttons), width
         texts.append(sum(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextBesideIcon for b in buttons if isinstance(b, QToolButton)))
-    assert texts == sorted(texts) and texts[0] < texts[-1] == 12
+    assert texts == sorted(texts) and texts[0] < texts[-1] == 13
 
 
 def test_marks_follow_split_surfaces(window, only_areas):
@@ -1647,7 +1647,7 @@ def test_kartverket_tiles_lie_under_the_surfaces(window, server, monkeypatch):
     assert len(panel.layers) == 1
     panel._list.item(0).setCheckState(Qt.CheckState.Unchecked)
     assert window._layers.surfaces.opacity() == 1
-    assert len(window.canvas.layers()) == 3
+    assert len(window.canvas.layers()) == 4
 
 
 def test_wms_is_added_from_the_dialog_in_qgis(window, server):

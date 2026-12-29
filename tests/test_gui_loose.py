@@ -1,0 +1,165 @@
+"""Kartvinduet med data der flatene ikke er dannet."""
+
+import pytest
+
+pytest.importorskip("qgis.gui")
+
+from conftest import FILE  # noqa: E402
+from loose_data import FRAME, curve, document, point  # noqa: E402
+from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
+from test_gui import areas, choices, click, drag, draw, message, move_mouse, right_click, shown  # noqa: E402
+
+from ardig.form import dissolve_surfaces  # noqa: E402
+from ardig.gui import style  # noqa: E402
+from ardig.sosi import Document  # noqa: E402
+
+FIELD = "..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n"
+
+
+@pytest.fixture
+def loose(window, tmp_path):
+    """To områder på 10 daa. Bare det vestre har et punkt."""
+    path = tmp_path / "uten_flater.sos"
+    middle = curve(2, (0, 10000), (10000, 10000), extra="..ARAVGRTYPE 3000\n")
+    document(FRAME, middle, point(3, 5000, 5000, extra=FIELD)).write(path)
+    assert window.open(path)
+    window.canvas.refresh()
+    return window
+
+
+def points(window) -> dict[int, tuple[int, int]]:
+    return {g.serial: g.coordinates[0] for g in window.session.document.groups if g.name == "PUNKT"}
+
+
+def visible(window) -> set[str]:
+    actions = (window._split, window._merge, window._redraw, window._island, window._boundary, window._new_point)
+    return {action.text().strip() for action in actions if action.isVisible()}
+
+
+def test_file_without_surfaces_is_drawn_like_in_fysak(loose):
+    assert message(loose).startswith("0 flater, 0 feil. 1 punkt uten flate")
+    assert loose._layers.fysak and loose.canvas.canvasColor().name() == style.FYSAK_CANVAS
+    assert [stroke.name for stroke in loose._layers.strokes] == ["Uten tegneregel", "Mot vann"]
+    assert visible(loose) == {"Tegn om", "Ny grense", "Nytt punkt"}
+    assert loose._form.text() == "Dann flater"
+
+
+def test_files_with_surfaces_look_as_before(window):
+    assert not window._layers.fysak and window._layers.points.featureCount() == 0
+    assert visible(window) == {"Del flate", "Slå sammen", "Tegn om", "Ny flate"}
+    assert window._form.text() == "Fjern flater" and not window._delete.isEnabled()
+
+
+def test_missing_sign_font_is_told(loose):
+    if not style.has_sign_font():
+        assert "Skriften ARsymboler mangler" in message(loose)
+
+
+def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):
+    click(loose, 6600050, 100050)
+    assert "Punkt 3" in shown(loose) and choices(loose)[0] == "Fulldyrka jord"
+    QTest.keyClick(loose.canvas, Qt.Key.Key_3)
+    assert loose.session.document.by_serial[3].values("ARTYPE") == ["23"]
+    assert message(loose).startswith("Punkt 3 er endret")
+    loose.undo()
+    assert loose.session.document.by_serial[3].values("ARTYPE") == ["21"]
+
+
+def test_points_are_dragged(loose):
+    drag(loose, (6600050, 100050), (6600050, 100055), (6600030, 100070))
+    n, e = points(loose)[3]
+    assert (n, e) == (pytest.approx(3000, abs=60), pytest.approx(7000, abs=60))
+    loose.undo()
+    assert points(loose) == {3: (5000, 5000)}
+
+
+def test_new_point_needs_a_class_and_can_be_deleted(loose):
+    loose._new_point.trigger()
+    click(loose, 6600050, 100150)
+    assert message(loose).startswith("Velg klassen til punktet først")
+    QTest.keyClick(loose.canvas, Qt.Key.Key_2)
+    click(loose, 6600050, 100150)
+    assert set(points(loose)) == {3, 4}
+    assert loose.session.document.by_serial[4].values("ARTYPE") == ["22"]
+    QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
+    loose._select(loose.session.document.groups.index(loose.session.document.by_serial[4]))
+    loose._delete.trigger()
+    assert set(points(loose)) == {3}
+    loose._delete.trigger()
+    assert message(loose).startswith("Velg en grense eller et punkt først")
+
+
+def test_new_boundary_is_drawn_and_deleted(loose):
+    loose._boundary.trigger()
+    draw(loose, (6600050, 100000), (6600050, 100100))
+    right_click(loose)
+    new = [g for g in loose.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
+    assert len(new) == 1 and loose._boundary.isChecked()
+    QTest.keyClick(loose.canvas, Qt.Key.Key_Escape)
+    assert not loose._boundary.isChecked()
+    click(loose, 6600050, 100080)
+    assert loose._curve == new[0].serial
+    loose._delete.trigger()
+    assert new[0].serial not in loose.session.document.by_serial and loose._curve is None
+
+
+def test_forming_reports_places_and_can_be_undone(loose):
+    before = loose.session.document
+    loose._form.trigger()
+    assert areas(loose) == {3: pytest.approx(10000)}
+    assert message(loose) == (
+        "1 flate er dannet. 1 grense er delt der de møter andre. 1 sted må rettes. F8 går til det neste"
+    )
+    assert not loose._layers.fysak and loose._layers.points.featureCount() == 0
+    loose._next.trigger()
+    assert message(loose) == "Området på 10,00 daa mangler punkt"
+    assert loose.canvas.extent().center().x() > 100100
+    # Resten kan rettes og dannes uten å begynne på nytt.
+    assert loose._new_point.isEnabled()
+    loose._new_point.trigger()
+    QTest.keyClick(loose.canvas, Qt.Key.Key_1)
+    click(loose, 6600050, 100150)
+    loose._form.trigger()
+    assert list(areas(loose).values()) == pytest.approx([10000, 10000])
+    assert loose._places == () and loose._form.text() == "Fjern flater"
+    while loose.session.can_undo:
+        loose.undo()
+    assert loose.session.document is before and areas(loose) == {} and loose._layers.fysak
+
+
+def test_surfaces_are_dissolved_and_formed(window):
+    before = areas(window)
+    window._form.trigger()
+    assert message(window) == "3 flater er gjort om til punkt" and areas(window) == {}
+    assert window._layers.fysak and window._layers.points.featureCount() == 3
+    # Grensene kan flyttes og tegnes om uten flater.
+    drag(window, (6600060, 100099), (6600060, 100095), (6600060, 100080))
+    assert "Ikke" not in message(window)
+    window.undo()
+    window._redraw.trigger()
+    draw(window, (6600020, 100101), (6600030, 100110), (6600080, 100099))
+    right_click(window)
+    assert (3000, 11000) in {(round(n, -2), round(e, -2)) for g in window.session.document.groups for n, e in g.coordinates}
+    window.undo()
+    window._form.trigger()
+    assert areas(window) == before
+
+
+def test_worklist_and_scan_work_without_surfaces(loose):
+    loose._approve.trigger()
+    document = loose.session.document
+    assert document.groups[loose._selected].serial == 3
+    loose._scan_action.trigger()
+    assert loose._scan.cells and loose._scan.share == 0
+    loose._scan_action.trigger()
+
+
+def test_dissolved_file_is_saved_and_opened(window, tmp_path):
+    window._form.trigger()
+    path = tmp_path / "ny.sos"
+    window.session.save_as(path)
+    assert path.read_text("utf-8") == dissolve_surfaces(Document.read(FILE))[0].text
+    assert window.open(path) and window._layers.points.featureCount() == 3
+    move_mouse(window, (6600050, 100050))
+    assert "Punkt 5" in shown(window)
