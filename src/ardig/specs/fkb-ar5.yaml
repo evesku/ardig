@@ -20,6 +20,9 @@ registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 # Flatene som gås gjennom én etter én ved ajourhold.
 arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
 
+# Navn på egenskapene, til bruk i søk.
+egenskaper: {ARTYPE: Arealtype, ARTRESLAG: Treslag, ARSKOGBON: Bonitet, ARGRUNNF: Grunnforhold, ARAVGRTYPE: Avgrensningstype}
+
 # Navnene er fra AR5 Klassifikasjonssystem, NIBIO BOK 5(5) 2019.
 koder:
   ARTYPE:
