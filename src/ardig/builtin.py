@@ -1,6 +1,6 @@
 """Verktøyene, regeltypene og spesifikasjonene som følger med ARDig.
 
-De meldes inn på samme måte som i en utvidelse, og er en mal for nye.
+De meldes inn på samme måte som i en plugin, og er en mal for nye.
 """
 
 from __future__ import annotations

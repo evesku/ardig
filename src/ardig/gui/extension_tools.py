@@ -1,4 +1,4 @@
-"""Menyen med verktøy fra utvidelser, og det som skjer når et av dem velges."""
+"""Menyen med verktøy fra pluginer, og det som skjer når et av dem velges."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class ExtensionTools(QObject):
         self._pick: PickTool | None = None
         self.refresh()
 
-    # Utvidelsene
+    # Pluginene
 
     def load(self, files: Iterable[Path] = ()) -> list[str]:
         """Last filene brukeren har lagt til før, og de i ``files``. Svaret er feilene."""
@@ -100,7 +100,7 @@ class ExtensionTools(QObject):
         if not self.actions:
             self.menu.addAction("Ingen verktøy er lagt til").setEnabled(False)
         self.menu.addSeparator()
-        self.menu.addAction("Legg til utvidelse …", self.add_requested.emit)
+        self.menu.addAction("Legg til plugin …", self.add_requested.emit)
         for file in saved_files():
             self.menu.addAction(f"Fjern {Path(file).name}", partial(self.remove, file)).setToolTip(file)
         self._shortcuts.apply()

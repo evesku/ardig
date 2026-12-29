@@ -18,18 +18,19 @@ from .topology import EditRejected
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Utvidelsene bestemmer hvilke kommandoer som finnes, så de må lastes først.
+    # Pluginene bestemmer hvilke kommandoer som finnes, så de må lastes først.
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
-        "--utvidelse",
+        "--plugin",
+        "--utvidelse",  # Navnet før det het plugin.
         action="append",
         default=[],
         metavar="FIL",
-        help="last en utvidelse fra en Python-fil. Står foran kommandoen og kan gjentas",
+        help="last en plugin fra en Python-fil. Står foran kommandoen og kan gjentas",
     )
     early, _ = common.parse_known_args(argv)
     try:
-        registry, errors = load_registry(early.utvidelse)
+        registry, errors = load_registry(early.plugin)
     except ExtensionError as error:
         print(f"Feil: {error}", file=sys.stderr)
         return 2
@@ -38,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = _parser(common, registry).parse_args(argv)
     try:
-        if args.command == "utvidelser":
+        if args.command in ("pluginer", "utvidelser"):
             return _overview(registry)
         if args.command == "kontroll":
             return _control(args, registry)
@@ -60,7 +61,7 @@ def _parser(common: argparse.ArgumentParser, registry: Registry) -> argparse.Arg
     commands = parser.add_subparsers(dest="command", required=True)
     specifications = f"{', '.join(sorted(registry.specifications))} eller en YAML-fil"
 
-    commands.add_parser("utvidelser", help="vis verktøy, kontroller og spesifikasjoner")
+    commands.add_parser("pluginer", aliases=["utvidelser"], help="vis verktøy, kontroller og spesifikasjoner")
     control = commands.add_parser("kontroll", help="les filen og kontroller den")
     control.add_argument("fil", type=Path)
     control.add_argument("--spesifikasjon", help=f"kontroller også reglene i {specifications}")

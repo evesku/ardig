@@ -120,7 +120,7 @@ class ToolForm(QWidget):
         for parameter in self.tool.parameters:
             try:
                 values[parameter.name] = parse(parameter, self.fields[parameter.name].text())
-            except Exception as error:  # typen kommer fra utvidelsen, og kan feile på alle måter
+            except Exception as error:  # typen kommer fra pluginen, og kan feile på alle måter
                 self.show_result(f"{capital(parameter.help)}: {error}")
                 self.fields[parameter.name].setFocus()
                 return

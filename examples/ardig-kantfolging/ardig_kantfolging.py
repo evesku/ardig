@@ -2,7 +2,7 @@
 
 Brukeren klikker noen få punkter, og linjen mellom dem legges der fargen skifter
 mest. Metoden er vanlig bildebehandling, uten KI-modell. Bildet leses fra
-bakgrunnskartet som vises, altså rett fra WMS eller WMTS, og utvidelsen har det
+bakgrunnskartet som vises, altså rett fra WMS eller WMTS, og pluginen har det
 bare i minnet mens linjen regnes ut.
 
 ``følg-kant`` tegner om en del av en grense. ``mål-kanter`` endrer ingenting, men
@@ -294,7 +294,7 @@ def _kinds(document: Document, curve: Group) -> str:
     return " mot ".join(types) if len(types) > 1 else f"innenfor {types[0]}" if types else "uten arealtype"
 
 
-# Bildet. Utvidelser får ikke kartet fra ARDig ennå, så det hentes fra vinduet som er åpent.
+# Bildet. Pluginer får ikke kartet fra ARDig ennå, så det hentes fra vinduet som er åpent.
 
 
 def _canvas():
