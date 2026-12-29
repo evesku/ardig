@@ -38,6 +38,8 @@ class Command:
     action: QAction
     default: str
     hint: str
+    alternative: str = ""
+    """En fast tast som også virker, så lenge brukeren ikke har valgt den til noe annet."""
 
 
 class Shortcuts:
@@ -49,11 +51,11 @@ class Shortcuts:
     def __init__(self):
         self.commands: dict[str, Command] = {}
 
-    def add(self, key: str, action: QAction, default: str = "") -> None:
+    def add(self, key: str, action: QAction, default: str = "", alternative: str = "") -> None:
         if key in self.commands:
             raise ValueError(f"Funksjonen {key} finnes fra før")
         default = QKeySequence(default).toString(QKeySequence.SequenceFormat.PortableText)
-        self.commands[key] = Command(key, action, default, action.toolTip())
+        self.commands[key] = Command(key, action, default, action.toolTip(), alternative)
         if action.isCheckable():
             action.setAutoRepeat(False)
 
@@ -67,11 +69,18 @@ class Shortcuts:
         }
 
     def apply(self) -> None:
-        for key, text in self.current().items():
-            command, sequence = self.commands[key], QKeySequence(text)
-            command.action.setShortcut(sequence)
-            shown = sequence.toString(QKeySequence.SequenceFormat.NativeText)
+        chosen = self.current()
+        for key, text in chosen.items():
+            command, extra = self.commands[key], self.alternative(key, chosen)
+            keys = [QKeySequence(part) for part in (text, extra) if part]
+            command.action.setShortcuts(keys)
+            shown = " eller ".join(part.toString(QKeySequence.SequenceFormat.NativeText) for part in keys)
             command.action.setToolTip(f"{command.hint} ({shown})" if shown else command.hint)
+
+    def alternative(self, key: str, chosen: dict[str, str]) -> str:
+        """Den faste tasten i tillegg, eller ingenting når ``chosen`` bruker den til noe."""
+        extra = self.commands[key].alternative
+        return "" if extra in chosen.values() else extra
 
     def save(self, chosen: dict[str, str]) -> None:
         # Valg for funksjoner som ikke er lastet nå, som fra en utvidelse, blir stående.
@@ -147,7 +156,8 @@ def rank(query: str, name: str, key: str) -> int | None:
     query, key = " ".join(query.lower().split()), key.lower()
     if not query:
         return 0
-    wanted = "+".join(ALIASES.get(part, part) for part in re.sub(r"\s*\+\s*|\s+", "+", query).split("+"))
+    pressed = re.sub(r"\bpage ?(up|down)\b", r"pg\1", query)
+    wanted = "+".join(ALIASES.get(part, part) for part in re.sub(r"\s*\+\s*|\s+", "+", pressed).split("+"))
     if key and key == wanted:
         return 0
     if key and (wanted in key.split("+") or len(wanted) > 1 and key.startswith(wanted)):
@@ -165,6 +175,7 @@ class ShortcutDialog(QDialog):
         self.setWindowTitle("Hurtigtaster")
         self.setObjectName("shortcuts")
         self.edits: dict[str, QKeySequenceEdit] = {}
+        self._also: dict[str, QLabel] = {}
         about = QLabel("Klikk i et felt og trykk tasten eller kombinasjonen du vil bruke.")
         about.setObjectName("muted")
 
@@ -192,6 +203,10 @@ class ShortcutDialog(QDialog):
             edit.keySequenceChanged.connect(self._check)
             self.edits[key] = edit
             line.addWidget(QLabel(name), 1)
+            if command.alternative:
+                also = self._also[key] = QLabel(f"også {command.alternative}")
+                also.setObjectName("muted")
+                line.addWidget(also)
             line.addWidget(edit)
             for image, text, value in (
                 ("close", f"Fjern hurtigtasten for {name}", ""),
@@ -244,7 +259,8 @@ class ShortcutDialog(QDialog):
         """Vis bare funksjonene som svarer til søket, med treff på tasten øverst."""
         chosen, found = self.chosen(), {}
         for key, command in self._shortcuts.commands.items():
-            found[key] = rank(query, command.action.text(), chosen[key])
+            ranks = [rank(query, command.action.text(), part) for part in (chosen[key], self._shortcuts.alternative(key, chosen))]
+            found[key] = min((value for value in ranks if value is not None), default=None)
         for place, key in enumerate(sorted(found, key=lambda key: 9 if found[key] is None else found[key])):
             self._layout.insertWidget(place, self.rows[key])
             self.rows[key].setVisible(found[key] is not None)
@@ -267,7 +283,10 @@ class ShortcutDialog(QDialog):
     def _check(self, _sequence: QKeySequence | None = None) -> bool:
         """Vis tastene som ikke kan brukes, og slå av «Lagre» så lenge det er noen."""
         users: dict[str, list[str]] = {}
-        for key, text in self.chosen().items():
+        chosen = self.chosen()
+        for key, also in self._also.items():
+            also.setVisible(bool(self._shortcuts.alternative(key, chosen)))
+        for key, text in chosen.items():
             if text:
                 users.setdefault(text, []).append(self._shortcuts.commands[key].action.text())
         problems = [f"{text} kan ikke velges, for den {RESERVED[text]}." for text in users if text in RESERVED]
