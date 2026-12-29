@@ -42,7 +42,7 @@ paakrevd:
   # En fiktiv grense skal ikke ha verifiseringsdato (kapittel 12.1).
   ArealressursGrenseFiktiv: [DATAFANGSTDATO, OPPHAV]
 
-# Flatene som gås gjennom én etter én ved ajourhold.
+# Et ferdig søk brukeren kan velge med ett trykk, og lage arbeidsliste av.
 arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
 
 # Navn på egenskapene, til bruk i søk.

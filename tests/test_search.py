@@ -125,15 +125,6 @@ def test_all_hits_can_be_changed_together(window, classed):
     assert message(window) == "Ingen flater i treffene å velge"
 
 
-def test_selecting_all_hits_does_not_approve_them(window, classed):
-    write(classed, "flater")
-    window._select_hits.trigger()
-    window._approve.trigger()
-    assert not window._worklist.approved and chosen(window) == [5]
-    window._approve.trigger()
-    assert window._worklist.approved == {5}
-
-
 def test_hits_follow_the_document(window, search):
     write(search, "fulldyrka jord > 10 daa")
     assert serials(search) == [5]

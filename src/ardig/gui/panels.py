@@ -547,13 +547,6 @@ class Tabs(QWidget):
         if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
             self._share()
 
-    def set_available(self, page: QWidget, on: bool) -> None:
-        """Skjul en fane som ikke gjelder for filen."""
-        self._buttons[self._pages.indexOf(page)].setVisible(on)
-        if not on and self.current is page:
-            others = [self._pages.widget(i) for i in range(self._pages.count()) if self._pages.widget(i) is not page]
-            self.show_page(others[0])
-
 
 class Fold(QWidget):
     """Innstillinger på én linje, som viser hva som gjelder nå. Et klikk åpner dem."""

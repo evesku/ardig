@@ -20,7 +20,17 @@ from qgis.core import (
 from qgis.gui import QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QAbstractListModel, QEvent, QModelIndex, QSize, QStringListModel, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QCompleter, QHBoxLayout, QLabel, QLineEdit, QListView, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import (
+    QCompleter,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListView,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..query import Finder, Hits, QueryError, Record
 from ..session import Session
@@ -44,6 +54,8 @@ class SearchField(QLineEdit):
     """Et felt som foreslår det neste ordet. Enter går til det første treffet, og Esc tømmer feltet."""
 
     entered = pyqtSignal()
+    listed = pyqtSignal()
+    """Ctrl+Enter mens forslagene er åpne. Ellers får hurtigtasten i vinduet trykket."""
     left = pyqtSignal()
 
     def __init__(self):
@@ -114,7 +126,8 @@ class SearchField(QLineEdit):
                 event.ignore()  # Da setter listen inn forslaget.
                 return
             popup.hide()
-            self.entered.emit()
+            held = event.modifiers() & Qt.KeyboardModifier.ControlModifier
+            (self.listed if held else self.entered).emit()
         elif key == Qt.Key.Key_Escape:
             if popup.isVisible():
                 event.ignore()
@@ -222,6 +235,8 @@ class SearchPanel(QWidget):
     """Treffene er andre enn før."""
     left = pyqtSignal()
     """Brukeren er ferdig med feltet, og tastene skal gjelde kartet igjen."""
+    listed = pyqtSignal()
+    """Treffene skal bli til en arbeidsliste."""
 
     def __init__(self, canvas: QgsMapCanvas):
         super().__init__()
@@ -240,6 +255,7 @@ class SearchPanel(QWidget):
         self.field.textChanged.connect(lambda _text: self._timer.start())
         self.field.entered.connect(self._enter)
         self.field.left.connect(self._leave)
+        self.field.listed.connect(self.listed)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(WAIT)
@@ -267,6 +283,16 @@ class SearchPanel(QWidget):
         layout.addWidget(self.field)
         layout.addLayout(self._buttons)
         layout.addWidget(self.about)
+        self.standard = QPushButton()
+        self.standard.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.standard.setToolTip("Et ferdig søk fra spesifikasjonen")
+        self.standard.clicked.connect(self._use_standard)
+        self.standard.hide()
+        layout.addWidget(self.standard)
+        self._main = QPushButton()
+        self._main.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._main.hide()
+        layout.addWidget(self._main)
         layout.addWidget(self.list, 1)
         layout.addStretch()
         self.about.setText(HINT)
@@ -278,6 +304,29 @@ class SearchPanel(QWidget):
         button.setIconSize(QSize(18, 18))
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._buttons.addWidget(button)
+
+    def add_main_button(self, action) -> None:
+        """Knappen med tekst, som vises når det er treff."""
+        self._main.setText(action.text())
+        self._main.setToolTip(action.toolTip())
+        self._main.clicked.connect(lambda: action.trigger())
+
+    @property
+    def finder(self) -> Finder:
+        """Objektene i filen som er åpen."""
+        self._prepare()
+        return self._finder
+
+    def take_text(self) -> str | None:
+        """Det som er søkt etter, når det har treff. Det huskes til neste gang."""
+        self.field.suggestions.popup().hide()
+        if self._timer.isActive():
+            self.search()
+        if not self.hits:
+            return None
+        text = self.field.text().strip()
+        _remember(text)
+        return text
 
     @property
     def layers(self) -> list[QgsVectorLayer]:
@@ -291,6 +340,9 @@ class SearchPanel(QWidget):
     def open(self, session: Session, layers: DocumentLayers) -> None:
         self._session, self._layers = session, layers
         self._marked = HitLayers(session, layers)
+        definition = session.specification.worklist if session.specification else None
+        self.standard.setText(definition.name if definition else "")
+        self._fill()
 
     def close_document(self) -> None:
         self._timer.stop()
@@ -298,7 +350,12 @@ class SearchPanel(QWidget):
         self.field.clear()
         self.field.blockSignals(False)
         self.field.finder = self._finder = self._session = self._layers = self._query = self._marked = None
+        self.standard.setText("")
         self._show([], HINT)
+
+    def _use_standard(self) -> None:
+        self.field.setText(self.standard.text())
+        self.search()
 
     def start(self) -> None:
         """Gjør klar til å skrive. Det som står i feltet blir merket, så det er lett å bytte ut."""
@@ -388,6 +445,8 @@ class SearchPanel(QWidget):
     def _fill(self) -> None:
         self._model.fill(self._finder, self.hits.records)
         self.list.setVisible(bool(self.hits))
+        self._main.setVisible(bool(self.hits))
+        self.standard.setVisible(bool(self.standard.text()) and not self.field.text().strip())
         title = f"{len(self.hits)} treff" if self._query else ""
         if area := self.hits.area:
             title += f", {area_text(area, 2 if area < 100_000 else 0)}"

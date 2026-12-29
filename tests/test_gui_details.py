@@ -110,3 +110,16 @@ def test_point_and_loose_boundary(loose):  # noqa: F811
     assert loose._curve == 2 and "Vanngrense" in shown(loose)
     pick(loose, "ARAVGRTYPE", "Samferdselsgrense")
     assert "Samferdselsgrense" in shown(loose) and loose._curve == 2
+
+
+def test_boundary_in_the_worklist_shows_its_properties(opened):
+    opened._search.field.setText("mangler opphav")
+    opened._search.search()
+    assert "grenser" in {record.kind for record in opened._search.hits.records}
+    opened._make_list.trigger()
+    for _ in range(8):
+        if opened._curve is not None:
+            break
+        opened._forward.trigger()
+    assert opened._curve is not None and opened._surface.details.isVisible()
+    assert len(opened._surface.details.fields) == 7
