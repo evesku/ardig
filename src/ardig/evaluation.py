@@ -18,7 +18,7 @@ from .newparts import register_changes
 from .properties import registration_values
 from .rules import Specification
 from .sosi import REMOVED, Document, SosiError
-from .topology import EditRejected, Problem, check_surface
+from .topology import EditRejected, Problem, check_surface, same_outline
 
 
 FAILURES = (EditRejected, SosiError, ExtensionError)
@@ -144,7 +144,7 @@ def run_tool(
         new = evaluate(after, registry, specification)
     else:
         for index, problems in document.known_problems.items():
-            if index not in affected:
+            if index not in affected or same_outline(document, after, index):
                 after.known_problems.setdefault(index, problems)
         old = evaluate(document, registry, specification, affected)
         new = evaluate(after, registry, specification, affected)

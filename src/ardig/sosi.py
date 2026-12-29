@@ -201,6 +201,11 @@ class Group:
         return f".{self.name}" + ("" if self.serial is None else f" {self.serial}")
 
 
+def _curves_around(group: Group) -> set[int]:
+    """Serienumrene til kurvene rundt en flate. Andre grupper har ingen."""
+    return {abs(ref) for ring in group.rings for ref in ring} if group.name == "FLATE" else set()
+
+
 REMOVED = Group("", None, (), "")
 """Står på plassen til en gruppe som er fjernet, så de andre beholder numrene sine."""
 
@@ -223,6 +228,8 @@ class Document:
                 raise SosiError(f"Serienummer {group.serial} er brukt flere ganger")
             self.by_serial[group.serial] = group
         self._places = _Places(self.groups)
+        self._earlier_surfaces: tuple[dict[int, tuple[int, ...]], dict[int, Group]] = {}, {}
+        """``surfaces_by_curve`` fra et tidligere dokument, og gruppene som var annerledes der."""
         # Kjente feil per flate (gruppenummer), fylt ut av ardig.topology.
         self.known_problems: dict[int, tuple] = {}
 
@@ -299,11 +306,22 @@ class Document:
     @cached_property
     def surfaces_by_curve(self) -> dict[int, tuple[int, ...]]:
         """Fra serienummeret til en kurve til gruppenumrene på flatene som bruker den."""
-        result: dict[int, tuple[int, ...]] = {}
-        for index, group in enumerate(self.groups):
-            if group.name == "FLATE":
-                for serial in {abs(ref) for ring in group.rings for ref in ring}:
-                    result[serial] = (*result.get(serial, ()), index)
+        known, old = self._earlier_surfaces
+        result, new = dict(known), dict(enumerate(self.groups))
+        if known:
+            # Bare gruppene som er endret siden da, må leses.
+            new = {index: self.groups[index] for index in sorted(old)}
+            for index, group in old.items():
+                for serial in _curves_around(group):
+                    result[serial] = tuple(i for i in result[serial] if i != index)
+        for index, group in new.items():
+            for serial in _curves_around(group):
+                result[serial] = tuple(sorted((*result.get(serial, ()), index)))
+        for group in old.values():
+            for serial in _curves_around(group):
+                if not result.get(serial, True):
+                    del result[serial]
+        self._earlier_surfaces = {}, {}
         return result
 
     def replace(self, changes: Mapping[int, Iterable[tuple[Token, str]]]) -> Document:
@@ -381,6 +399,12 @@ class Document:
                 result.by_serial.pop(self.groups[i].serial, None)
         result._places = self._places.after_change(result.groups, changed)
         result.known_problems = {}
+        known, old = self._earlier_surfaces
+        if "surfaces_by_curve" in self.__dict__:
+            known, old = self.surfaces_by_curve, {}
+        # En ny gruppe står der .SLUTT sto før, og den hadde ingen kurver.
+        before = {i: self.groups[i] if i < len(self.groups) else REMOVED for i in changed}
+        result._earlier_surfaces = (known, before | old) if known else ({}, {})
         return result
 
 

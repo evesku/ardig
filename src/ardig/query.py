@@ -137,15 +137,33 @@ class Finder:
             record.area = _area(document, record) if areas is None else areas.get(index)
             records[index] = record
         self._records, self.unit = records, float(document.unit)
-        self._types: dict[str, set[str]] = {}
+        # Leses på nytt først når noen søker. Ellers ville hver endring i kartet ventet på det.
+        for name in ("_types", "_found", "properties"):
+            self.__dict__.pop(name, None)
+
+    @cached_property
+    def _types(self) -> dict[str, set[str]]:
         """Objekttypene som har hver egenskap."""
-        self._found: dict[str, set[str]] = {}
-        for record in records.values():
+        types: dict[str, set[str]] = {}
+        for record in self._records.values():
+            for name in record.values:
+                types.setdefault(name, set()).add(record.object_type)
+        return types
+
+    @cached_property
+    def _found(self) -> dict[str, set[str]]:
+        """Verdiene som finnes av hver egenskap."""
+        found: dict[str, set[str]] = {}
+        for record in self._records.values():
             for name, values in record.values.items():
-                self._types.setdefault(name, set()).add(record.object_type)
-                self._found.setdefault(name, set()).update(values)
-        self.properties = {name.casefold(): name for name in (*self.codes, *self._found)}
-        self.properties |= {title.casefold(): name for name, title in self.titles.items()}
+                found.setdefault(name, set()).update(values)
+        return found
+
+    @cached_property
+    def properties(self) -> dict[str, str]:
+        """Egenskapene etter navnene brukeren kan skrive, med små bokstaver."""
+        names = {name.casefold(): name for name in (*self.codes, *self._found)}
+        return names | {title.casefold(): name for name, title in self.titles.items()}
 
     def __getitem__(self, index: int) -> Record:
         return self._records[index]

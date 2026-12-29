@@ -130,6 +130,23 @@ def check_surface(document: Document, surface: int) -> tuple[Problem, ...]:
     return document.known_problems[surface]
 
 
+def same_outline(before: Document, after: Document, surface: int) -> bool:
+    """Om flaten med dette gruppenummeret har de samme punktene i begge dokumentene. Da har den de samme feilene."""
+    if surface >= min(len(before.groups), len(after.groups)):
+        return False
+    old, new = before.groups[surface], after.groups[surface]
+    try:
+        if old is not new and (old.name != new.name or old.rings != new.rings or old.coordinates != new.coordinates):
+            return False
+        for serial in {abs(ref) for ring in old.rings for ref in ring}:
+            a, b = before.by_serial.get(serial), after.by_serial.get(serial)
+            if a is not b and (a is None or b is None or a.name != b.name or a.coordinates != b.coordinates):
+                return False
+    except SosiError:
+        return False  # Uleselige grupper kontrolleres alltid på nytt.
+    return True
+
+
 def _check_surface(document: Document, surface: Group, moved: _Moved | None = None) -> Iterator[Problem]:
     """Finn feil i en flate.
 
@@ -155,7 +172,9 @@ def _check_surface(document: Document, surface: Group, moved: _Moved | None = No
     outer, *holes = map(_Ring, rings)
 
     def to_check(hole: _Ring, other: _Ring) -> Iterable[NE]:
-        return other.one_per_side(hole.points) if moved is None else filter(moved.near, hole.points)
+        if moved is None:
+            return other.one_per_side(hole.points)
+        return filter(moved.near, hole.points) if moved.meets(hole) else ()
 
     if any(outer.locate(p) < 0 for hole in holes for p in to_check(hole, outer)):
         yield Problem("ØY", name, "en øy ligger utenfor flaten")
@@ -184,6 +203,15 @@ class _Moved:
 
     def near(self, p: NE) -> bool:
         return self.low[0] <= p[0] <= self.high[0] and self.low[1] <= p[1] <= self.high[1]
+
+    def meets(self, ring: _Ring) -> bool:
+        """Om rektanglene overlapper. Ellers er ingen av punktene i ringen nær."""
+        return (
+            self.low[0] <= ring._high[0]
+            and ring._low[0] <= self.high[0]
+            and self.low[1] <= ring._high[1]
+            and ring._low[1] <= self.high[1]
+        )
 
 
 def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult:
