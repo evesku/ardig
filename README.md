@@ -67,7 +67,7 @@ Tegnereglene ligger i [fysak.py](src/ardig/fysak.py).
 
 ### Topologi
 
-Fanen «Topologi» finner feilene som hindrer at flatene kan dannes, og feil i flater som er dannet. Den virker på begge slags filer, og endrer ingenting før du ber om det.
+Panelet «Topologi» finner feilene som hindrer at flatene kan dannes, og feil i flater som er dannet. Den virker på begge slags filer, og endrer ingenting før du ber om det.
 
 - **O** leter gjennom filen. Hver feil får en rød ring i kartet, og listen viser dem samlet etter slag, i den rekkefølgen de bør rettes.
 - **J** går til den neste feilen, og **Shift+J** til den forrige. Kartet viser rettingen før den er gjort: det nye i blått, og det som forsvinner i rødt og stiplet.
@@ -114,11 +114,21 @@ Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og ut
 
 De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, L skjuler støttelagene, H skjuler filen din, X lar tallene slå kartlag av og på, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
-Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
+Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Panelet til høyre har det du bruker hele tiden, øverst: flaten du peker på eller har valgt, hurtigklassene, og hva som settes på det du endrer («Registrering»). Under ligger arbeidslisten, skanningen, merknadene, søket og topologien i hver sin fane, som viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem. «Registrering» og «Kartlag» er én linje hver som viser hva som gjelder nå, og et klikk åpner dem. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+Panelene ligger på begge sider av kartet, og du kan ordne dem som du vil:
 
-Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet til høyre. Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
+- **Minimere:** Klikk på overskriften, så er bare den igjen. Et nytt klikk åpner panelet.
+- **Flytte:** Dra i overskriften. Et felt viser hvor panelet havner. Slipp det over eller under et annet panel, midt på det for å få det som fane, eller langs en kant av kartet. Esc avbryter.
+- **Endre størrelse:** Dra i streken mellom panelene, eller mellom panelene og kartet.
+- **Vise og skjule:** Krysset skjuler panelet. «Paneler» nederst til høyre viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
+- **Uten å dra:** De tre prikkene i overskriften har de samme valgene. Der kan panelet også bli et eget vindu.
+
+Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» henter det første tilbake.
+
+Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+
+Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 

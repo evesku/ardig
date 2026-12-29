@@ -90,7 +90,7 @@ def test_a_file_is_shown_between_the_surfaces_and_the_boundaries(window, tmp_pat
     shown = window.canvas.layers()
     assert shown.index(window._layers.curves) < shown.index(layer) < shown.index(window._layers.surfaces)
     assert window._layers.surfaces.opacity() == 1  # ingenting ligger under dem
-    assert window._background_fold.summary == "jord"
+    assert window._panels.of(window._background).status == "jord"
 
     text = point_at(window, 6600050, 100030)
     assert "jord" in text and "Arealtype" in text and "Fulldyrka jord" in text and "Drenert" in text
@@ -136,7 +136,7 @@ def test_support_layers_are_hidden_with_one_key(window, tmp_path):
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
-    assert panel.layers == [] and window._background_fold.summary == "støttelag skjult"
+    assert panel.layers == [] and window._panels.of(window._background).status == "støttelag skjult"
     assert point_at(window, 6600050, 100030) == ""
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
     assert len(panel.layers) == 1 and "A" in point_at(window, 6600050, 100030)
@@ -271,14 +271,14 @@ def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
     assert len(chosen) == 1 and window._outline.size() > 0
     item.setCheckState(Qt.CheckState.Unchecked)
     assert window.canvas.layers() == panel.layers and [layer.name() for layer in panel.layers] == ["a"]
-    assert window._background_fold.summary == "filen er skjult, a" and window._hide_file.isChecked()
+    assert window._panels.of(window._background).status == "filen er skjult, a" and window._hide_file.isChecked()
     assert window._chosen == [] and "Filen er skjult" in window._surface._hint.text()
     assert "A" in point_at(window, 6600050, 100030)  # støttelagene kan fortsatt leses
 
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     assert item.checkState() == Qt.CheckState.Checked and window.canvas.layers() == shown
-    assert window._chosen == chosen and window._background_fold.summary == "a"
+    assert window._chosen == chosen and window._panels.of(window._background).status == "a"
 
 
 def test_nothing_can_be_changed_while_the_file_is_hidden(window):
@@ -295,7 +295,7 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     assert window.session.document is before and not window.session.can_undo
     assert window.canvas.mapTool() is window._tool and window._chosen == []
     assert window._worklist_panel.status.text() == approved and window.canvas.extent() == extent
-    assert not window._tabs.isEnabled() and not window._quick.isEnabled()
+    assert not window._worklist_panel.isEnabled() and not window._quick.isEnabled()
 
     # Å dra i et punkt flytter bare kartet.
     view, at = window.canvas.viewport(), window.canvas.getCoordinateTransform().transform(QgsPointXY(100099, 6600060))
@@ -305,7 +305,7 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=start)
 
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
-    assert window._tabs.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
+    assert window._worklist_panel.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
     assert window._tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_H)  # midt i et drag blir den stående
@@ -321,7 +321,7 @@ def test_a_file_is_always_shown_when_it_is_opened(window):
     assert panel.file_shown and window._layers.surfaces in window.canvas.layers() and window._split.isEnabled()
     window._hide_file.trigger()
     assert window.close_file()
-    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window._tabs.isEnabled()
+    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window._worklist_panel.isEnabled()
     again = background.BackgroundPanel(window.canvas)
     assert again.file_shown
 

@@ -114,7 +114,7 @@ class ClassDelegate(QStyledItemDelegate):
 
 
 class QuickClasses(QWidget):
-    """Listen i sidepanelet. Et klikk gir de valgte flatene klassen."""
+    """Listen i panelet. Et klikk gir de valgte flatene klassen."""
 
     chosen = pyqtSignal(int)
     """Nummeret på klassen, fra 1."""
@@ -125,11 +125,9 @@ class QuickClasses(QWidget):
         self._codes: Mapping[str, Mapping[str, str]] = {}
         self._name = ""
         self.classes: dict[int, Class] = {}
-        title = QLabel("Hurtigklasser")
-        title.setObjectName("heading")
         self._header = QHBoxLayout()
         self._header.setSpacing(2)
-        self._header.addWidget(title, 1)
+        self._header.addStretch(1)
         self.list = FittedList()
         self.list.setItemDelegate(ClassDelegate(self.list))
         self.list.setObjectName("quick")
@@ -148,6 +146,7 @@ class QuickClasses(QWidget):
         layout.addLayout(self._header)
         layout.addWidget(self.list)
         layout.addWidget(self._empty)
+        layout.addStretch(1)
 
     def add_button(self, action) -> None:
         button = QToolButton()
@@ -157,8 +156,8 @@ class QuickClasses(QWidget):
         self._header.addWidget(button)
 
     def add_keys(self, line: QWidget) -> None:
-        """Vis tastene som ikke har noen knapp, ved siden av overskriften."""
-        self._header.insertWidget(1, line)
+        """Vis tastene som ikke har noen knapp, over listen."""
+        self._header.insertWidget(0, line)
 
     def open(self, specification: Specification | None) -> None:
         """Hent klassene som hører til spesifikasjonen."""

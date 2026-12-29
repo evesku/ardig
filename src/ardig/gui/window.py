@@ -21,6 +21,7 @@ from qgis.PyQt.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QSizePolicy,
     QSplitter,
@@ -43,6 +44,7 @@ from ..worklist import SavedLists, Worklist
 from .background import KEYS, BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
 from .compare_panel import ComparePanel
+from .docks import LEFT, RIGHT, Panels
 from .extension_tools import ExtensionTools
 from .island_tool import IslandTool
 from .keys import FieldKey, KeyLabel, KeyLine, show_keys
@@ -51,7 +53,7 @@ from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import REACH, MoveTool, _reason
-from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, Shrinking, SidePanel, SurfacePanel, Tabs
+from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, PropertiesPanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .redrawing import Redrawing
 from .quick_classes import COUNT, Class, QuickClasses
@@ -134,6 +136,7 @@ class Window(QMainWindow):
         self.resize(1280, 820)
 
         bar = self._bar = self.addToolBar("Fil og redigering")
+        bar.setObjectName("verktoylinje")  # Navnet i oppsettet som huskes.
         bar.setMovable(False)
         bar.setIconSize(QSize(20, 20))
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -259,6 +262,9 @@ class Window(QMainWindow):
         self._restart_scan.setToolTip("Begynn på skanningen på nytt")
         self.addActions([self._forward, self._back, self._approve, self._make_list, self._scan_action])
 
+        self._toggle_panels = QAction("Skjul eller vis alle paneler", self, triggered=lambda: self._panels.toggle_all())
+        self._toggle_panels.setAutoRepeat(False)
+        self.addAction(self._toggle_panels)
         self._older = QAction("Eldre bilde", self, triggered=lambda: self._compare.step(1))
         self._older.setToolTip("Vis et eldre flybilde ved siden av kartet")
         self._newer = QAction("Nyere bilde", self, triggered=lambda: self._compare.step(-1))
@@ -347,6 +353,7 @@ class Window(QMainWindow):
             ("stottelag", self._hide_support, "L"),
             ("stottelag_info", self._info_action, "I"),
             ("tegnforklaring", self._legend_action, ""),
+            ("paneler", self._toggle_panels, "Ctrl+Tab"),
             ("tema", self._theme_action, ""),
             ("hurtigtaster", self._keys_action, ""),
         ):
@@ -425,20 +432,15 @@ class Window(QMainWindow):
         self._compare.message.connect(self.statusBar().showMessage)
         self._compare.date_chosen.connect(self._use_photo_date)
         self._compare.hide()
-        side = SidePanel()
-        side.add_fixed(Shrinking(self._surface))
         self._quick = QuickClasses()
         self._quick.add_button(self._edit_classes)
         self._quick.chosen.connect(lambda number: self._use_quick_class(number, pointing=False))
         self._quick.add_keys(KeyLine((self._fetch_class, "Hent"), (self._repeat_class, "Gjenta")))
         self._show_class_keys()
-        self._quick_section = side.add_fixed(self._quick)
         self._registration = RegistrationPanel()
-        self._registration_fold = Fold("Registrering", self._registration, inside=False)
-        # Fotodatoen settes på alt som endres, så linjen skal aldri kunne rulles bort.
-        side.add_fixed_fold(self._registration_fold, self._registration)
-        form = side.add(self._extensions.form)
-        self._extensions.opened.connect(lambda shown: [widget.setVisible(shown) for widget in form])
+        self._registration_fold = Fold("Registrering", self._registration)
+        properties = PropertiesPanel(self._surface, self._extensions.form, self._registration_fold, self._registration)
+        self._extensions.opened.connect(properties.show_form)
         self._extensions.close()
         self._worklist_panel = WorklistPanel()
         for action in (self._back, self._forward, self._restart):
@@ -469,28 +471,25 @@ class Window(QMainWindow):
         self._topology.repaired.connect(self._after_loose)
         self._topology.message.connect(self.statusBar().showMessage)
         self._topology.changed.connect(self._show_fault_count)
-        self._tabs = Tabs()
-        self._tabs.add("Arbeidsliste", self._worklist_panel)
-        self._tabs.add("Skanning", self._scan_panel)
-        self._tabs.add("Merknader", self._remarks_list)
-        self._tabs.add("Søk", self._search)
-        self._tabs.set_status(self._search, "–")
-        self._tabs.add("Topologi", self._topology)
-        self._show_fault_count()
         lines = [
             KeyLine((self._hide_file, "Skjul filen"), (self._hide_support, "Skjul støttelag")),
             KeyLine((self._pick_layers, "Slå av og på med 1–9")),
         ]
         for place, line in enumerate(lines, 1):
             self._background.layout().insertWidget(place, line)
-        self._background_fold = Fold("Kartlag", self._background)
-        # Bare én er åpen om gangen, så resten av panelet beholder plassen.
-        self._registration_fold.opened.connect(self._background_fold.close_content)
-        self._background_fold.opened.connect(self._registration_fold.close_content)
+        panels = self._panels = Panels(self)
+        panels.add("arbeidsliste", "Arbeidsliste", self._worklist_panel, LEFT, size=(360, 360))
+        panels.add("skanning", "Skanning", self._scan_panel, beside="arbeidsliste")
+        panels.add("merknader", "Merknader", self._remarks_list, beside="arbeidsliste")
+        panels.add("sok", "Søk", self._search, beside="arbeidsliste")
+        panels.add("topologi", "Topologi", self._topology, beside="arbeidsliste")
+        panels.add("kartlag", "Kartlag", self._background, LEFT, size=(360, 370))
+        panels.add("egenskaper", "Egenskaper", properties, RIGHT, size=(320, 465), scrolls=False)
+        panels.add("hurtigklasser", "Hurtigklasser", self._quick, RIGHT, size=(320, 265))
+        panels.set_status(self._search, "–")
+        self._show_fault_count()
         self._registration_changed()
         self._show_background()
-        side.add(self._tabs, 1)
-        side.add(self._background_fold)
         center = QWidget()
         row = QHBoxLayout(center)
         row.setContentsMargins(0, 0, 0, 0)
@@ -501,7 +500,6 @@ class Window(QMainWindow):
             maps.addWidget(part)
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
-        row.addWidget(side)
         self.setCentralWidget(center)
         FieldKey(self._search.field, self._search_action)
         FieldKey(self._surface.text, self._write)
@@ -510,15 +508,27 @@ class Window(QMainWindow):
         self.canvas.xyCoordinates.connect(self._show_surface)
         self.canvas.xyCoordinates.connect(lambda _point: self._support_timer.start())
         self.canvas.installEventFilter(self)
+        self._panels_menu = QMenu(self)
+        self._panels_menu.aboutToShow.connect(self._fill_panels_menu)
+        self._panels_button = QToolButton()
+        self._panels_button.setText("Paneler")
+        self._panels_button.setToolTip("Velg hvilke paneler som vises, og hent tilbake standardoppsettet")
+        self._panels_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._panels_button.setIconSize(QSize(16, 16))
+        self._panels_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._panels_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._panels_button.setMenu(self._panels_menu)
         self._class_label = QLabel()
         self.statusBar().addPermanentWidget(self._class_label)
         self._scale = QLabel()
         self.statusBar().addPermanentWidget(self._scale)
+        self.statusBar().addPermanentWidget(self._panels_button)
         self.canvas.scaleChanged.connect(self._show_scale)
         self.statusBar().setSizeGripEnabled(False)
         self._backup.failed.connect(self.statusBar().showMessage)
         self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
         self._refresh_actions()
+        self._panels.start()
         if errors:
             self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)
@@ -545,8 +555,6 @@ class Window(QMainWindow):
         self.canvas.setDestinationCrs(reference_system(session.document))
         self._registration.reset(session.specification)
         self._quick.open(session.specification)
-        for widget in self._quick_section:
-            widget.setVisible(self._quick.rule is not None)
         self._saved_to, self._warned_progress = [Path(path)], False
         progress = read_progress(Path(path))
         if progress.get(SCAN):
@@ -697,13 +705,11 @@ class Window(QMainWindow):
         self._saved_to, self._last_class = [], None
         self._registration.reset(None)
         self._quick.open(None)
-        for widget in self._quick_section:
-            widget.setVisible(True)
         self._worklist_panel.clear()
-        self._tabs.show_page(self._worklist_panel)
+        self._panels.bring_forward(self._worklist_panel)
         self._fill_scan()
         for page, status in ((self._worklist_panel, ""), (self._scan_panel, ""), (self._remarks_list, ""), (self._search, "–")):
-            self._tabs.set_status(page, status)
+            self._panels.set_status(page, status)
         self._legend.fill(set())
         self._show_background()
         self._color_canvas()
@@ -732,6 +738,22 @@ class Window(QMainWindow):
         super().resizeEvent(event)
         self._fit_toolbar()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._panels.window_shown()
+
+    def createPopupMenu(self) -> QMenu:
+        """Menyen Qt viser ved høyreklikk på verktøylinjen."""
+        menu = QMenu(self)
+        self._panels.fill_menu(menu)
+        return menu
+
+    def _fill_panels_menu(self) -> None:
+        self._panels_menu.clear()
+        self._panels_menu.addAction(self._toggle_panels)
+        self._panels_menu.addSeparator()
+        self._panels.fill_menu(self._panels_menu)
+
     def _fit_toolbar(self) -> None:
         """I et smalt vindu får knappene bare ikon: først visning, så filen, og verktøyene til slutt.
 
@@ -759,6 +781,7 @@ class Window(QMainWindow):
         self._surface.commit()
         if self._may_discard():
             self._backup.remove()
+            self._panels.save()
             event.accept()
         else:
             event.ignore()
@@ -988,7 +1011,7 @@ class Window(QMainWindow):
         self._show(self.session.previous)
         messages = result.messages[: len(result.messages) - len(result.places)]
         if result.places:
-            self._tabs.show_page(self._topology)
+            self._panels.show_page(self._topology)
             self._topology.find()
             count = len(result.places)
             messages += (f"{count} {'sted' if count == 1 else 'steder'} må rettes, se «Topologi»",)
@@ -998,12 +1021,12 @@ class Window(QMainWindow):
 
     def _check_topology(self) -> None:
         if self.session:
-            self._tabs.show_page(self._topology)
+            self._panels.show_page(self._topology)
             self._topology.find()
 
     def _step_fault(self, forward: bool) -> None:
         if self.session and self._ready_to_move():
-            self._tabs.show_page(self._topology)
+            self._panels.show_page(self._topology)
             self._topology.step(forward)
 
     def _repair_fault(self) -> None:
@@ -1017,7 +1040,7 @@ class Window(QMainWindow):
 
     def _show_fault_count(self) -> None:
         faults = self._topology.faults
-        self._tabs.set_status(self._topology, "–" if faults is None else str(len(faults) or "ingen"))
+        self._panels.set_status(self._topology, "–" if faults is None else str(len(faults) or "ingen"))
 
     def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
         north, east = self._finder.world(ne)
@@ -1551,8 +1574,8 @@ class Window(QMainWindow):
         name = definition.name if definition else ""
         self._lists = SavedLists(progress.get(WORKLISTS), progress.get(OLD_WORKLIST), name)
         self._worklist_panel.clear(name)
-        self._tabs.set_status(self._worklist_panel, "ingen")
-        self._tabs.show_page(self._worklist_panel)
+        self._panels.set_status(self._worklist_panel, "ingen")
+        self._panels.bring_forward(self._worklist_panel)
         if search := self._lists.search:
             try:
                 self._set_list(search)
@@ -1655,14 +1678,14 @@ class Window(QMainWindow):
         worklist = self._worklist
         self._worklist_panel.fill(worklist)
         here = f"{worklist.position} av " if worklist.position else ""
-        self._tabs.set_status(self._worklist_panel, f"{here}{len(worklist)}")
+        self._panels.set_status(self._worklist_panel, f"{here}{len(worklist)}")
         self._approve.setChecked(worklist.current in worklist.approved)
 
     def _fill_scan(self) -> None:
         self._scan_panel.fill(self._scan)
         done = self._scan is not None and self._scan.seen >= self._scan.cells
         share = f"{int(self._scan.share * 100)} % sett" if self._scan else "ikke startet"
-        self._tabs.set_status(self._scan_panel, "ferdig" if done else share)
+        self._panels.set_status(self._scan_panel, "ferdig" if done else share)
 
     @property
     def _drawing(self) -> bool:
@@ -1685,7 +1708,7 @@ class Window(QMainWindow):
 
     def _visit(self, serial: int | None) -> None:
         self._fill_worklist()
-        self._tabs.show_page(self._worklist_panel)
+        self._panels.show_page(self._worklist_panel)
         if serial is None:
             empty = "er tom" if not len(self._worklist) else "er gjennomgått, og alle er godkjent"
             self.statusBar().showMessage(f"Arbeidslisten {empty}")
@@ -1787,7 +1810,7 @@ class Window(QMainWindow):
 
     def _show_tile(self, tile: Tile | None) -> None:
         self._fill_scan()
-        self._tabs.show_page(self._scan_panel)
+        self._panels.show_page(self._scan_panel)
         if tile is None:
             self._stop_scanning()
             self.statusBar().showMessage("Hele kartet er sett")
@@ -1822,10 +1845,10 @@ class Window(QMainWindow):
     def _fill_remarks(self) -> None:
         document = self.session.document
         self._remarks_list.fill(document, document.known_problems, self._layers.remarks)
-        self._tabs.set_status(self._remarks_list, str(self._remarks_list.count or "ingen"))
+        self._panels.set_status(self._remarks_list, str(self._remarks_list.count or "ingen"))
 
     def _step_remark(self, forward: bool) -> None:
-        self._tabs.show_page(self._remarks_list)
+        self._panels.show_page(self._remarks_list)
         if self.session and self._remarks_list.step(forward) is None:
             self.statusBar().showMessage("Ingen flater har merknader")
 
@@ -1850,13 +1873,13 @@ class Window(QMainWindow):
 
     def _start_search(self) -> None:
         if self.session:
-            self._tabs.show_page(self._search)
+            self._panels.show_page(self._search)
             self._search.start()
 
     def _step_hit(self, forward: bool) -> None:
         if not self.session:
             return
-        self._tabs.show_page(self._search)
+        self._panels.show_page(self._search)
         if self._search.step(forward) is None:
             self.statusBar().showMessage("Ingen treff å gå til. Skriv hva du vil finne i søkefeltet")
 
@@ -1885,7 +1908,7 @@ class Window(QMainWindow):
 
     def _show_hits(self) -> None:
         count = len(self._search.hits)
-        self._tabs.set_status(self._search, str(count) if self._search.searching else "–")
+        self._panels.set_status(self._search, str(count) if self._search.searching else "–")
         self._show_background()
 
     # Visning
@@ -1944,7 +1967,7 @@ class Window(QMainWindow):
             finds = (self._next, self._previous, self._search_action, self._next_hit, self._previous_hit, self._select_hits)
             for action in (*tools, *steps, *scans, *finds, self._undo, self._redo, self._delete, self._form):
                 action.setEnabled(False)
-        for widget in (self._quick, self._tabs):
+        for widget in (self._quick, self._worklist_panel, self._scan_panel, self._remarks_list, self._search, self._topology):
             widget.setEnabled(not hidden)
         self._extensions.block(hidden)
         self._fit_toolbar()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
@@ -2041,7 +2064,7 @@ class Window(QMainWindow):
         gone = self._file_is_hidden
         shown = [*(["filen er skjult"] if gone else []), *self._background.names]
         shown += ["støttelag skjult"] if hidden else []
-        self._background_fold.set_summary(", ".join(shown) or "ingen", gone)
+        self._panels.set_status(self._background, ", ".join(shown) or "ingen", gone)
         self._hide_file.setChecked(gone)
         self._show_layer_keys()
         self._hide_support.setChecked(self._background.hidden)
@@ -2190,8 +2213,10 @@ class Window(QMainWindow):
             # Litt luft mellom ikon og tekst.
             action.setIconText(f" {action.text()}")
         self._scan_panel.overview.set_theme(theme)
-        for fold in (self._registration_fold, self._background_fold):
-            fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
+        self._registration_fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
+        self._panels_button.setIcon(icon("panels", theme, 16))
+        for panel in self._panels.all.values():
+            panel.set_icons(*(icon(name, theme, 16) for name in ("next", "skip", "more", "close")))
         self._fit_toolbar()
         self.canvas.refresh()
 

@@ -19,17 +19,16 @@ from ardig.gui.window import Window  # noqa: E402
 
 def state(window) -> dict:
     """Det brukeren ser og kan gjøre."""
-    tabs = window._tabs
+    panels = window._panels.all.values()
     return {
         "knapper": {key: (c.action.isEnabled(), c.action.isVisible()) for key, c in window.shortcuts.commands.items()},
-        "faner": [(b.text(), b.isVisibleTo(window), b.isChecked()) for b in tabs._buttons],
-        "side": tabs._pages.currentIndex(),
+        "paneler": [(p.name, p.status, p.shown, p.visibleRegion().isEmpty()) for p in panels],
         "arbeidsliste": (window._worklist_panel._title.text(), window._worklist_panel.status.text()),
         "arbeid": window._worklist_panel._bar.value(),
         "skanning": (window._scan_panel.status.text(), window._scan_panel.overview.isVisibleTo(window)),
         "merknader": window._remarks_list.count,
         "treff": len(window._search.hits),
-        "klasser": (window._quick.list.count(), [w.isVisibleTo(window) for w in window._quick_section]),
+        "klasser": window._quick.list.count(),
         "tegnforklaring": window._legend.count(),
         "registrering": (window._registration.use.isEnabled(), len(window._registration.choices)),
         "fil": (window._file.text(), window._file.button.isVisibleTo(window), window.windowTitle()),
@@ -50,8 +49,9 @@ def answer(monkeypatch, name) -> None:
 
 def test_window_looks_as_before_a_file_was_opened(window, application):
     fresh = Window()
-    fresh.resize(1000, 700)
+    fresh.resize(1328, 700)
     fresh.show()
+    application.processEvents()
     before = state(fresh)
     fresh.dispose()
     fresh.deleteLater()

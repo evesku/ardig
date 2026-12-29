@@ -47,7 +47,7 @@ def test_shown_keys_follow_what_the_user_chooses(window, application):
 
 
 def test_search_field_shows_the_key_until_it_is_used(window, application):
-    window._tabs.show_page(window._search)
+    window._panels.show_page(window._search)
     key = next(child for child in window._search.field.children() if child.objectName() == "key")
     assert key.isVisible() and key.text() == "Ctrl+F"
     window._search.field.setText("myr")
