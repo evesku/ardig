@@ -49,6 +49,8 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 
 ### Data uten flater
 
+«Vis uten flater» (Ø) bytter mellom flatene og visningen uten flater, også når alle flatene er dannet. Da ser du bare grensene og signaturene, tegnet etter reglene i FYSAK. Dataene er de samme, og du kan velge og endre alt som før. Trykk Ø igjen for å få tilbake flatene. Knappen ligger over zoomknappene i kartet. Valget huskes ikke når du åpner en ny fil. «Fjern flater» er noe annet, for den endrer dataene.
+
 Filer med bare grenser og punkt, der hvert punkt har egenskapene til området det ligger i, kan åpnes og redigeres uten å danne flater først. Da tegnes grensene og punktene etter reglene i FYSAK for AR5, på grå bakgrunn. Tegnforklaringen viser strekene som er i bruk.
 
 - **Endre klassen:** Klikk på et punkt for å velge det. Panelet, hurtigklassene, arbeidslisten og skanningen virker som for flater.
@@ -128,7 +130,9 @@ Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» hen
 
 Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
 
-Arealet i dekar står på flatene der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
+Signaturen for arealtype, treslag, bonitet og grunnforhold står midt i hver flate, med tegnene fra FYSAK. I bøyde flater står den der det er mest plass. Er flaten for liten i kartet, kommer signaturen når du zoomer inn. Knappen «Signaturer» (Å) over zoomknappene slår dem av og på.
+
+Arealet i dekar står under signaturen eller et annet sted i flaten der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
 Filer med AR5-flater vurderes mot spesifikasjonen `fkb-ar5` når de åpnes og mens du drar. Flater under minstearealet, eller med en ulovlig kombinasjon av egenskaper, får oransje omriss. Årsaken står i panelet når du peker på flaten. Merknadene stopper ingen endringer, og knappen «Merknader» skjuler omrissene.
 
@@ -137,7 +141,7 @@ Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produ
 - Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
 - Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE usikker grense`. ARDig husker dem til neste gang.
-- Teksten står i kartet, og knappen «Merknader» skjuler den på flatene. Søket `streng = *` finner alle flatene som har en.
+- Hele teksten står i kartet, delt i linjer og alltid inne i flaten den hører til. Får den ikke plass sammen med signaturen og arealet, står den alene. Er flaten for liten i kartet, blir signaturen lilla, eller det kommer en lilla prikk, til du zoomer inn. Knappen «Merknader» skjuler tekstene. Søket `streng = *` finner alle flatene som har en.
 
 Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.
 

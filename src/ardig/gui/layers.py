@@ -29,8 +29,19 @@ from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
 from ..topology import CURVES, Problem, is_area_point, ring_coordinates, surface_area
 from .control_layers import ControlLayers
+from .signatures import (
+    PLACE_FIELDS,
+    POINT_FIELDS,
+    SIGN_FIELDS,
+    TEXT_FIELDS,
+    CenterSigns,
+    PointSigns,
+    SurfaceTexts,
+    sign_key,
+)
 from .style import (
     PLAIN,
+    Shown,
     area_label,
     area_labeling,
     curve_renderer,
@@ -43,6 +54,7 @@ from .style import (
     surface_renderer,
 )
 
+FIELDS = ("artype", "areal", "stil", *fysak.NOTES)
 TYPE_FIELD, AREA_FIELD, STYLE_FIELD, FIRST_NOTE = 1, 2, 3, 4
 SIGN_ROOM = 2.5
 """Hvor langt fra midten av et tegn et klikk treffer punktet, i millimeter."""
@@ -58,7 +70,7 @@ class DocumentLayers:
         """Areal i kvadratmeter for hvert gruppenummer som er en hel flate."""
         self._scale = float(document.unit)
         self._origin = tuple(map(float, document.origin))
-        self.surfaces = _layer("Flater", "Polygon", document=document)
+        self.surfaces = _layer("Flater", "Polygon", (*FIELDS, *PLACE_FIELDS), document=document)
         self.curves = _layer("Grenser", "LineString", document=document)
         self.points = _layer("Punkt uten flate", "Point", document=document)
         self.marked = _layer("Merknader", "Polygon", document=document)
@@ -67,10 +79,15 @@ class DocumentLayers:
             object_value(group, "ARTYPE") or "" for group in document.groups if group.name == "FLATE"
         }
         self.surfaces.setRenderer(surface_renderer(self.area_types))
-        self.surfaces.setLabeling(area_labeling("areal"))
+        self.surfaces.setLabeling(area_labeling("areal", Shown()))
         self._show_vertices = True
         self.plain = False
         """Om bare grensene vises, som svarte streker. Resten kan fortsatt velges og endres."""
+        self.unformed = False
+        """Om kartet vises som om flatene ikke er dannet. Dataene er de samme."""
+        self.signs_shown = False
+        """Om signaturene står midt i flatene."""
+        self.areas_shown = self.texts_shown = True
         self._strokes: dict[str, tuple[fysak.Stroke, ...]] = {}
         self._signs: dict[str, tuple[fysak.Sign, ...]] = {}
         load_sign_font()
@@ -87,12 +104,21 @@ class DocumentLayers:
             self._add(layer, document, indexes)
             layer.dataProvider().createSpatialIndex()
             layer.updateExtents()
-        self.fysak = self._without_surfaces
-        """Om grensene har strekene fra FYSAK. Det har de når de fleste flatene ikke er dannet."""
+        self.fysak = self._like_fysak
+        """Om grensene har strekene fra FYSAK. Det har de når de fleste flatene ikke er dannet, eller vises slik."""
         self._style_curves()
         self._style_points()
         self.controls = ControlLayers(partial(_layer, document=document), self._geometry, self.areas)
-        everything = range(len(document.groups))
+        count, make = len(document.groups), partial(_layer, document=document)
+        self.signs = CenterSigns(make("Signaturer", "Point", SIGN_FIELDS), count, self._geometry, self._area_label)
+        self.places = PointSigns(
+            make("Signaturer uten flater", "Point", POINT_FIELDS), count, self._geometry, self._area_label
+        )
+        texts = make("Fritekster", "Point", TEXT_FIELDS), make("Fritekster uten flater", "Point", TEXT_FIELDS)
+        self.texts = SurfaceTexts(texts[0], count, self._geometry, self._area_label, False)
+        self.place_texts = SurfaceTexts(texts[1], count, self._geometry, self._area_label, True)
+        self._document = document
+        everything = range(count)
         self._mark(document, everything)
         self.controls.update(document, everything)
 
@@ -110,6 +136,10 @@ class DocumentLayers:
     @property
     def _without_surfaces(self) -> bool:
         return self.points.featureCount() > self.surfaces.featureCount() or not self.surfaces.featureCount()
+
+    @property
+    def _like_fysak(self) -> bool:
+        return self.unformed or self._without_surfaces
 
     def _style_curves(self) -> None:
         if self.plain:
@@ -138,22 +168,87 @@ class DocumentLayers:
         used = {stroke for strokes in self._strokes.values() for stroke in strokes} if self.fysak else set()
         return [stroke for stroke in fysak.STROKES if stroke in used]
 
+    def show_unformed(self, on: bool) -> None:
+        """Vis grensene og signaturene som i FYSAK i stedet for flatene, eller flatene igjen."""
+        self.unformed, self.fysak = on, on or self._without_surfaces
+        self._style_curves()
+        self.curves.triggerRepaint()
+        self._show_signs()
+
+    def show_signs(self, on: bool) -> None:
+        """Vis signaturene midt i flatene."""
+        self.signs_shown = on
+        self._show_signs()
+
+    def show_areas(self, on: bool) -> None:
+        """Vis arealtallene."""
+        self.areas_shown = on
+        self.surfaces.setLabelsEnabled(on)
+        self._show_signs()
+
+    def show_texts(self, on: bool) -> None:
+        """Vis fritekstene."""
+        if on != self.texts_shown:
+            self.texts_shown = on
+            self._show_signs()
+
+    def _show_signs(self) -> None:
+        shown = Shown(self.signs_shown, self.areas_shown, self.texts_shown)
+        formed, texts = not self.unformed, self.texts_shown
+        for layer, on in (
+            (self.signs, formed and shown.signs),
+            (self.texts, formed and texts),
+            (self.places, self.unformed),
+            (self.place_texts, self.unformed and texts),
+        ):
+            layer.show(on, self._document)
+        for layer in (self.signs, self.texts, self.places):
+            layer.show_with(shown)
+        self._place_areas()
+        self.surfaces.setLabeling(area_labeling("areal", shown))
+        self.surfaces.triggerRepaint()
+
+    def _area_label(self, index: int) -> str:
+        return area_label(self.areas[index]) if index in self.areas else ""
+
+    def _place_areas(self) -> None:
+        """Gi flatene stedene signaturene deres har fått."""
+        moved, self.signs.moved = self.signs.moved, {}
+        if moved:
+            first = 1 + len(FIELDS)
+            # En gruppe som skifter fra grense til flate, blir først lagt til når ``update`` kalles en gang til.
+            drawn = {index: place for index, place in moved.items() if index in self._features}
+            values = {self._features[index][1]: dict(enumerate(place, first)) for index, place in drawn.items()}
+            self.surfaces.dataProvider().changeAttributeValues(values)
+            self.surfaces.triggerRepaint()
+
     @property
     def all(self) -> list[QgsVectorLayer]:
         """Alle lagene, øverste først."""
-        return [self.marked, self.controls.marks, *self.without_remarks[:2], self.controls.fills, self.surfaces]
+        texts = [self.place_texts.layer, self.texts.layer]
+        lines = [self.marked, self.controls.marks, *texts, self.points, self.places.layer, self.signs.layer, self.curves]
+        return [*lines, self.controls.fills, self.surfaces]
 
-    @property
-    def without_remarks(self) -> list[QgsVectorLayer]:
-        """Lagene uten merknader og påvisninger."""
-        return [self.points, self.curves, self.surfaces]
+    def visible(self, remarks: bool) -> list[QgsVectorLayer]:
+        """Lagene som skal vises nå, øverste først. ``remarks`` er merknadene, fritekstene og påvisningene."""
+        if self.plain:
+            return [self.curves]
+        formed = {self.surfaces, self.controls.fills, self.marked, self.signs.layer, self.texts.layer}
+        hidden = formed if self.unformed else {self.places.layer, self.place_texts.layer}
+        if not remarks:
+            hidden = hidden | {self.marked, self.controls.marks, self.controls.fills}
+            hidden |= {self.texts.layer, self.place_texts.layer}
+        if not self.signs_shown:
+            hidden = hidden | {self.signs.layer}
+        return [layer for layer in self.all if layer not in hidden]
 
     def _add(self, layer: QgsVectorLayer, document: Document, indexes: list[int]) -> None:
         features, fields = [], layer.fields()
         for index in indexes:
             group = document.groups[index]
             feature = QgsFeature(fields)
-            feature.setAttributes([group.serial, *self._attributes(document, index).values()])
+            values = [group.serial, *self._attributes(document, index).values()]
+            feature.setAttributes(values + [None] * (fields.count() - len(values)))
             geometry = self._geometry(document, index)
             if geometry is None:
                 self.hidden += group.name == "FLATE"
@@ -179,7 +274,7 @@ class DocumentLayers:
             self._strokes.setdefault(style, strokes)
         elif group.name != "FLATE":
             signs, notes = fysak.point_signs(group), fysak.point_notes(group)
-            style = " ".join(f"{sign.text}-{'-'.join(map(str, sign.color))}-{sign.size:g}" for sign in signs) or "?"
+            style = sign_key(signs)
             self._signs.setdefault(style, signs)
         kind = object_value(group, "ARTYPE") or ""
         values = {TYPE_FIELD: kind, AREA_FIELD: self._area(document, index), STYLE_FIELD: style}
@@ -225,13 +320,17 @@ class DocumentLayers:
         if new_types:
             self.area_types |= new_types
             self.surfaces.setRenderer(surface_renderer(self.area_types))
-        if self.fysak != self._without_surfaces or self.fysak and len(self._strokes) > known[0]:
-            self.fysak = self._without_surfaces
+        if self.fysak != self._like_fysak or self.fysak and len(self._strokes) > known[0]:
+            self.fysak = self._like_fysak
             self._style_curves()
             self.curves.triggerRepaint()
         if len(self._signs) > known[1]:
             self._style_points()
         self.controls.update(document, groups)
+        self._document = document
+        for layer in (self.signs, self.places, self.texts, self.place_texts):
+            layer.update(document, groups)
+        self._place_areas()
 
     def _mark(self, document: Document, groups: Iterable[int]) -> None:
         """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
@@ -372,9 +471,9 @@ class DocumentLayers:
 
 
 def _layer(
-    name: str, geometry: str, names: Iterable[str] = ("artype", "areal", "stil", *fysak.NOTES), *, document: Document
+    name: str, geometry: str, names: Iterable[str] = FIELDS, *, document: Document
 ) -> QgsVectorLayer:
-    fields = "".join(f"&field={field}:string" for field in names)
+    fields = "".join(f"&field={field if ':' in field else f'{field}:string'}" for field in names)
     layer = QgsVectorLayer(f"{geometry}?field=serie:integer{fields}", name, "memory")
     layer.setCrs(reference_system(document))
     return layer
