@@ -242,7 +242,7 @@ def stylesheet(t: Theme) -> str:
     #mapbuttons QToolButton {{ padding: 7px; border-radius: 6px; }}
     #mapbuttons QToolButton:focus {{ padding: 6px; }}
 
-    #legendbox, #supportbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
+    #legendbox, #supportbox, #layerbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
     #legendbox QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 

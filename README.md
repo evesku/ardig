@@ -78,7 +78,7 @@ Har objektene egenskaper fra en kontroll, tegnes de som i FYSAK, både med og ut
 
 ### Resten av vinduet
 
-De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, L skjuler støttelagene, H skjuler filen din, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
+De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F lager ny flate, S slår sammen, C, V og 1 til 5 setter klassen, W, Q og E er for flybilder ved siden av kartet, L skjuler støttelagene, H skjuler filen din, X lar tallene slå kartlag av og på, og mellomrom går videre. Taster du har endret selv, blir ikke rørt.
 
 Under «Registrering» i panelet velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
@@ -143,6 +143,7 @@ Under «Kartlag» kan du slå på kart fra Kartverket, og legge til egne lag å 
 
 - **Filer:** GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre formater QGIS kan lese. Har filen flere lag, velger du hvilke du vil ha. Lagene flyttes til koordinatsystemet i SOSI-filen din. Buer i SOSI-filer vises ikke.
 - **Filen du jobber i** står i listen med filnavnet. Fjern haken, eller trykk **H**, for å skjule alt som er tegnet fra den. Mens den er skjult, kan du flytte kartet og se på de andre lagene, men ikke velge, endre eller godkjenne noe. Den vises alltid når du åpner en fil. Vil du bare ha bort fargene, bruker du «Bare grenser» (B).
+- **Av og på med tall:** Trykk **X**, og slå lagene av og på med **1 til 9**. Tallene følger rekkefølgen i listen, med det øverste laget som 1, og filen din er med. En boks øverst til høyre i kartet viser hvilke lag som er på. X eller Esc avslutter, og da setter tallene klassen igjen. Alle de andre tastene virker som før imens.
 - **Rekkefølge:** Listen viser det øverste laget først. Dra et lag over filen din for å vise det oppå flatene, og under for å vise det bak. Grensene dine ligger alltid øverst.
 - **Dekkevne:** Velg et lag i listen, og dra i «Dekkevne for laget». «Dekkevne for flatene» gjelder når noe ligger under dem.
 - **Stil:** «Stil …» åpner symbolene fra QGIS, der du for eksempel kan gi hver verdi sin egen farge. Har laget en stil fra QGIS, i en `.qml`-fil ved siden av eller i GeoPackage-filen, brukes den.

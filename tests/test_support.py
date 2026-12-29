@@ -324,3 +324,62 @@ def test_a_file_is_always_shown_when_it_is_opened(window):
     assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window._tabs.isEnabled()
     again = background.BackgroundPanel(window.canvas)
     assert again.file_shown
+
+
+def press(window, *keys) -> None:
+    for key in keys:
+        QTest.keyClick(window.canvas, key)
+
+
+def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
+    panel, key = window._background, Qt.Key
+    panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
+    panel.add_file(write(tmp_path / "b.gpkg", tilstand="B"))
+    assert [name for name, on in panel.rows if on] == ["b", "a", FILE.name]
+    window.canvas.setFocus()
+    before = window.session.document
+    click(window, 6600050, 100030)
+    press(window, key.Key_X)
+    assert window._layer_box.isVisible() and "<b>b</b>" in window._layer_box.text and "X eller Esc" in window._layer_box.text
+    press(window, key.Key_1)
+    assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window._layer_box.text
+    press(window, key.Key_1, key.Key_2)
+    assert [layer.name() for layer in panel.layers] == ["b"]
+    assert window.session.document is before  # klassen er ikke rørt
+
+    # Numrene følger rekkefølgen i listen.
+    move(panel, "a", 0)
+    press(window, key.Key_1)
+    assert [layer.name() for layer in panel.layers] == ["a", "b"]
+    # Filen er med, og tallene virker også mens den er skjult.
+    press(window, key.Key_3)
+    assert not panel.file_shown
+    press(window, key.Key_2, key.Key_3)
+    assert panel.file_shown and [layer.name() for layer in panel.layers] == ["a"]
+    press(window, key.Key_9)
+    assert "ikke noe kartlag 9" in window.statusBar().currentMessage()
+
+    # Er støttelagene skjult, henter tallet dem fram i stedet for å slå av noe som ikke synes.
+    press(window, key.Key_L, key.Key_1)
+    assert [layer.name() for layer in panel.layers] == ["a"]
+
+    press(window, key.Key_Escape)
+    assert not window._layer_box.isVisible() and window._chosen
+    press(window, key.Key_4)
+    assert window._class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
+
+
+def test_layer_keys_are_off_when_a_file_is_opened(window):
+    window.canvas.setFocus()
+    press(window, Qt.Key.Key_X)
+    assert window.open(FILE)
+    assert not window._pick_layers.isChecked() and not window._layer_box.isVisible()
+    assert window._class_actions[1].isEnabled() and not window._layer_actions[0].isEnabled()
+
+
+def test_the_list_shows_the_numbers(window):
+    from qgis.PyQt.QtWidgets import QStyleOptionViewItem
+
+    rows, option = window._background._list, QStyleOptionViewItem()
+    rows.itemDelegate().initStyleOption(option, rows.model().index(0, 0))
+    assert option.text == f"1  {FILE.name}"
