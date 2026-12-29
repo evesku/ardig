@@ -5,7 +5,14 @@ from conftest import FILE
 
 pytest.importorskip("qgis.gui")
 
-from qgis.core import QgsExpression, QgsGeometry  # noqa: E402
+from qgis.core import (  # noqa: E402
+    Qgis,
+    QgsExpression,
+    QgsGeometry,
+    QgsRenderContext,
+    QgsTextFormat,
+    QgsTextRenderer,
+)
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtGui import QFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
@@ -140,6 +147,21 @@ def test_the_center_of_a_square_and_how_far_out_a_text_fits():
     assert fit_scale(shape, place, 10, 2, 2) == pytest.approx(5000, rel=0.01)
 
 
+@pytest.mark.parametrize("size", [2.4, 2.8, 3.0, 3.2, 3.5])
+def test_the_measured_text_is_large_enough_for_every_screen(font, size):
+    lines = ["EVE Er kommunen", "enig i egen", "innmarksbeite?"]
+    text = QgsTextFormat()
+    text.setSize(size)
+    text.setSizeUnit(Qgis.RenderUnit.Millimeters)
+    wide, high = style.text_size("\n".join(lines), size)
+    for density in range(96, 241, 4):
+        context = QgsRenderContext()
+        context.setScaleFactor(density / 25.4)
+        assert QgsTextRenderer.textWidth(context, text, lines) / density * 25.4 <= wide
+        height = QgsTextRenderer.textHeight(context, text, lines, Qgis.TextLayoutMode.Labeling)
+        assert height / density * 25.4 <= high
+
+
 @pytest.mark.parametrize("unformed", [False, True])
 @pytest.mark.parametrize("text", ["EVE sjekk", LONG])
 def test_texts_are_whole_and_never_outside_their_surface(window, font, unformed, text):
@@ -168,12 +190,24 @@ def test_the_area_stands_between_the_signature_and_the_text(window, font):
     assert below[0].boundingBox().center().x() == pytest.approx(middle.x(), abs=1)
 
 
-def test_the_remarks_button_hides_the_texts(window):
+def test_the_texts_have_their_own_button(window):
     write(window, "EVE sjekk", 5)
-    assert "Fritekster" in drawn(window)
     window._remarks.trigger()
+    assert "Merknader" not in drawn(window) and "Fritekster" in drawn(window)
+    window._texts.trigger()
     assert "Fritekster" not in drawn(window)
-    window._remarks.trigger()
+    # Valgene gjelder også neste gang en fil åpnes.
+    assert window.open(FILE) and "Fritekster" not in drawn(window)
+    window._texts.trigger()
+    assert "Fritekster" in drawn(window)
+    window._unformed.trigger()
+    assert "Fritekster uten flater" in drawn(window)
+    window._plain.trigger()
+    assert drawn(window) == ["Grenser"] and not window._texts.isEnabled()
+
+
+def test_removed_text_leaves_the_map(window):
+    write(window, "EVE sjekk", 5)
     write(window, "", 5)
     assert window._layers.texts.layer.featureCount() == 0
 

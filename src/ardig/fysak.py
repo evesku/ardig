@@ -273,7 +273,7 @@ class Note:
 
 NOTES = {
     "dato": Note((255, 179, 0), 4.0, 3.5, -2.5),
-    "streng": Note(MAGENTA, 2.8, 6.0, 3.0),
+    "streng": Note(MAGENTA, 3.2, 6.0, 3.0),
     "informasjon": Note((77, 128, 255), 2.7, 6.0, 3.0),
 }
 
