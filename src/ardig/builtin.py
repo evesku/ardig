@@ -55,6 +55,7 @@ def register(registry: Registry) -> None:
                 Parameter("objekt", int, "serienumrene til objektene", count=None),
                 Parameter("sett", str, "nye verdier", count=None, labels=("NAVN=VERDI",)),
             ),
+            uses_specification=True,
         )
     )
     registry.add_tool(
@@ -72,7 +73,7 @@ def register(registry: Registry) -> None:
     registry.add_tool(
         Tool(
             "påkrevd",
-            "sett påkrevde egenskaper, som datoer og avgrensningstype, også der de mangler",
+            "sett påkrevde egenskaper og informasjon, også der de mangler",
             write_details,
             (
                 Parameter("objekt", int, "serienumrene til objektene", count=None),
@@ -191,10 +192,12 @@ def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> Tool
     return ToolResult(result.document, tuple(messages), result.curves)
 
 
-def edit(document: Document, objekt: int | list[int], sett: list[str]) -> ToolResult:
+def edit(
+    document: Document, objekt: int | list[int], sett: list[str], specification: Specification | None = None
+) -> ToolResult:
     values = _values(sett)
     serials = (objekt,) if isinstance(objekt, int) else tuple(objekt)
-    return ToolResult(set_properties(document, serials, values).document, registered=serials)
+    return ToolResult(set_properties(document, serials, values, specification).document, registered=serials)
 
 
 def write_text(

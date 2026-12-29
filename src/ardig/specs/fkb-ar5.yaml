@@ -42,6 +42,12 @@ paakrevd:
   # En fiktiv grense skal ikke ha verifiseringsdato (kapittel 12.1).
   ArealressursGrenseFiktiv: [DATAFANGSTDATO, OPPHAV]
 
+# Tekster som kan mangle. INFORMASJON er en av fellesegenskapene i kapittel 5.2, så alle kan ha den.
+valgfri:
+  ArealressursFlate: [INFORMASJON]
+  ArealressursGrense: [INFORMASJON]
+  ArealressursGrenseFiktiv: [INFORMASJON]
+
 # Et ferdig søk brukeren kan velge med ett trykk, og lage arbeidsliste av.
 arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
 

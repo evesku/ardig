@@ -38,7 +38,8 @@ def set_properties(
     """Gi egenskaper på ett eller flere objekter nye verdier. Dokumentet inn endres aldri.
 
     Alle verdiene settes samlet, så reglene ser bare det ferdige resultatet.
-    Egenskapene må finnes på hvert objekt fra før og ha nøyaktig én verdi.
+    Egenskapene må finnes på hvert objekt fra før og ha nøyaktig én verdi. Unntaket er
+    egenskapene i klassen, som settes inn der de mangler når spesifikasjonen er med.
     """
     wanted = {serials} if isinstance(serials, int) else set(serials)
     if missing := sorted(wanted - document.by_serial.keys()):
@@ -53,9 +54,10 @@ def set_properties(
             raise SosiError(f"{name} er oppgitt flere ganger")
         texts[name] = _quoted(document, name, value)
 
-    result = document.replace(
+    whole = _with_missing(document, indexes, texts, specification) if specification else document
+    result = whole.replace(
         {
-            index: [(_value_token(document.groups[index], name), text) for name, text in texts.items()]
+            index: [(_value_token(whole.groups[index], name), text) for name, text in texts.items()]
             for index in indexes
         }
     )
@@ -73,6 +75,32 @@ def set_properties(
         problems=tuple(after),
         new_problems=tuple(problem for problem in after if problem not in before),
     )
+
+
+def _with_missing(
+    document: Document, indexes: Iterable[int], texts: Mapping[str, str], specification: Specification
+) -> Document:
+    """Sett inn egenskapene i klassen som mangler på objektene, hver etter den som står foran i regelen."""
+    eol = "\r\n" if "\r\n" in document.head.text else "\n"
+    whole: dict[int, str] = {}
+    for index in indexes:
+        group = document.groups[index]
+        rule = specification.combinations_for(group)
+        known = {token.name for token in group.tokens[1:] if token.kind == "name" and token.level == 2}
+        rows: dict[int, str] = {}
+        before = ""
+        for name in rule.properties if rule else ():
+            if name in known:
+                before = name
+            elif name in texts:
+                start = _place_after(group, before)
+                rows[start] = rows.get(start, "") + f"..{name} {texts[name]}{eol}"
+        if rows:
+            text = group.text
+            for start in sorted(rows, reverse=True):
+                text = text[:start] + rows[start] + text[start:]
+            whole[index] = text
+    return document.rewrite(whole) if whole else document
 
 
 def free_text(group: Group, name: str) -> str:

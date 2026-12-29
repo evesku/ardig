@@ -129,3 +129,15 @@ def test_several_objects_get_the_same_values():
     assert [changed.by_serial[serial].values("ARTYPE") for serial in (2, 3, 4)] == [["23"], ["21"], ["23"]]
     with pytest.raises(SosiError, match="Objekt 99 finnes ikke"):
         set_properties(document, [2, 99], {"ARTYPE": "23"})
+
+
+@pytest.mark.parametrize("gone", [["ARTYPE"], ["ARTRESLAG", "ARSKOGBON"], ["ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF"]])
+def test_missing_class_is_put_back_in_order(gone):
+    full = {"ARTYPE": "21", "ARTRESLAG": "98", "ARSKOGBON": "98", "ARGRUNNF": "44"}
+    text = TEXT.replace('"98"', "98").replace("   ! fulldyrka", "")
+    lines = [line for line in text.splitlines(True) if not any(line.startswith(f"..{name} ") for name in gone)]
+    result = set_properties(Document("".join(lines), "iso8859-1"), 2, {name: full[name] for name in gone}, AR5)
+    assert {name: result.document.by_serial[2].values(name) for name in full} == {n: [v] for n, v in full.items()}
+    assert result.problems == () and sorted(result.document.text) == sorted(text)
+    if gone != ["ARTYPE"] and len(gone) < 4:
+        assert result.document.text == text

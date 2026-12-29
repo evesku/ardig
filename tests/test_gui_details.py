@@ -4,10 +4,13 @@ import pytest
 
 pytest.importorskip("qgis.gui")
 
-from qgis.PyQt.QtCore import QDate, Qt  # noqa: E402
+from qgis.core import QgsApplication  # noqa: E402
+from qgis.PyQt.QtCore import QDate, QPoint, Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import click, message, only_areas, shown  # noqa: E402, F401
 from test_gui_loose import loose  # noqa: E402, F401
+from ardig.gui.theme import DARK, LIGHT, stylesheet  # noqa: E402
+from ardig.sosi import Document  # noqa: E402
 
 FIELD, FOREST, LINE = (6600050, 100030), (6600020, 100180), (6600050, 100200)
 
@@ -21,7 +24,8 @@ def opened(window, only_areas):  # noqa: F811
 
 
 def field(window, name):
-    return window._surface.details.fields[name]
+    surface = window._surface
+    return (surface.details.fields | surface.optional.details.fields)[name]
 
 
 def pick(window, name, text):
@@ -79,7 +83,7 @@ def test_several_surfaces_are_changed_in_one_step(opened):
     click(opened, *FIELD)
     pick(opened, "OPPHAV", "NIBIO")
     click(opened, *FOREST, Qt.KeyboardModifier.ShiftModifier)
-    assert field(opened, "OPPHAV").placeholderText() == "Flere verdier"
+    assert field(opened, "OPPHAV").placeholderText() == "Mangler på noen" and field(opened, "OPPHAV").missing
     pick(opened, "OPPHAV", "Kommune")
     assert values(opened, 5, "OPPHAV") == values(opened, 6, "OPPHAV") == ["komm"]
     assert message(opened) == "2 flater er endret: Opphav Kommune"
@@ -123,3 +127,109 @@ def test_boundary_in_the_worklist_shows_its_properties(opened):
         opened._forward.trigger()
     assert opened._curve is not None and opened._surface.details.isVisible()
     assert len(opened._surface.details.fields) == 7
+
+
+def add_information(window):
+    window._surface.optional.details._adders["INFORMASJON"][0].click()
+    assert field(window, "INFORMASJON").hasFocus()
+
+
+def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, tmp_path):
+    QTest.keyClicks(opened._registration.initials, "eve")
+    count = opened.session.document.text.count("INFORMASJON")
+    click(opened, *FOREST)
+    box = field(opened, "INFORMASJON")
+    assert not box.isVisible() and "+ Informasjon" == opened._surface.optional.details._adders["INFORMASJON"][0].text()
+    height = opened._surface.height()
+    add_information(opened)
+    assert box.isVisible() and box.placeholderText() == "Valgfri" and opened._surface.height() > height
+    QTest.keyClick(box, Qt.Key.Key_Return)  # Uten tekst blir ingenting skrevet.
+    assert not box.isVisible() and opened._surface.height() == height and not opened.session.can_undo
+    pick(opened, "OPPHAV", "NIBIO")
+    assert opened.session.document.text.count("INFORMASJON") == count
+
+    add_information(opened)
+    QTest.keyClicks(box, "sjekk i felt")
+    QTest.keyClick(box, Qt.Key.Key_Return)
+    assert box.isVisible() and message(opened) == "Flate 6 er endret: Informasjon sjekk i felt"
+    click(opened, *LINE)
+    assert not field(opened, "INFORMASJON").isVisible()
+    assert list(opened._surface.optional.details.fields) == ["INFORMASJON"]
+    add_information(opened)
+    QTest.keyClicks(field(opened, "INFORMASJON"), "bekk")
+    QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
+    assert opened.save_to(tmp_path / "med.sos")
+    saved = Document.read(tmp_path / "med.sos")
+    assert saved.text.count("INFORMASJON") == count + 2
+    assert saved.by_serial[6].values("INFORMASJON") == ['"sjekk i felt"'] and saved.by_serial[6].values("STRENG") == []
+    assert saved.by_serial[3].values("INFORMASJON") == ["bekk"]
+
+    click(opened, *FOREST)
+    write(opened, "INFORMASJON", "", None)
+    QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Backspace)
+    QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
+    assert message(opened) == "Flate 6 er endret: Informasjon er fjernet"
+    assert not field(opened, "INFORMASJON").isVisible()
+    assert opened.save_to(tmp_path / "uten.sos")
+    saved = Document.read(tmp_path / "uten.sos")
+    assert saved.text.count("INFORMASJON") == count + 1 and "INFORMASJON" not in saved.by_serial[6].text
+
+
+def red(widget):
+    """Om det er tegnet rød ramme langs kanten av feltet."""
+    image = widget.grab().toImage()
+    ratio = widget.devicePixelRatioF()
+    color = image.pixelColor(int(widget.width() * ratio / 2), int(ratio))
+    return color.red() > 180 and color.green() < 120 and color.blue() < 120
+
+
+@pytest.mark.parametrize("mode", ["lys", "mørk"])
+def test_only_required_fields_without_a_value_are_red(opened, mode):
+    app = QgsApplication.instance()
+    before = app.styleSheet()
+    app.setStyleSheet(stylesheet({"lys": LIGHT, "mørk": DARK}[mode]))
+    try:
+        click(opened, *FIELD)
+        details, optional = opened._surface.details, opened._surface.optional
+        assert all(red(box) for box in details.fields.values())
+        assert not any(red(box) for box in opened._surface.editor.choices.values())
+        pick(opened, "OPPHAV", "NIBIO")
+        write(opened, "DATAFANGSTDATO", "1.6.2020")
+        assert [name for name, box in details.fields.items() if red(box)] == ["KLASSIFISERINGSMETODE", "VERIFISERINGSDATO"]
+        add_information(opened)
+        assert optional.text.isVisible() and optional.text.text() == ""
+        assert not red(optional.text) and not red(field(opened, "INFORMASJON"))
+    finally:
+        app.setStyleSheet(before)
+
+
+def test_optional_properties_have_a_heading_below_the_required(opened):
+    click(opened, *FIELD)
+    surface = opened._surface
+    required = max(box.mapTo(surface, QPoint(0, 0)).y() for box in surface.details.fields.values())
+    heading = surface.optional._heading
+    assert heading.isVisible() and heading.text() == "Valgfritt"
+    assert required < heading.mapTo(surface, QPoint(0, 0)).y() < surface.text.mapTo(surface, QPoint(0, 0)).y()
+    click(opened, *LINE)
+    assert heading.isVisible() and not surface.text.isVisible()
+    QTest.keyClick(opened.canvas, Qt.Key.Key_Escape)
+    assert not heading.isVisible()
+
+
+def test_class_that_is_missing_can_be_filled_in(window):
+    click(window, *FIELD)
+    choices = window._surface.editor.choices
+    assert choices["ARTYPE"].currentText() == "Fulldyrka jord (21)" and not red(choices["ARTYPE"])
+    assert all(red(choices[name]) for name in ("ARTRESLAG", "ARSKOGBON", "ARGRUNNF"))
+    assert choices["ARTRESLAG"].placeholderText() == "Mangler"
+    choice = choices["ARTRESLAG"]
+    choice.setCurrentIndex(0)
+    choice.activated.emit(0)
+    assert not window.session.can_undo and red(choices["ARGRUNNF"])  # Grunnforhold må velges.
+    choice = choices["ARGRUNNF"]
+    choice.setCurrentIndex(choice.findData("44"))
+    choice.activated.emit(choice.currentIndex())
+    assert "..ARTYPE 21\n..ARTRESLAG 98\n..ARSKOGBON 98\n..ARGRUNNF 44\n" in window.session.document.by_serial[5].text
+    assert not any(red(box) for box in choices.values())
+    window.undo()
+    assert values(window, 5, "ARTRESLAG") == [] and red(choices["ARTRESLAG"])

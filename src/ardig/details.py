@@ -1,7 +1,7 @@
-"""Egenskapene et objekt må ha i tillegg til klassen: datoer, opphav, metode og kvalitet.
+"""Egenskapene et objekt har i tillegg til klassen: datoer, opphav, metode, kvalitet og informasjon.
 
-Spesifikasjonen sier hvilke som er påkrevd for hver objekttype. En som mangler
-kan settes inn, også en underegenskap, som skrives ``KVALITET.SYNBARHET``.
+Spesifikasjonen sier hvilke som er påkrevd for hver objekttype, og hvilke tekster
+som er valgfrie. En som mangler kan settes inn, også en underegenskap, som skrives ``KVALITET.SYNBARHET``.
 """
 
 from __future__ import annotations
@@ -14,11 +14,17 @@ from .properties import _place_after, _quoted
 from .rules import Specification, object_value
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, unquote
 
-NUMBER, DATE, CODE = "tall", "dato", "kode"
+NUMBER, DATE, CODE, TEXT = "tall", "dato", "kode", "tekst"
+LONGEST = 255
+"""Så mange tegn kan en tekst ha i FKB (T255)."""
 
 
 def required_properties(specification: Specification | None, group: Group) -> tuple[str, ...]:
     return specification.required.get(object_value(group, "OBJTYPE") or "", ()) if specification else ()
+
+
+def optional_properties(specification: Specification | None, group: Group) -> tuple[str, ...]:
+    return specification.optional.get(object_value(group, "OBJTYPE") or "", ()) if specification else ()
 
 
 def leaf(path: str) -> str:
@@ -28,13 +34,17 @@ def leaf(path: str) -> str:
 
 def kind_of(specification: Specification, path: str) -> str:
     name = leaf(path)
+    if any(path in names for names in specification.optional.values()):
+        return TEXT
     return CODE if name in specification.codes else DATE if name in specification.photo_dates else NUMBER
 
 
 def detail(group: Group, path: str) -> str:
     """Verdien slik den står i filen, eller tom tekst når egenskapen mangler."""
     _, _, values = _find(group, path)
-    return unquote(values[0].text) if len(values) == 1 else " ".join(token.text for token in values)
+    if len(values) == 1:
+        return unquote(values[0].text)
+    return group.text[values[0].start : values[-1].end] if values else ""
 
 
 def shown(kind: str, value: str) -> str:
@@ -47,6 +57,10 @@ def shown(kind: str, value: str) -> str:
 def parsed(specification: Specification, path: str, text: str) -> str:
     """Verdien slik den skal stå i filen. Gir SosiError når den ikke er lovlig."""
     name, kind, text = leaf(path), kind_of(specification, path), text.strip()
+    if kind == TEXT:
+        if len(text) > LONGEST:
+            raise SosiError(f"{name} kan ha høyst {LONGEST} tegn, og har {len(text)}")
+        return text
     if not text:
         raise SosiError(f"{name} er påkrevd og kan ikke være tom")
     if kind == CODE:
@@ -72,7 +86,10 @@ def parsed(specification: Specification, path: str, text: str) -> str:
 def set_details(
     document: Document, serials: Iterable[int], values: Mapping[str, str], specification: Specification
 ) -> Document:
-    """Sett påkrevde egenskaper på objektene, og sett inn dem som mangler. Dokumentet inn endres aldri."""
+    """Sett egenskapene på objektene, og sett inn dem som mangler. Dokumentet inn endres aldri.
+
+    En valgfri tekst fjernes når den er tom.
+    """
     wanted = set(serials)
     if missing := sorted(wanted - document.by_serial.keys()):
         raise SosiError(f"Objekt {missing[0]} finnes ikke")
@@ -83,14 +100,18 @@ def set_details(
         for index, group in enumerate(result.groups):
             if group.serial not in wanted:
                 continue
-            paths = required_properties(specification, group)
+            paths = required_properties(specification, group) + optional_properties(specification, group)
             path = next((path for path in paths if name in (path, leaf(path))), None)
             if path is None:
-                raise SosiError(f"{name} er ikke en påkrevd egenskap på {group}")
+                raise SosiError(f"{name} kan ikke settes på {group}")
             value = parsed(specification, path, text)
             if detail(group, path) != value:
                 before = paths[: paths.index(path)]
-                texts[index] = _with_detail(result, group, path, _quoted(result, leaf(path), value), before)
+                texts[index] = (
+                    _with_detail(result, group, path, _quoted(result, leaf(path), value), before)
+                    if value
+                    else _without_detail(group, path)
+                )
         if texts:
             result = result.rewrite(texts)
     if result is not document:
@@ -143,3 +164,11 @@ def _with_detail(document: Document, group: Group, path: str, value: str, before
         raise SosiError(f"{group} har {parent} på én linje, så {name} kan ikke settes inn")
     start = next(token.start for token in after if token.kind == "name" and token.level <= 2)
     return f"{old[:start]}...{name} {value}{eol}{old[start:]}"
+
+
+def _without_detail(group: Group, path: str) -> str:
+    _, row, values = _find(group, path)
+    old, end = group.text, values[-1].end
+    # Linjeskiftet hører til egenskapen, men ikke en kommentar etter den.
+    blank = re.match(r"[ \t]*\r?\n", old[end:])
+    return old[: row.start] + old[end + (blank.end() if blank else 0) :]
