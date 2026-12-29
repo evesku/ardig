@@ -11,7 +11,7 @@ Kartvinduet krever QGIS 3.34 eller nyere, og bruker Python som følger med QGIS.
 - **Windows:** Last ned repoet og dobbeltklikk på `ardig.bat`. Du kan også dra en SOSI-fil og slippe den på `ardig.bat`.
 - **Linux:** Installer QGIS med Python-støtte, og kjør `python3 src/start_ardig.py dinfil.sos`.
 
-Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Knappen «Hurtigtaster» øverst til høyre viser hurtigtastene, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. «Bare grenser» (B) skjuler flatene, punktene, symbolene, arealtallene og merknadene i kartet, så bare svarte grenser ligger over flybildet. Du kan fortsatt velge og endre alt, og B viser alt igjen. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
+Dra i et punkt på en grense for å flytte det. Alle kurvene som møtes i punktet følger med. Linjen er blå der flyttingen er lov, og rød og stiplet der den blir avvist. Årsaken står nederst i vinduet. Hurtigtasten står dempet ved siden av hver funksjon, eller under ikonet når knappen ikke har tekst. Knappen «Hurtigtaster» øverst til høyre viser alle, og der kan du endre dem. Knappen «Punkter» skjuler punktene, men du kan fortsatt dra i dem. «Bare grenser» (B) skjuler flatene, punktene, symbolene, arealtallene og merknadene i kartet, så bare svarte grenser ligger over flybildet. Du kan fortsatt velge og endre alt, og B viser alt igjen. Esc avbryter, og du flytter kartet ved å dra ved siden av grensene.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
@@ -19,7 +19,7 @@ Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet
 
 Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
-- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med korte navn, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
+- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med korte navn og kodene for arealtype, treslag, bonitet og grunnforhold i parentes, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
 - **C** henter klassen fra flaten under pekeren, og gir den til de valgte flatene.
 - **V** gjentar klassen du sist satte eller hentet.
 

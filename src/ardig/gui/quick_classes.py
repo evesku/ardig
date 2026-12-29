@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from itertools import zip_longest
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import QSize, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QRect, QSize, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QIcon, QPalette
 from qgis.PyQt.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -18,13 +20,16 @@ from qgis.PyQt.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ..rules import AllowedCombinations, Specification
-from .panels import PROPERTIES, ColumnList, swatch
+from .panels import PROPERTIES, FittedList, swatch
 from .properties_panel import PropertyEditor
 from .style import AREA_TYPES
 
@@ -32,6 +37,10 @@ SETTING = "ardig/hurtigklasser"
 COUNT = 9
 SMALL = QSize(14, 14)
 NUMBER = Qt.ItemDataRole.UserRole
+PARTS = NUMBER + 1
+"""Tasten, navnet og kodene, som tegnes hver for seg."""
+ROW = 19
+"""Høyden på en linje i listen. Ni av dem skal få plass over fanene."""
 
 Class = tuple[str, ...]
 """En verdi for hver av egenskapene i regelen, i samme rekkefølge."""
@@ -64,6 +73,46 @@ def _value_name(name: str, value: str, codes: Mapping[str, Mapping[str, str]]) -
     return codes.get(name, {}).get(value, value)
 
 
+def class_codes(rule: AllowedCombinations, values: Class) -> str:
+    """Kodene i samme rekkefølge som i spesifikasjonen. En strek står der klassen mangler en verdi."""
+    return f"({', '.join(value or '–' for _, value in zip_longest(rule.properties, values))})"
+
+
+class ClassDelegate(QStyledItemDelegate):
+    """Fargen, tasten, navnet og kodene. Blir det trangt, er det navnet som forkortes."""
+
+    def sizeHint(self, option, index) -> QSize:
+        return QSize(0, max(ROW, option.fontMetrics.height() + 2))
+
+    def paint(self, painter, option, index) -> None:
+        option = QStyleOptionViewItem(option)
+        self.initStyleOption(option, index)
+        key, name, codes = index.data(PARTS)
+        icon = QIcon(option.icon)
+        option.text, option.icon = "", QIcon()
+        style, metrics = option.widget.style(), option.fontMetrics
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, option, painter, option.widget)
+        room = option.rect.adjusted(4, 0, -4, 0)
+        middle = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        icon.paint(painter, QRect(room.topLeft(), QSize(SMALL.width(), room.height())))
+        rows = range(index.model().rowCount())
+        keys = [metrics.horizontalAdvance(index.sibling(row, 0).data(PARTS)[0]) for row in rows]
+        at, width = room.x() + SMALL.width() + 8, metrics.horizontalAdvance(codes)
+        text, muted = (option.palette.color(role) for role in (QPalette.ColorRole.Text, QPalette.ColorRole.PlaceholderText))
+        if not option.state & QStyle.StateFlag.State_Enabled:
+            muted = text = option.palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text)
+        painter.save()
+        for color, words, need in (
+            (muted, key, max(keys) + 8 if any(keys) else 0),
+            (text, metrics.elidedText(name, Qt.TextElideMode.ElideRight, room.right() - at - width - max(keys) - 14), 0),
+            (muted, codes, width),
+        ):
+            painter.setPen(color)
+            painter.drawText(QRect(at, room.y(), room.right() - at + 1, room.height()), middle, words)
+            at += need or (metrics.horizontalAdvance(words) + 6 if words != key else 0)
+        painter.restore()
+
+
 class QuickClasses(QWidget):
     """Listen i sidepanelet. Et klikk gir de valgte flatene klassen."""
 
@@ -81,7 +130,8 @@ class QuickClasses(QWidget):
         self._header = QHBoxLayout()
         self._header.setSpacing(2)
         self._header.addWidget(title, 1)
-        self.list = ColumnList()
+        self.list = FittedList()
+        self.list.setItemDelegate(ClassDelegate(self.list))
         self.list.setObjectName("quick")
         self.list.setIconSize(SMALL)
         self.list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
@@ -105,6 +155,10 @@ class QuickClasses(QWidget):
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         button.setIconSize(QSize(18, 18))
         self._header.addWidget(button)
+
+    def add_keys(self, line: QWidget) -> None:
+        """Vis tastene som ikke har noen knapp, ved siden av overskriften."""
+        self._header.insertWidget(1, line)
 
     def open(self, specification: Specification | None) -> None:
         """Hent klassene som hører til spesifikasjonen."""
@@ -155,9 +209,10 @@ class QuickClasses(QWidget):
         classes = sorted(self.classes.items())
         names = short_names(self.rule, self._codes, [values for _, values in classes]) if classes else []
         for (number, values), name in zip(classes, names):
-            item = _item(self.rule, values, name, self.devicePixelRatioF(), SMALL)
+            item = _item(self.rule, values, f"{name} {class_codes(self.rule, values)}", self.devicePixelRatioF(), SMALL)
             key = self._keys.get(number, "")
             item.setText(f"{key}  {item.text()}" if key else item.text())
+            item.setData(PARTS, (key, name, class_codes(self.rule, values)))
             item.setToolTip(self.name(values))
             item.setData(NUMBER, number)
             self.list.addItem(item)
@@ -205,7 +260,7 @@ class QuickClassDialog(QDialog):
         layout.setSpacing(12)
         for widget in (about, self.list, self.editor, actions, buttons):
             layout.addWidget(widget)
-        self.resize(460, 560)
+        self.resize(520, 560)
         self._fill(0)
 
     def accept(self) -> None:
@@ -221,7 +276,8 @@ class QuickClassDialog(QDialog):
         self.list.clear()
         for number in range(1, COUNT + 1):
             values = self.classes.get(number)
-            text = f"{number}  {self._panel.name(values) if values else 'Ingen'}"
+            name = f"{self._panel.name(values)} {class_codes(self._panel.rule, values)}" if values else "Ingen"
+            text = f"{number}  {name}"
             self.list.addItem(_item(self._panel.rule, values, text, self.devicePixelRatioF()))
         self.list.setCurrentRow(row)
         self.list.blockSignals(False)

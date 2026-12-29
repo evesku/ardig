@@ -34,6 +34,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ..query import Finder, Hits, QueryError, Record
 from ..session import Session
+from .keys import FieldKey
 from .layers import DocumentLayers, reference_system
 from .style import area_text
 
@@ -310,6 +311,7 @@ class SearchPanel(QWidget):
         self._main.setText(action.text())
         self._main.setToolTip(action.toolTip())
         self._main.clicked.connect(lambda: action.trigger())
+        FieldKey(self._main, action)
 
     @property
     def finder(self) -> Finder:
