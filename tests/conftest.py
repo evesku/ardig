@@ -63,8 +63,9 @@ def window(application, backups):
 
     QgsSettings().remove("ardig")
     window = Window()
-    window.resize(1422, 700)
     window.show()
+    # Raden med modulene er bredere med noen skrifter. Kartet skal være like stort uansett.
+    window.resize(1328 + window.module_bar.sizeHint().width(), 700)
     assert window.open(FILE)
     application.processEvents()
     yield window
