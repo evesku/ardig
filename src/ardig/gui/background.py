@@ -44,17 +44,13 @@ from .support import COLORS, FILTER, Found, LoadError, Support, Words, load, sty
 
 SOURCES, VISIBLE, OPACITY = "ardig/bakgrunnskart", "ardig/synlige", "ardig/dekkevne"
 ORDER, OPACITIES, FOLDER = "ardig/rekkefolge", "ardig/dekkevne_lag", "ardig/mappe_lag"
-KARTVERKET = "https://cache.kartverket.no/v1/wmts/1.0.0/WMTSCapabilities.xml"
-TILE_SETS = {"EPSG:25832": "utm32n", "EPSG:25833": "utm33n", "EPSG:25835": "utm35n"}
 
 
 @dataclass(frozen=True)
 class Source:
     name: str
     uri: str = ""
-    """Kilden slik QGIS skriver den. Tom for kartene som følger med."""
-    layer: str = ""
-    """Laget hos Kartverket. Flisene velges i samme UTM-sone som filen."""
+    """Kilden slik QGIS skriver den. Tom for lagene som følger med."""
     provider: str = "wms"
     """Hvordan laget leses. ``sosi`` leses av ARDig, og resten av QGIS."""
     color: str = ""
@@ -68,20 +64,7 @@ class Source:
     def from_file(self) -> bool:
         return self.provider != "wms"
 
-    def uri_for(self, system: QgsCoordinateReferenceSystem) -> str:
-        if self.uri:
-            return self.uri
-        code = system.authid() if system.authid() in TILE_SETS else "EPSG:25833"
-        return (
-            f"crs={code}&format=image/png&layers={self.layer}&styles=default"
-            f"&tileMatrixSet={TILE_SETS[code]}&url={KARTVERKET}"
-        )
 
-
-BUILT_IN = (
-    Source("Kartverket, gråtone", layer="topograatone"),
-    Source("Kartverket, farger", layer="topo"),
-)
 NIB = Source("Norge i bilder")
 SURFACES = Source("Flatene i filen", provider="")
 """Filen som er åpen. I listen står den med filnavnet. Lag over den tegnes oppå flatene, men under grensene."""
@@ -157,9 +140,9 @@ class BackgroundPanel(QWidget):
         self._opacities: dict[str, int] = dict(_load(settings.value(OPACITIES, "[]")))
         visible = _load(settings.value(VISIBLE, "[]"))
         # Før støttelagene kom, var bare navnet og kilden lagret.
-        added = [Source(name, uri, "", *rest) for name, uri, *rest in _load(settings.value(SOURCES, "[]"))]
+        added = [Source(name, uri, *rest) for name, uri, *rest in _load(settings.value(SOURCES, "[]"))]
         order = {key: number for number, key in enumerate(_load(settings.value(ORDER, "[]")))}
-        sources = [SURFACES, *BUILT_IN, NIB, *added]
+        sources = [SURFACES, NIB, *added]
         for source in sorted(sources, key=lambda source: order.get(source.key, len(order))):
             self._insert(self._list.count(), source, source.key in visible or not source.from_file and source.name in visible)
         self._list.itemChanged.connect(self._toggled)
@@ -382,7 +365,7 @@ class BackgroundPanel(QWidget):
         if source is None:
             used = [other.color for other in sources]
             color = min(COLORS, key=used.count) if provider in ("ogr", "sosi") else ""
-            source = Source(name, uri, "", provider, color)
+            source = Source(name, uri, provider, color)
             self._insert(0 if color else sources.index(SURFACES) + 1, source, False)
         self._hidden = False
         for row in range(self._list.count()):
@@ -496,7 +479,8 @@ class BackgroundPanel(QWidget):
         if source.from_file:
             support = load(source.uri, source.name, source.provider, source.color, self._system)
             return support, support.note
-        layer = QgsRasterLayer((self.login if source == NIB else source).uri_for(self._system), source.name, "wms")
+        uri = self.login.uri_for(self._system) if source == NIB else source.uri
+        layer = QgsRasterLayer(uri, source.name, "wms")
         if not layer.isValid():
             raise LoadError(layer.error().summary() or "Tjenesten svarte ikke")
         return layer, ""
