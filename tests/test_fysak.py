@@ -3,7 +3,7 @@
 import pytest
 from loose_data import curve, document, point
 
-from ardig.fysak import MAGENTA, ORANGE, YELLOW, curve_strokes, point_notes, point_signs
+from ardig.fysak import MAGENTA, ORANGE, YELLOW, controls, curve_strokes, node_marks, point_notes, point_signs
 
 
 def strokes(extra: str, kind="ArealressursGrense") -> list[str]:
@@ -58,3 +58,45 @@ def test_notes_show_the_date_only_from_the_municipality():
     assert notes("..DATAFANGSTDATO 20240102\n..OPPHAV komm\n")["dato"] == "20240102"
     assert notes("..DATAFANGSTDATO 20240102\n..OPPHAV nibio\n")["dato"] == ""
     assert notes('..INFORMASJON "sjekk denne"\n')["informasjon"] == "sjekk denne"
+
+
+def control(area_type: int, extra: str, area=None, label=""):
+    return controls(document(point(1, 0, 0, area_type, extra)).by_serial[1], area, label)
+
+
+@pytest.mark.parametrize(
+    "now, before, expected",
+    [
+        (21, 22, ["Endret til fulldyrka"]),
+        (22, 23, ["Endret til overflatedyrka"]),
+        (23, 21, ["Endret til innmarksbeite"]),
+        (21, 30, ["Blitt jordbruksareal"]),
+        (60, 23, ["Ikke jordbruksareal nå"]),
+        # Regelen for 22 i kommandofilen passer her, men ingenting er endret.
+        (22, 22, []),
+        (30, 60, []),
+        (12, 21, []),
+    ],
+)
+def test_control_compares_with_the_old_type(now, before, expected):
+    assert [m.name for m in control(now, f"..ARTYPE_VAR {before}\n").marks] == expected
+
+
+@pytest.mark.parametrize(
+    "new, old, fill", [(21, 23, "Annet jordbruksareal"), (22, 60, "Nytt jordbruksareal"), (30, 21, "Tapt jordbruksareal"), (22, 22, None), (30, 60, None)]
+)
+def test_overlay_fills_surfaces_above_the_smallest_area(new, old, fill):
+    extra = f"..ARTYPE_NY {new}\n..ARTYPE_GML {old}\n"
+    found = control(21, extra, 501)
+    assert [m.name for m in found.fills] == ([fill] if fill else [])
+    assert [(m.name, m.up) for m in found.marks] == [("Ny arealtype, nederst", 5), ("Gammel arealtype, øverst", 10)]
+    assert not control(21, extra, 500).fills and not control(21, extra).marks
+
+
+def test_other_controls():
+    found = control(21, "..SJEKKET\n..SIGNATURFEIL 3\n..ARTYPE_DMK 11\n..AREALSJEKK 7\n..KARTID 012\n..INFO 1\n", 900, "0,90 daa")
+    assert [m.name for m in found.marks] == ["Sjekket", "Signaturfeil"] and [m.name for m in found.fills] == ["Sjekket"]
+    assert dict(found.notes) == {"dmk": "11", "arealsjekk": "7", "areal": "0,90 daa", "kartid": "012", "info": "Info 1"}
+    assert control(21, "..SIGNATURFEIL 4\n").marks == () and control(21, "") == controls(document(point(1, 0, 0)).by_serial[1])
+    nodes = document(".KURVE 1:\n..NØ\n0 0 ...KP 998\n..NØ\n5 5\n..NØ\n9 9 ...KP 1\n").by_serial[1]
+    assert [(ne, m.name) for ne, m in node_marks(nodes)] == [((0, 0), "Knutepunktfeil 998")]

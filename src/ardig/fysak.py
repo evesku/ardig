@@ -5,8 +5,11 @@ tegner et objekt én gang for hver regel som passer, i rekkefølge etter
 prioritet, så brede streker kan ligge under smale. Det gjør ARDig også.
 
 To ting i kommandofilen er tolket: ``!=`` passer ikke når egenskapen mangler, og
-antall prikker foran navnet har ingenting å si. Reglene for kontroll etter
-overlay, med for eksempel ARTYPE_NY og SIGNATURFEIL, er ikke med.
+antall prikker foran navnet har ingenting å si.
+
+Reglene for kontroll sammenligner arealtypen med den gamle, etter overlay med et
+eldre kart. I kommandofilen passer noen av dem også når typen er den samme. Det
+er ingen endring, så ARDig merker den ikke.
 """
 
 from __future__ import annotations
@@ -85,6 +88,8 @@ _COARSE = Stroke("Usikker eller unøyaktig", RED, 0.75)
 _FICTIVE = Stroke("Fiktiv grense", (191, 191, 191), 0.35)
 
 _CURVES: tuple[tuple[Stroke, Callable[[_Values], bool]], ...] = (
+    # Prioritet 11
+    (Stroke("Objekttype 4205", (200, 200, 200), 0.10), lambda v: v["OBJTYPE"] == "4205"),
     # Prioritet 40
     (Stroke("Fra kommunen", (0, 255, 64), 0.25), lambda v: _boundary(v) and v["OPPHAV"] == "komm"),
     (Stroke("Fra web", MAGENTA, 0.25), lambda v: _boundary(v) and v["OPPHAV"] == "web"),
@@ -275,3 +280,114 @@ def point_notes(group: Group) -> dict[str, str]:
         "streng": values["STRENG"] or "",
         "informasjon": values["INFORMASJON"] or "",
     }
+
+
+# Kontroll
+
+CIRCLE, SQUARE, DIAMOND, LINE, SIGN = range(5)
+FILL, HATCH = 5, 6
+
+BLUE, WHITE = (0, 0, 255), (255, 255, 255)
+SMALLEST = 500
+"""Flater med mindre areal enn dette, i kvadratmeter, blir ikke sammenlignet."""
+
+
+@dataclass(frozen=True)
+class Mark:
+    """En påvisning ved kontroll."""
+
+    name: str
+    """Navnet i tegnforklaringen."""
+    color: Color
+    shape: int
+    size: float = 0.0
+    """I millimeter."""
+    text: str = ""
+    up: float = 0.0
+
+
+_FIELD, _OTHER = ("21", "22", "23"), ("30", "60")
+_CHANGED_FIELD = {
+    "21": Mark("Endret til fulldyrka", MAGENTA, CIRCLE, 10.0),
+    "22": Mark("Endret til overflatedyrka", RED, CIRCLE, 10.0),
+    "23": Mark("Endret til innmarksbeite", BLUE, CIRCLE, 10.0),
+}
+_NEW_FIELD = Mark("Blitt jordbruksareal", GREEN, LINE, 7.0, up=-3.0)
+_LOST_FIELD = Mark("Ikke jordbruksareal nå", BLACK, LINE, 10.0, up=-3.0)
+_CHECKED = Mark("Sjekket", RED, SQUARE, 6.0)
+_CHECKED_HATCH = Mark("Sjekket", WHITE, HATCH)
+_WRONG_SIGN = Mark("Signaturfeil", (190, 125, 255), SQUARE, 6.0)
+_NODES = {
+    996: Mark("Knutepunktfeil 996", MAGENTA, CIRCLE, 4.0),
+    997: Mark("Knutepunktfeil 997", MAGENTA, CIRCLE, 4.0),
+    998: Mark("Knutepunktfeil 998", MAGENTA, DIAMOND, 2.5),
+}
+_YELLOW_FILL = Mark("Annet jordbruksareal", YELLOW, FILL)
+_GREEN_FILL = Mark("Nytt jordbruksareal", GREEN, FILL)
+_RED_FILL = Mark("Tapt jordbruksareal", RED, FILL)
+_COMPARED = ("21", "22", "23", "30", "50", "60")
+
+_CONTROLS = frozenset(
+    ["ARTYPE_VAR", "ARTYPE_NY", "ARTYPE_GML", "ARTYPE_DMK", "AREALSJEKK", "KARTID", "SJEKKET"]
+    + ["SIGNATURFEIL", "SIGNATUR-FEIL", "INFO", "INNFO", "INFORMASJON"]
+)
+
+CONTROL_NOTES = {
+    "dmk": Note(RED, 3.5, 6.0, 0.0),
+    "arealsjekk": Note((178, 255, 255), 2.7, -9.0, -3.0),
+    "areal": Note((178, 255, 255), 2.7, -13.0, -3.0),
+    "kartid": Note(BLUE, 2.7, -2.0, -3.0),
+    "info": Note(MAGENTA, 4.5, -5.5, 0.0),
+}
+
+
+@dataclass(frozen=True)
+class Controls:
+    marks: tuple[Mark, ...] = ()
+    """Merkene ved punktet, det nederste først."""
+    fills: tuple[Mark, ...] = ()
+    """Det som dekker hele flaten."""
+    notes: tuple[tuple[str, str], ...] = ()
+    """Tekstene, etter navnene i ``CONTROL_NOTES``."""
+
+
+def controls(group: Group, area: float | None = None, area_label: str = "") -> Controls:
+    """Påvisningene fra en kontroll. ``area`` er arealet til en flate, i kvadratmeter."""
+    names = _CONTROLS.intersection(token.name for token in group.tokens[1:] if token.kind == "name")
+    if not names:
+        return Controls()
+    v = _values(group)
+    marks: list[Mark] = []
+    fills: list[Mark] = []
+    now, before = v["ARTYPE"], v["ARTYPE_VAR"]
+    if now in _FIELD and before in _FIELD and now != before:
+        marks.append(_CHANGED_FIELD[now])
+    elif now in _FIELD and v.between("ARTYPE_VAR", 30, 60):
+        marks.append(_NEW_FIELD)
+    elif before in _FIELD and v.between("ARTYPE", 30, 60):
+        marks.append(_LOST_FIELD)
+    if area is not None and area > SMALLEST:
+        new, old = v["ARTYPE_NY"], v["ARTYPE_GML"]
+        if new and old and new != old and (new in _FIELD or old in _FIELD):
+            fills.append(_YELLOW_FILL if new in _FIELD and old in _FIELD else _GREEN_FILL if new in _FIELD else _RED_FILL)
+        for code, up, name in ((new, 5.0, "Ny arealtype, nederst"), (old, 10.0, "Gammel arealtype, øverst")):
+            if code in _COMPARED:
+                marks.append(Mark(name, BLACK, SIGN, 5.0, _SIGNS["ARTYPE"][code].text, up))
+    if "SJEKKET" in names:
+        marks.append(_CHECKED)
+        fills.append(_CHECKED_HATCH)
+    if v.between("SIGNATURFEIL", 1, 3) or v.between("SIGNATUR-FEIL", 1, 3):
+        marks.append(_WRONG_SIGN)
+    notes = {
+        "dmk": v["ARTYPE_DMK"],
+        "arealsjekk": v["AREALSJEKK"],
+        "areal": area_label if v["AREALSJEKK"] else "",
+        "kartid": v["KARTID"],
+        "info": "Info 1" if names & {"INFO", "INNFO"} or v["INFORMASJON"] == "1" else "",
+    }
+    return Controls(tuple(marks), tuple(fills), tuple((name, text) for name, text in notes.items() if text))
+
+
+def node_marks(group: Group) -> list[tuple[tuple[int, int], Mark]]:
+    """Stedene på en grense der FYSAK har merket en feil i nettverket."""
+    return [(point.ne, _NODES[point.kp]) for point in group.points if point.kp in _NODES]
