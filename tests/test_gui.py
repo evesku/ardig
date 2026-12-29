@@ -942,6 +942,49 @@ def test_origin_and_method_are_set_on_what_is_changed(window, only_areas):
     assert panel.choices == {} and not panel.use.isEnabled()
 
 
+def pull(window, start, stop, button=LEFT, keys=Qt.KeyboardModifier.NoModifier) -> None:
+    """Dra med denne knappen og disse tastene nede."""
+    view, none = window.canvas.viewport(), Qt.MouseButton.NoButton
+    kinds, places = QEvent.Type, [QPointF(pixel(window, *place)) for place in (start, stop)]
+    middle = (places[0] + places[1]) / 2
+    move_mouse(window, start)  # QGIS regner midtre knapp fra stedet musen var sist
+    for kind, at, cause, held in (
+        (kinds.MouseButtonPress, places[0], button, button),
+        (kinds.MouseMove, middle, none, button),
+        (kinds.MouseMove, places[1], none, button),
+        (kinds.MouseButtonRelease, places[1], button, none),
+    ):
+        event = QMouseEvent(kind, at, QPointF(view.mapToGlobal(at.toPoint())), cause, held, keys)
+        QgsApplication.sendEvent(view, event)
+    QgsApplication.processEvents()
+
+
+def test_moving_the_mouse_while_clicking_draws_and_does_not_move_the_map(window):
+    before = view_center(window)
+    window._split.trigger()
+    assert "midtre museknapp" in message(window)
+    pull(window, (6600050, 100010), (6600060, 100040))
+    pull(window, (6600050, 100050), (6600040, 100060))
+    assert view_center(window) == before
+    drawn = [(point.y(), point.x()) for point in window._split_tool._points]
+    assert drawn == [pytest.approx(place, abs=1) for place in ((6600050, 100010), (6600050, 100050))]
+
+
+@pytest.mark.parametrize(
+    "button, keys",
+    [(Qt.MouseButton.MiddleButton, Qt.KeyboardModifier.NoModifier), (LEFT, Qt.KeyboardModifier.ShiftModifier)],
+)
+def test_map_can_be_moved_while_drawing(window, button, keys):
+    window._split.trigger()
+    draw(window, (6600050, 100010), (6600050, 100050))
+    n, e = view_center(window)
+    pull(window, (6600050, 100030), (6600050, 100060), button, keys)
+    assert view_center(window) == (pytest.approx(n, abs=1), pytest.approx(e - 30, abs=1))
+    assert len(window._split_tool._points) == 2
+    draw(window, (6600060, 100060))
+    assert len(window._split_tool._points) == 3 and window._split_tool._points[2].x() == pytest.approx(100060, abs=1)
+
+
 def test_part_of_a_boundary_is_drawn_again(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
@@ -1152,6 +1195,19 @@ def test_tool_from_an_extension_is_filled_in_from_the_map(window):
     extension(window, "flytt-flatepunkt")
     assert form.isVisible() and not window._redraw.isChecked()
     assert window.open(FILE) and not form.isVisible()
+
+
+def test_place_for_an_extension_is_picked_while_the_mouse_moves(window):
+    assert window.add_extension(EXAMPLE)
+    form = extension(window, "flytt-flatepunkt")
+    click(window, 6600050, 100030)
+    before = view_center(window)
+    pull(window, (6600020, 100040), (6600025, 100060), keys=Qt.KeyboardModifier.ShiftModifier)
+    assert view_center(window) != before and form.fields["til"].text() == ""
+    before = view_center(window)
+    pull(window, (6600020, 100040), (6600025, 100060))
+    assert view_center(window) == before
+    assert tuple(map(float, form.fields["til"].text().split())) == pytest.approx((6600020, 100040), abs=0.5)
 
 
 def shown_in(form) -> str:
