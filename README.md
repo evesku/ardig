@@ -49,7 +49,7 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 
 ### Data uten flater
 
-«Vis uten flater» (Ø) bytter mellom flatene og visningen uten flater, også når alle flatene er dannet. Da ser du bare grensene og signaturene, tegnet etter reglene i FYSAK. Dataene er de samme, og du kan velge og endre alt som før. Trykk Ø igjen for å få tilbake flatene. Knappen ligger over zoomknappene i kartet. Valget huskes ikke når du åpner en ny fil. «Fjern flater» er noe annet, for den endrer dataene.
+«Vis uten flater» (Ø) bytter mellom flatene og visningen uten flater, også når alle flatene er dannet. Da ser du bare grensene og signaturene, tegnet etter reglene i FYSAK. Dataene er de samme, og du kan velge og endre alt som før. Trykk Ø igjen for å få tilbake flatene. Knappen «Uten flater» ligger på linjen for visning over kartet. Valget huskes ikke når du åpner en ny fil. «Fjern flater» er noe annet, for den endrer dataene.
 
 Filer med bare grenser og punkt, der hvert punkt har egenskapene til området det ligger i, kan åpnes og redigeres uten å danne flater først. Da tegnes grensene og punktene etter reglene i FYSAK for AR5, på grå bakgrunn. Tegnforklaringen viser strekene som er i bruk.
 
@@ -118,19 +118,27 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
+Knappene er samlet etter hva de gjør:
+
+- **Øverste linje endrer dataene:** filen, angre og verktøyene for å tegne og dele. Til høyre står utvidelsene, hurtigtastene og lyst eller mørkt vindu.
+- **Linjen under endrer bare hva du ser:** først hvordan flatene vises («Bare grenser» og «Uten flater»), så det som står i kartet (signaturer, arealtall, strenger, punkter og merknader), så forklaringene («Støttelaginfo» og «Tegnforklaring»), og til slutt bildene ved siden av kartet («Sammenlign» og «3D»). «Paneler» står til høyre.
+- **I hjørnet av kartet** er det bare zoom.
+
+I et smalt vindu får noen av knappene bare ikon og tast. Hold pekeren over for å se navnet.
+
 Panelene ligger på begge sider av kartet, og du kan ordne dem som du vil:
 
 - **Minimere:** Klikk på overskriften, så er bare den igjen. Et nytt klikk åpner panelet.
 - **Flytte:** Dra i overskriften. Et felt viser hvor panelet havner. Slipp det over eller under et annet panel, midt på det for å få det som fane, eller langs en kant av kartet. Esc avbryter.
 - **Endre størrelse:** Dra i streken mellom panelene, eller mellom panelene og kartet.
-- **Vise og skjule:** Krysset skjuler panelet. «Paneler» nederst til høyre viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
+- **Vise og skjule:** Krysset skjuler panelet. «Paneler» øverst til høyre, på linjen for visning, viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
 - **Uten å dra:** De tre prikkene i overskriften har de samme valgene. Der kan panelet også bli et eget vindu.
 
 Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» henter det første tilbake.
 
-Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen over zoomknappene i kartet.
+Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen på linjen for visning.
 
-Signaturen for arealtype, treslag, bonitet og grunnforhold står midt i hver flate, med tegnene fra FYSAK. I bøyde flater står den der det er mest plass. Er flaten for liten i kartet, kommer signaturen når du zoomer inn. Knappen «Signaturer» (Å) over zoomknappene slår dem av og på.
+Signaturen for arealtype, treslag, bonitet og grunnforhold står midt i hver flate, med tegnene fra FYSAK. I bøyde flater står den der det er mest plass. Er flaten for liten i kartet, kommer signaturen når du zoomer inn. Knappen «Signaturer» (Å) slår dem av og på.
 
 Arealet i dekar står under signaturen eller et annet sted i flaten der det er plass, og for flaten under pekeren i panelet «Egenskaper». Panelet viser også treslag, bonitet og grunnforhold. Mens du drar, ser du nytt areal og endringen for flatene det gjelder. Knappen øverst til høyre bytter mellom lyst og mørkt vindu. Arealet regnes i kartplanet, uten øyer.
 
@@ -141,7 +149,7 @@ Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produ
 - Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
 - Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE usikker grense`. ARDig husker dem til neste gang.
-- Hele teksten står i kartet, delt i linjer og alltid inne i flaten den hører til. Får den ikke plass sammen med signaturen og arealet, står den alene. Er flaten for liten i kartet, blir signaturen lilla, eller det kommer en lilla prikk, til du zoomer inn. Knappen «Strenger» (Shift+K) over zoomknappene slår tekstene av og på. De vises også når «Merknader» er av. Søket `streng = *` finner alle flatene som har en.
+- Hele teksten står i kartet, delt i linjer og alltid inne i flaten den hører til. Får den ikke plass sammen med signaturen og arealet, står den alene. Er flaten for liten i kartet, blir signaturen lilla, eller det kommer en lilla prikk, til du zoomer inn. Knappen «Strenger» (Shift+K) slår tekstene av og på. De vises også når «Merknader» er av. Søket `streng = *` finner alle flatene som har en.
 
 Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.
 

@@ -25,6 +25,7 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QSplitter,
+    QToolBar,
     QToolButton,
     QWidget,
 )
@@ -81,6 +82,8 @@ SUPPORT_WAIT = 80
 """Millisekunder pekeren må stå stille før støttelagene leses."""
 FILE_ROOM = 80
 """Ekstra plass til filnavnet før knappene får tekst."""
+SHORT = {"Vis uten flater": "Uten flater", "Støttelag under pekeren": "Støttelaginfo"}
+"""Kortere navn på knappene, der linjen sier resten."""
 START = "Åpne en SOSI-fil for å begynne"
 ON_LINE = 4
 """Hvor nær en grense det må klikkes for å velge den og ikke flaten, i piksler."""
@@ -174,23 +177,22 @@ class Window(QMainWindow):
         self._file = FileLabel(self._close)
         self._file.setObjectName("file")
         bar.addWidget(self._file)
-        self._plain = bar.addAction("Bare grenser", self._plain_changed)
+        self._plain = QAction("Bare grenser", self, triggered=lambda: self._plain_changed())
         self._plain.setCheckable(True)
         self._plain.setToolTip("Skjul flater, punkter og symboler, så bare svarte grenser ligger over flybildet")
-        self._labels = bar.addAction("Arealtall", self._labels_changed)
+        self._labels = QAction("Arealtall", self, triggered=lambda: self._labels_changed())
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
-        self._vertices = bar.addAction("Punkter", self._vertices_changed)
+        self._vertices = QAction("Punkter", self, triggered=lambda: self._vertices_changed())
         self._vertices.setCheckable(True)
         self._vertices.setChecked(QgsSettings().value(VERTICES, True, type=bool))
         self._vertices.setToolTip(f"Vis punktene på grensene når kartet er nærmere enn 1:{VERTEX_SCALE}")
-        self._remarks = bar.addAction("Merknader", self._remarks_changed)
+        self._remarks = QAction("Merknader", self, triggered=lambda: self._remarks_changed())
         self._remarks.setCheckable(True)
         self._remarks.setChecked(QgsSettings().value(REMARKS, True, type=bool))
-        self._compare_action = bar.addAction("Sammenlign", self._compare_changed)
+        self._compare_action = QAction("Sammenlign", self, triggered=lambda: self._compare_changed())
         self._compare_action.setCheckable(True)
         self._compare_action.setToolTip("Vis eldre og nyere flybilder ved siden av kartet")
-        bar.addSeparator()
         self._extensions_action = bar.addAction("Utvidelser")
         self._keys_action = bar.addAction("Hurtigtaster", self._edit_shortcuts)
         self._theme_action = bar.addAction("Bytt mellom lyst og mørkt", self._switch_theme)
@@ -254,10 +256,16 @@ class Window(QMainWindow):
         self._texts.setCheckable(True)
         self._texts.setChecked(QgsSettings().value(TEXTS, True, type=bool))
         self._texts.setToolTip("Vis friteksten i hver flate, der det er plass til den. Ellers viser en lilla farge at den finnes")
-        for action in (self._relief_action, self._unformed, self._signs, self._texts):
+        for action in (self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
-        for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
-            buttons.add(action)
+        self._views = (
+            (self._plain, self._unformed),
+            (self._signs, self._labels, self._texts, self._vertices, self._remarks),
+            (self._info_action, self._legend_action),
+            (self._compare_action, self._relief_action),
+        )
+        """Alt som bare endrer det som vises: måten flatene vises på, det som står i dem, forklaringer og bilder ved siden av."""
+        self._add_view_bar()
         self._legend = Legend()
         self._legend_box = LegendBox(self.canvas, buttons, self._legend)
         self._legend_box.setVisible(self._legend_action.isChecked())
@@ -345,10 +353,14 @@ class Window(QMainWindow):
             ("bare_grenser", self._plain, "B"),
             ("uten_flater", self._unformed, "Ø"),
             ("signaturer", self._signs, "Å"),
-            ("strenger", self._texts, "Shift+K"),
             ("arealtall", self._labels, "A"),
+            ("strenger", self._texts, "Shift+K"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
+            ("stottelag_info", self._info_action, "I"),
+            ("tegnforklaring", self._legend_action, ""),
+            ("sammenlign", self._compare_action, "W"),
+            ("3d", self._relief_action, "Ctrl+3"),
             ("neste_merknad", self._next, "F8"),
             ("forrige_merknad", self._previous, "Shift+F8"),
             ("sok", self._search_action, "Ctrl+F"),
@@ -364,18 +376,14 @@ class Window(QMainWindow):
             ("forrige_i_listen", self._back, "Shift+Space"),
             ("godkjenn", self._approve, "Z"),
             ("skann", self._scan_action, "R"),
-            ("sammenlign", self._compare_action, "W"),
             ("eldre_bilde", self._older, "Q"),
             ("nyere_bilde", self._newer, "E"),
-            ("3d", self._relief_action, "Ctrl+3"),
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
             ("velg_kartlag", self._pick_layers, "X"),
             ("skjul_filen", self._hide_file, "H"),
             ("stottelag", self._hide_support, "L"),
-            ("stottelag_info", self._info_action, "I"),
-            ("tegnforklaring", self._legend_action, ""),
             ("paneler", self._toggle_panels, "Ctrl+Tab"),
             ("tema", self._theme_action, ""),
             ("hurtigtaster", self._keys_action, ""),
@@ -541,30 +549,49 @@ class Window(QMainWindow):
         self.canvas.xyCoordinates.connect(self._show_surface)
         self.canvas.xyCoordinates.connect(lambda _point: self._support_timer.start())
         self.canvas.installEventFilter(self)
-        self._panels_menu = QMenu(self)
-        self._panels_menu.aboutToShow.connect(self._fill_panels_menu)
-        self._panels_button = QToolButton()
-        self._panels_button.setText("Paneler")
-        self._panels_button.setToolTip("Velg hvilke paneler som vises, og hent tilbake standardoppsettet")
-        self._panels_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._panels_button.setIconSize(QSize(16, 16))
-        self._panels_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._panels_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self._panels_button.setMenu(self._panels_menu)
         self._class_label = QLabel()
         self.statusBar().addPermanentWidget(self._class_label)
         self._scale = QLabel()
         self.statusBar().addPermanentWidget(self._scale)
-        self.statusBar().addPermanentWidget(self._panels_button)
         self.canvas.scaleChanged.connect(self._show_scale)
         self.statusBar().setSizeGripEnabled(False)
         self._backup.failed.connect(self.statusBar().showMessage)
         self._set_theme(DARK if QgsSettings().value(THEME, LIGHT.name) == DARK.name else LIGHT)
         self._refresh_actions()
         self._panels.start()
+        if not self.toolBarBreak(self._view_bar):
+            # Et oppsett fra før linjen fantes, legger den ved siden av den andre.
+            self.insertToolBarBreak(self._view_bar)
         if errors:
             self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)
+
+    def _add_view_bar(self) -> None:
+        """Linjen under verktøyene. Den øverste endrer dataene, og denne endrer bare hva som vises."""
+        self.addToolBarBreak()
+        bar = self._view_bar = self.addToolBar("Visning")
+        bar.setObjectName("visning")
+        bar.setMovable(False)
+        bar.setIconSize(QSize(20, 20))
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for number, actions in enumerate(self._views):
+            if number:
+                bar.addSeparator()
+            bar.addActions(actions)
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        bar.addWidget(space)
+        self._panels_menu = QMenu(self)
+        self._panels_menu.aboutToShow.connect(self._fill_panels_menu)
+        button = self._panels_button = QToolButton()
+        button.setText(" Paneler")
+        button.setToolTip("Velg hvilke paneler som vises, og hent tilbake standardoppsettet")
+        button.setObjectName("panelsbutton")
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setMenu(self._panels_menu)
+        bar.addWidget(button)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
     # Fil
 
@@ -775,7 +802,7 @@ class Window(QMainWindow):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._fit_toolbar()
+        self._fit_toolbars()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -793,27 +820,30 @@ class Window(QMainWindow):
         self._panels_menu.addSeparator()
         self._panels.fill_menu(self._panels_menu)
 
-    def _fit_toolbar(self) -> None:
-        """I et smalt vindu får knappene bare ikon: først visning, så filen, og verktøyene til slutt.
+    def _fit_toolbars(self) -> None:
+        """I et smalt vindu får knappene bare ikon, og verktøyene som endrer dataene, beholder teksten lengst."""
+        files = (self._open, self._save, self._undo, self._redo)
+        tools = (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point, self._form)
+        self._fit(self._bar, (files, tools), FILE_ROOM)
+        ways, contents, explanations, pictures = self._views
+        self._fit(self._view_bar, (contents, explanations, pictures, ways))
+
+    def _fit(self, bar: QToolBar, groups: tuple[tuple[QAction, ...], ...], room: int = 0) -> None:
+        """Ta teksten fra én gruppe om gangen til linjen får plass, med den første gruppen først.
 
         Bredden på teksten avhenger av skriften på maskinen, så den må måles.
         """
-        groups = (
-            (self._plain, self._labels, self._vertices, self._remarks, self._compare_action),
-            (self._open, self._save, self._undo, self._redo),
-            (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point, self._form),
-        )
         for narrow in range(len(groups) + 1):
             for number, actions in enumerate(groups):
                 styles = Qt.ToolButtonStyle
                 style = styles.ToolButtonIconOnly if number < narrow else styles.ToolButtonTextBesideIcon
                 for action in actions:
-                    button = self._bar.widgetForAction(action)
+                    button = bar.widgetForAction(action)
                     if button.toolButtonStyle() != style:
                         button.setToolButtonStyle(style)
                         self._button_keys[button].fit()
-            self._bar.layout().invalidate()
-            if self._bar.sizeHint().width() + FILE_ROOM <= self.width():
+            bar.layout().invalidate()
+            if bar.sizeHint().width() + room <= self.width():
                 break
 
     def closeEvent(self, event) -> None:
@@ -2048,7 +2078,7 @@ class Window(QMainWindow):
         for widget in (self._quick, self._worklist_panel, self._scan_panel, self._remarks_list, self._search, self._topology):
             widget.setEnabled(not hidden)
         self._extensions.block(hidden)
-        self._fit_toolbar()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
+        self._fit_toolbars()  # Hvilke knapper som vises, avhenger av om flatene er dannet.
         self._file.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
         name = f"{session.path.name}[*] – " if session else ""
         self.setWindowTitle(f"{name}ARDig")
@@ -2313,13 +2343,13 @@ class Window(QMainWindow):
         ):
             action.setIcon(icon(name, theme))
             # Litt luft mellom ikon og tekst.
-            action.setIconText(f" {action.text()}")
+            action.setIconText(f" {SHORT.get(action.text(), action.text())}")
         self._scan_panel.overview.set_theme(theme)
         self._registration_fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
-        self._panels_button.setIcon(icon("panels", theme, 16))
+        self._panels_button.setIcon(icon("panels", theme))
         for panel in self._panels.all.values():
             panel.set_icons(*(icon(name, theme, 16) for name in ("next", "skip", "more", "close")))
-        self._fit_toolbar()
+        self._fit_toolbars()
         self.canvas.refresh()
 
     def _show_scale(self, scale: float) -> None:
