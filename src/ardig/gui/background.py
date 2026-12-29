@@ -153,6 +153,7 @@ class BackgroundPanel(QWidget):
             row.addWidget(QLabel(text))
             row.addWidget(slider, 1)
             layout.addLayout(row)
+        layout.addStretch(1)
 
         self._opacities: dict[str, int] = dict(_load(settings.value(OPACITIES, "[]")))
         visible = _load(settings.value(VISIBLE, "[]"))

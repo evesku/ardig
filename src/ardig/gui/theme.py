@@ -102,6 +102,8 @@ ICONS = {
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
     "info": "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z M12 11v5.5 M12 7.8v.1",
     "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
+    "more": "M12 5.5v.1 M12 12v.1 M12 18.5v.1",
+    "panels": "M3.5 5h17v14h-17Z M9 5v14 M9 12h11.5",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
 }
@@ -175,7 +177,17 @@ def stylesheet(t: Theme) -> str:
     QToolButton:focus {{ border: 1px solid {t.accent}; padding: 5px 9px; }}
     QToolButton:disabled {{ color: {t.disabled}; }}
 
-    #side {{ background: {t.panel}; border-left: 1px solid {t.line}; }}
+    QMainWindow::separator {{ background: {t.line}; width: 4px; height: 4px; }}
+    QMainWindow::separator:hover {{ background: {t.accent}; }}
+    #side {{ background: {t.panel}; }}
+    #panelheader {{ background: {t.hover}; }}
+    #panelheader QToolButton {{ padding: 0; border-radius: 4px; }}
+    #panelheader QToolButton:hover {{ background: {t.accent_soft}; }}
+    #droptarget {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
+    QMainWindow > QTabBar {{ background: {t.panel}; }}
+    QMainWindow > QTabBar::tab {{ background: {t.panel}; color: {t.muted}; border: 0; border-bottom: 2px solid {t.line}; padding: 3px 6px; min-height: 32px; }}
+    QMainWindow > QTabBar::tab:hover {{ background: {t.hover}; }}
+    QMainWindow > QTabBar::tab:selected {{ color: {t.accent}; border-bottom-color: {t.accent}; }}
     #rule {{ background: {t.line}; }}
     #heading {{ font-size: 10pt; font-weight: 600; color: {t.text}; }}
     #error {{ color: {t.warning}; }}
@@ -195,10 +207,6 @@ def stylesheet(t: Theme) -> str:
     #compare QPushButton:disabled {{ color: {t.disabled}; background: transparent; }}
 
     #side QScrollArea, #sidebody {{ background: transparent; }}
-    #side #tab {{ border-bottom: 2px solid {t.line}; border-radius: 0; padding: 4px 2px; color: {t.muted}; }}
-    #side #tab:hover {{ background: {t.hover}; }}
-    #side #tab:checked {{ background: transparent; border-bottom-color: {t.accent}; color: {t.accent}; }}
-    #side #tab:focus {{ background: {t.hover}; }}
     #side #fold, #side #fold:checked {{ background: transparent; padding: 0; }}
     #side #fold:hover, #side #fold:focus {{ background: {t.hover}; border: 0; }}
     #optional {{ color: {t.text}; font-size: 8.5pt; font-weight: 600; border-top: 1px solid {t.line}; }}
@@ -250,6 +258,8 @@ def stylesheet(t: Theme) -> str:
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 
     QStatusBar {{ background: {t.panel}; color: {t.muted}; border-top: 1px solid {t.line}; }}
+    QStatusBar QToolButton {{ padding: 2px 8px; color: {t.muted}; }}
+    QStatusBar QToolButton::menu-indicator {{ image: none; }}
     QStatusBar::item {{ border: 0; }}
     QStatusBar QLabel {{ color: {t.muted}; padding: 3px 10px; }}
     QToolTip {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; padding: 4px 6px; }}
