@@ -234,11 +234,13 @@ Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og
 
 ### Lagring
 
-«Lagre som» skriver en ny fil. Filen du åpnet blir aldri overskrevet.
+**Ctrl+S** lagrer. Den første gangen velger du navnet på en ny fil, og etter det skriver ARDig rett til den. «Lagre som» (**Ctrl+Shift+S**) lagrer med et annet navn. Filen du åpnet blir aldri overskrevet. Har et annet program endret den nye filen siden sist, spør ARDig hvor du vil lagre.
 
 Krysset ved siden av filnavnet (**Ctrl+W**) lukker filen uten å avslutte ARDig. Er det endringer som ikke er lagret, spør ARDig først om du vil lagre dem.
 
 Endringer som ikke er lagret, blir kopiert til en egen mappe noen sekunder etter hver endring: `~/.local/share/ardig/sikkerhetskopier` på Linux, og `%LOCALAPPDATA%\ardig\sikkerhetskopier` på Windows. Krasjer programmet, spør ARDig neste gang om du vil hente dem fram. Kopien slettes når du lagrer, angrer alt eller lukker uten å lagre.
+
+Går noe galt i en funksjon, tar ARDig kopien med en gang, viser en melding og fortsetter. Feilen skrives i `logg/feil.log`, i mappen ved siden av sikkerhetskopiene.
 
 ## Kommandolinjen
 

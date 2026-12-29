@@ -102,6 +102,10 @@ class BackupKeeper(QObject):
         elif session.document is not self._written and not self._timer.isActive():
             self._timer.start()
 
+    def again(self) -> None:
+        """Se om filen er endret siden sist, når ingen andre har sagt fra."""
+        self.follow(self._session)
+
     def write(self) -> bool:
         self._timer.stop()
         if not self._session or not self._session.modified:
