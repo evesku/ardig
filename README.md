@@ -218,7 +218,7 @@ Knappen med fjellet, over zoomknappene i kartet, viser kartet i 3D til venstre. 
 - **Klikk** på en flate eller en grense for å velge den. Du endrer klassen og egenskapene som ellers, men tegner bare i kartet.
 - **«Terreng»** er bakken, og **«Overflate»** har også trær og bygninger. «Høyde ×2» og de andre valgene overdriver høydene.
 
-Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. De hentes for stedet du ser på, og på nytt når du har flyttet deg et stykke. Er området større enn 800 meter, blir det lengre enn én meter mellom høydene. Filen må oppgi EUREF89 UTM 32, 33 eller 35. Skjermkortet må ha OpenGL 2.1. «Sammenlign» og 3D bruker den samme plassen, så bare én av dem vises om gangen.
+Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. De hentes for stedet du ser på, og på nytt når du har flyttet deg et stykke. Er området større enn 800 meter, blir det lengre enn én meter mellom høydene. Filen må oppgi EUREF89 UTM 32, 33 eller 35. Skjermkortet må ha OpenGL 2.1. 3D og «Sammenlign» kan være oppe samtidig. Da ligger flybildet øverst og 3D under, og du kan dra i streken mellom dem.
 
 ### Lagring
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import gc
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
@@ -524,7 +524,12 @@ class Window(QMainWindow):
         row.setSpacing(0)
         maps = self._maps = QSplitter(Qt.Orientation.Horizontal)
         maps.setChildrenCollapsible(False)
-        for part in (self._compare, self._relief, self.canvas):
+        beside = self._beside = QSplitter(Qt.Orientation.Vertical)
+        beside.setChildrenCollapsible(False)
+        beside.addWidget(self._compare)
+        beside.addWidget(self._relief)
+        beside.hide()
+        for part in (beside, self.canvas):
             maps.addWidget(part)
             maps.setStretchFactor(maps.count() - 1, 1)
         row.addWidget(maps, 1)
@@ -890,24 +895,27 @@ class Window(QMainWindow):
     def _compare_changed(self) -> None:
         on = self._compare.turn(self._compare_action.isChecked())
         self._compare_action.setChecked(on)
-        if on:
-            self._share_room(self._relief_action, self._relief_changed)
+        self._share_room()
 
     def _relief_changed(self) -> None:
         on = self._relief.turn(self._relief_action.isChecked())
         self._relief_action.setChecked(on)
+        self._share_room()
         if on:
-            self._share_room(self._compare_action, self._compare_changed)
             self._show_chosen_in_relief()
 
-    def _share_room(self, other: QAction, turn: Callable[[], None]) -> None:
-        """Del plassen likt med kartet. Det er bare plass til ett bilde ved siden av det om gangen."""
-        if other.isChecked():
-            other.setChecked(False)
-            turn()
-        self._maps.setSizes([self._maps.width() // 2] * self._maps.count())
+    def _share_room(self) -> None:
+        """Bildene ligger over hverandre til venstre, så kartet beholder bredden når det andre slås på."""
+        shown = [not panel.isHidden() for panel in (self._compare, self._relief)]
+        opened = self._beside.isHidden() and any(shown)
+        self._beside.setVisible(any(shown))
+        if opened:
+            self._maps.setSizes([self._maps.width() // 2] * 2)
+        if all(shown):
+            self._beside.setSizes([self._beside.height() // 2] * 2)
 
     def _point_in_relief(self, place: QgsPointXY | None) -> None:
+        self._compare.view.point(place)
         if self._layers and not self._drawing:
             self._show_surface(place)
 
