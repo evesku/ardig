@@ -121,7 +121,7 @@ Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på
 Knappene er samlet etter hva de gjør:
 
 - **Øverste linje endrer dataene:** filen, angre og verktøyene for å tegne og dele. Til høyre står utvidelsene, hurtigtastene og lyst eller mørkt vindu.
-- **Linjen under endrer bare hva du ser:** først hvordan flatene vises («Bare grenser» og «Uten flater»), så det som står i kartet (signaturer, arealtall, strenger, punkter og merknader), så forklaringene («Støttelaginfo» og «Tegnforklaring»), og til slutt bildene ved siden av kartet («Sammenlign» og «3D»). «Paneler» står til høyre.
+- **Linjen under endrer bare hva du ser:** først hvordan flatene vises («Bare grenser» og «Uten flater»), så det som står i kartet (signaturer, arealtall, strenger, punkter og merknader), så forklaringene («Støttelaginfo» og «Tegnforklaring»), og til slutt bildene ved siden av kartet («Sammenlign» og «3D») og «Street View». «Paneler» står til høyre.
 - **I hjørnet av kartet** er det bare zoom.
 
 I et smalt vindu får noen av knappene bare ikon og tast. Hold pekeren over for å se navnet.
@@ -217,6 +217,12 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 - **W** viser og skjuler bildet, **Q** går til et eldre og **E** til et nyere. Du kan også velge fra listen over bildet.
 - Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.
 - «Bruk fotodatoen» setter datoen til bildet under «Registrering». Et prosjekt har bare én dato i listen, også når det er fløyet over flere dager.
+
+### Street View
+
+**Æ** åpner Google Street View i nettleseren på stedet under pekeren. Knappen «Street View» på linjen for visning venter på et klikk i kartet i stedet, og Esc eller høyreklikk avbryter. Det du tegner, blir stående.
+
+Det trengs ingen konto eller nøkkel. Google får koordinaten til stedet. Bildene finnes stort sett bare langs veier, og viser stedet slik det var da de ble tatt.
 
 ### Kartet i 3D
 

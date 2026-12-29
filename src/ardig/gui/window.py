@@ -66,6 +66,7 @@ from .scan_panel import ScanPanel
 from .search_panel import SearchPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
+from .street_view import StreetView
 from .style import AREA_TYPES, FYSAK_CANVAS, LABEL_CANDIDATES, VERTEX_SCALE, area_text
 from .support import LayerBox, SupportBox, Words
 from .theme import DARK, LIGHT, apply, icon, stylesheet
@@ -217,6 +218,14 @@ class Window(QMainWindow):
         self._relief_action.setCheckable(True)
         self._relief_action.setAutoRepeat(False)
         self._relief_action.setToolTip("Vis kartet i 3D, over terrenget fra Kartverket")
+        self._street_action = QAction("Street View", self, triggered=lambda: self._street.use(self._pointer))
+        self._street_action.setCheckable(True)
+        self._street_action.setAutoRepeat(False)
+        self._street_action.setToolTip(
+            "Åpne Google Street View i nettleseren, der pekeren er. Fra knappen klikker du i kartet etterpå"
+        )
+        self._street = StreetView(self.canvas, self._street_action)
+        self._street.message.connect(self.statusBar().showMessage)
         buttons = MapButtons(self.canvas)
         self._legend_action = QAction("Tegnforklaring", self, triggered=lambda: self._legend_changed())
         self._legend_action.setCheckable(True)
@@ -260,7 +269,7 @@ class Window(QMainWindow):
             (self._plain, self._unformed),
             (self._signs, self._labels, self._texts, self._vertices, self._remarks),
             (self._info_action, self._legend_action),
-            (self._compare_action, self._relief_action),
+            (self._compare_action, self._relief_action, self._street_action),
         )
         """Alt som bare endrer det som vises: måten flatene vises på, det som står i dem, forklaringer og bilder ved siden av."""
         self._add_view_bar()
@@ -359,6 +368,7 @@ class Window(QMainWindow):
             ("tegnforklaring", self._legend_action, ""),
             ("sammenlign", self._compare_action, "W"),
             ("3d", self._relief_action, "Ctrl+3"),
+            ("street_view", self._street_action, "Æ"),
             ("neste_merknad", self._next, "F8"),
             ("forrige_merknad", self._previous, "Shift+F8"),
             ("sok", self._search_action, "Ctrl+F"),
@@ -2066,6 +2076,7 @@ class Window(QMainWindow):
         for action in (self._zoom_in, self._zoom_out, self._next, self._previous):
             action.setEnabled(session is not None)
         self._hide_file.setEnabled(session is not None)
+        self._street_action.setEnabled(session is not None)
         # Ingen skal endre eller godkjenne noe de ikke ser.
         hidden = self._file_is_hidden
         for action in self._topology_actions:
@@ -2327,6 +2338,7 @@ class Window(QMainWindow):
             (self._older, "back"),
             (self._newer, "skip"),
             (self._relief_action, "relief"),
+            (self._street_action, "street"),
             (self._zoom_in, "plus"),
             (self._zoom_out, "minus"),
             (self._zoom, "fit"),
@@ -2378,6 +2390,7 @@ class Window(QMainWindow):
         if not self._layers:
             return
         self._extensions.close_document()
+        self._street.stop()
         self._stop_tool()
         self._select(None)
         self._incomplete = False
