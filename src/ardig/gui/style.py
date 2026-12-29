@@ -22,6 +22,7 @@ from qgis.core import (
     QgsSimpleFillSymbolLayer,
     QgsSimpleLineSymbolLayer,
     QgsSimpleMarkerSymbolLayer,
+    QgsSingleSymbolRenderer,
     QgsSymbol,
     QgsTextBufferSettings,
     QgsTextFormat,
@@ -112,6 +113,14 @@ def curve_renderer(
     vertices = QgsLineSymbol([markers])
     root.appendChild(QgsRuleBasedRenderer.Rule(vertices, 0, VERTEX_SCALE))
     return QgsRuleBasedRenderer(root)
+
+
+PLAIN = fysak.Stroke("Grense", fysak.BLACK, 0.3)
+"""Streken når bare grensene vises, så flybildet synes under dem."""
+
+
+def plain_renderer() -> QgsSingleSymbolRenderer:
+    return QgsSingleSymbolRenderer(QgsLineSymbol([stroke_layer(PLAIN)]))
 
 
 FYSAK_CANVAS = "#7b8380"

@@ -75,6 +75,7 @@ ICONS = {
     "plus": "M12 5v14 M5 12h14",
     "minus": "M5 12h14",
     "area": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9 12.5h6",
+    "hide": "M2.5 12C5 7.5 8.3 5.5 12 5.5S19 7.5 21.5 12C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M4.5 20 19.5 4",
     "vertices": "M3.5 15.5h5v5h-5Z M15.5 3.5h5v5h-5Z M8.5 15.5l7-7",
     "split": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M15.5 2.5 8.5 21.5",
     "merge": "M3.5 6h7v12h-7Z M13.5 6h7v12h-7Z M8 12h8 M13.5 9.8 16 12l-2.5 2.2",
@@ -166,7 +167,7 @@ def _palette(theme: Theme) -> QPalette:
 def stylesheet(t: Theme) -> str:
     return f"""
     QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 6px 10px; spacing: 2px; }}
-    QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px 8px; }}
+    QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
     QToolButton {{ color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}

@@ -30,11 +30,13 @@ from ..sosi import Document, SosiError
 from ..topology import CURVES, Problem, is_area_point, ring_coordinates, surface_area
 from .control_layers import ControlLayers
 from .style import (
+    PLAIN,
     area_label,
     area_labeling,
     curve_renderer,
     load_sign_font,
     note_labeling,
+    plain_renderer,
     point_renderer,
     remark_symbol,
     sign_places,
@@ -67,6 +69,8 @@ class DocumentLayers:
         self.surfaces.setRenderer(surface_renderer(self.area_types))
         self.surfaces.setLabeling(area_labeling("areal"))
         self._show_vertices = True
+        self.plain = False
+        """Om bare grensene vises, som svarte streker. Resten kan fortsatt velges og endres."""
         self._strokes: dict[str, tuple[fysak.Stroke, ...]] = {}
         self._signs: dict[str, tuple[fysak.Sign, ...]] = {}
         load_sign_font()
@@ -108,7 +112,10 @@ class DocumentLayers:
         return self.points.featureCount() > self.surfaces.featureCount() or not self.surfaces.featureCount()
 
     def _style_curves(self) -> None:
-        self.curves.setRenderer(curve_renderer(self._show_vertices, self._strokes if self.fysak else None))
+        if self.plain:
+            self.curves.setRenderer(plain_renderer())
+        else:
+            self.curves.setRenderer(curve_renderer(self._show_vertices, self._strokes if self.fysak else None))
 
     def _style_points(self) -> None:
         self.points.setRenderer(point_renderer(self._signs))
@@ -118,9 +125,16 @@ class DocumentLayers:
         self._style_curves()
         self.curves.triggerRepaint()
 
+    def show_plain(self, on: bool) -> None:
+        self.plain = on
+        self._style_curves()
+        self.curves.triggerRepaint()
+
     @property
     def strokes(self) -> list[fysak.Stroke]:
-        """Strekene grensene er tegnet med, når det er etter reglene i FYSAK."""
+        """Strekene grensene er tegnet med, når det er etter reglene i FYSAK eller bare grensene vises."""
+        if self.plain:
+            return [PLAIN]
         used = {stroke for strokes in self._strokes.values() for stroke in strokes} if self.fysak else set()
         return [stroke for stroke in fysak.STROKES if stroke in used]
 

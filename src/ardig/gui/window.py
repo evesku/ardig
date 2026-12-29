@@ -152,6 +152,9 @@ class Window(QMainWindow):
         self._file = FileLabel()
         self._file.setObjectName("file")
         bar.addWidget(self._file)
+        self._plain = bar.addAction("Bare grenser", self._plain_changed)
+        self._plain.setCheckable(True)
+        self._plain.setToolTip("Skjul flater, punkter og symboler, så bare svarte grenser ligger over flybildet")
         self._labels = bar.addAction("Arealtall", self._labels_changed)
         self._labels.setCheckable(True)
         self._labels.setChecked(QgsSettings().value(LABELS, True, type=bool))
@@ -257,6 +260,7 @@ class Window(QMainWindow):
             ("nytt_punkt", self._new_point, "N"),
             ("slett", self._delete, "Del"),
             ("dann_flater", self._form, ""),
+            ("bare_grenser", self._plain, "B"),
             ("arealtall", self._labels, "A"),
             ("punkter", self._vertices, "P"),
             ("merknader", self._remarks, "M"),
@@ -470,6 +474,7 @@ class Window(QMainWindow):
             self._worklist.restore(progress.get(WORKLIST))
             self._fill_worklist()
             self._tabs.show_page(self._worklist_panel)
+        layers.show_plain(self._plain.isChecked())
         self._labels_changed()
         self._vertices_changed()
         self._remarks_changed()
@@ -623,7 +628,7 @@ class Window(QMainWindow):
         Bredden på teksten avhenger av skriften på maskinen, så den må måles.
         """
         groups = (
-            (self._labels, self._vertices, self._remarks, self._compare_action),
+            (self._plain, self._labels, self._vertices, self._remarks, self._compare_action),
             (self._open, self._save, self._undo, self._redo),
             (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point, self._form),
         )
@@ -903,8 +908,15 @@ class Window(QMainWindow):
     def _show_kind(self) -> None:
         """Vis det som avhenger av om flatene er dannet: tegnforklaringen, bakgrunnen og verktøyene."""
         layers = self._layers
-        self._legend.fill(layers.area_types if layers.surfaces.featureCount() else set(), layers.strokes, layers.controls.used)
-        self.canvas.setCanvasColor(QColor(FYSAK_CANVAS if layers.fysak else self._theme.canvas))
+        filled = layers.surfaces.featureCount() and not layers.plain
+        marks = () if layers.plain else layers.controls.used
+        self._legend.fill(layers.area_types if filled else set(), layers.strokes, marks)
+        self._color_canvas()
+
+    def _color_canvas(self) -> None:
+        """Svarte grenser og strekene fra FYSAK synes ikke på en mørk bakgrunn."""
+        gray = self._layers and (self._layers.fysak or self._layers.plain)
+        self.canvas.setCanvasColor(QColor(FYSAK_CANVAS if gray else self._theme.canvas))
 
     def _release(self, *actions: QAction) -> None:
         self._extensions.close()
@@ -1596,6 +1608,16 @@ class Window(QMainWindow):
         self.canvas.setExtent(extent)
         self.canvas.refresh()
 
+    def _plain_changed(self) -> None:
+        """Vis bare grensene, eller alt. Valget huskes ikke til neste gang, så flatene aldri er borte uten grunn."""
+        on = self._plain.isChecked()
+        for action in (self._labels, self._vertices, self._remarks):
+            action.setEnabled(not on)
+        if self._layers:
+            self._layers.show_plain(on)
+            self._show_background()
+            self._show_kind()
+
     def _labels_changed(self) -> None:
         on = self._labels.isChecked()
         QgsSettings().setValue(LABELS, on)
@@ -1626,7 +1648,10 @@ class Window(QMainWindow):
         if self._layers.surfaces.opacity() != opacity:
             self._layers.surfaces.setOpacity(opacity)
             self._layers.surfaces.triggerRepaint()
-        layers = self._layers.all if self._remarks.isChecked() else self._layers.without_remarks
+        if self._layers.plain:
+            layers = [self._layers.curves]
+        else:
+            layers = self._layers.all if self._remarks.isChecked() else self._layers.without_remarks
         fills = [layer for layer in layers if layer in (self._layers.controls.fills, self._layers.surfaces)]
         lines = [layer for layer in layers if layer not in fills]
         background = self._background
@@ -1694,7 +1719,7 @@ class Window(QMainWindow):
         self._theme = theme
         apply(QApplication.instance(), theme)
         self.setStyleSheet(stylesheet(theme))
-        self.canvas.setCanvasColor(QColor(FYSAK_CANVAS if self._layers and self._layers.fysak else theme.canvas))
+        self._color_canvas()
         for action, name in (
             (self._open, "open"),
             (self._save, "save"),
@@ -1707,6 +1732,7 @@ class Window(QMainWindow):
             (self._boundary, "boundary"),
             (self._new_point, "point"),
             (self._form, "form"),
+            (self._plain, "hide"),
             (self._labels, "area"),
             (self._vertices, "vertices"),
             (self._remarks, "remark"),

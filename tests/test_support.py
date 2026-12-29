@@ -237,3 +237,20 @@ def test_the_box_follows_the_pointer(window, tmp_path):
     assert window._support_box.y() < 100
     window.eventFilter(window.canvas, QEvent(QEvent.Type.Leave))
     assert not window._support_box.isVisible()
+
+
+def test_support_layers_are_still_visible_when_only_the_boundaries_are_shown(window, tmp_path):
+    panel = window._background
+    panel.add_file(write(tmp_path / "under.gpkg", tilstand="Under"))
+    move(panel, "under", panel._list.count() - 1)
+    panel.add_file(write(tmp_path / "over.gpkg", WEST, tilstand="Over"))
+    window.canvas.setFocus()
+    QTest.keyClick(window.canvas, Qt.Key.Key_B)
+    assert window.canvas.layers() == [window._layers.curves, *panel.above, *panel.below]
+    text = point_at(window, 6600050, 100030)
+    assert "Over" in text and "Under" in text
+    QTest.keyClick(window.canvas, Qt.Key.Key_L)
+    assert window.canvas.layers() == [window._layers.curves]
+    QTest.keyClick(window.canvas, Qt.Key.Key_L)
+    QTest.keyClick(window.canvas, Qt.Key.Key_B)
+    assert window._layers.surfaces in window.canvas.layers() and len(panel.layers) == 2
