@@ -4,14 +4,17 @@ import pytest
 
 pytest.importorskip("qgis.gui")
 
+from conftest import delete_window  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
-from qgis.PyQt.QtGui import QKeySequence  # noqa: E402
+from qgis.PyQt.QtGui import QFont, QKeySequence  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QToolButton  # noqa: E402
 
-from ardig.gui.keys import KeyLine  # noqa: E402
+from ardig.gui.keys import KeyLine, key_text  # noqa: E402
 from ardig.gui.quick_classes import class_codes  # noqa: E402
 from ardig.gui.shortcuts import ShortcutDialog  # noqa: E402
+from ardig.gui.theme import SIZE  # noqa: E402
+from ardig.gui.window import Window  # noqa: E402
 
 
 def button_key(window, action):
@@ -84,6 +87,8 @@ def test_buttons_without_text_keep_icons_on_one_line(window, application):
         ("ctrl + f", {"sok"}),
         ("mellomrom", {"neste_i_listen", "forrige_i_listen"}),
         ("ctrl+enter", {"lag_arbeidsliste"}),
+        ("page up", {"zoom_inn"}),
+        ("pgdown", {"zoom_ut"}),
         ("finnes ikke", set()),
     ],
 )
@@ -118,3 +123,39 @@ def test_a_key_match_comes_first_and_follows_unsaved_changes(window):
     QTest.keyClick(dialog.find, Qt.Key.Key_Escape)
     assert dialog.isVisible() and not dialog.find.text()
     dialog.reject()
+
+
+def test_page_up_and_down_also_zoom(window):
+    for key, larger in ((Qt.Key.Key_PageUp, False), (Qt.Key.Key_PageDown, True)):
+        before = window.canvas.scale()
+        QTest.keyClick(window.canvas, key)
+        assert window.canvas.scale() == pytest.approx(before * 2 if larger else before / 2)
+    assert key_text(window._zoom_in) == "Ctrl++"
+    assert "PgUp" in window._zoom_in.toolTip()
+
+
+def test_a_chosen_key_goes_before_the_alternative(window):
+    window.shortcuts.save(window.shortcuts.current() | {"punkter": "PgUp"})
+    scale, shown = window.canvas.scale(), window._vertices.isChecked()
+    QTest.keyClick(window.canvas, Qt.Key.Key_PageUp)
+    assert window.canvas.scale() == scale and window._vertices.isChecked() != shown
+    assert "PgUp" not in window._zoom_in.toolTip()
+
+
+def test_all_buttons_have_the_same_font_size(application, backups):
+    """Skriftene i systemet skal ikke slå gjennom på noen av knappene."""
+    original = application.font()
+    system = QFont(original)
+    system.setPointSizeF(13)
+    application.setFont(system)
+    window = Window()
+    try:
+        window.show()
+        for width in (1300, 2600):
+            window.resize(width, 700)
+            application.processEvents()
+            application.setFont(system, "QToolButton")  # Systemet kan melde fra om skriften på nytt.
+            assert {button.font().pointSizeF() for button in window.findChildren(QToolButton)} == {SIZE}
+    finally:
+        delete_window(window)
+        application.setFont(original)

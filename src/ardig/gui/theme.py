@@ -11,6 +11,7 @@ from qgis.PyQt.QtSvg import QSvgRenderer
 from qgis.PyQt.QtWidgets import QApplication
 
 FONTS = ["Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans"]
+SIZE = 9.5
 CHECK = (Path(__file__).parent / "icons" / "check.svg").as_posix()
 
 
@@ -143,7 +144,7 @@ def apply(application: QApplication, theme: Theme) -> None:
     application.setStyle("Fusion")
     font = QFont()
     font.setFamilies(FONTS)
-    font.setPointSizeF(9.5)
+    font.setPointSizeF(SIZE)
     application.setFont(font)
     application.setPalette(_palette(theme))
 
@@ -176,7 +177,7 @@ def stylesheet(t: Theme) -> str:
     QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 4px; spacing: 2px; }}
     QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
     #panelsbutton::menu-indicator {{ image: none; }}
-    QToolButton {{ color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
+    QToolButton {{ font-size: {SIZE}pt; color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}
     QToolButton:focus {{ border: 1px solid {t.accent}; padding: 5px 9px; }}
