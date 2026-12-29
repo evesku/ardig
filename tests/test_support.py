@@ -221,7 +221,7 @@ def test_layers_saved_before_support_layers_are_kept(window):
     settings.setValue(background.SOURCES, json.dumps([("Mitt kart", "crs=EPSG:25833&url=http://127.0.0.1:1")]))
     settings.setValue(background.VISIBLE, json.dumps(["Mitt kart"]))
     panel = background.BackgroundPanel(window.canvas)
-    assert [source.name for source, on in panel._sources() if on] == ["Mitt kart"]
+    assert [source.name for source, on in panel._sources() if on and source.uri] == ["Mitt kart"]
 
 
 def test_the_box_follows_the_pointer(window, tmp_path):
@@ -254,3 +254,72 @@ def test_support_layers_are_still_visible_when_only_the_boundaries_are_shown(win
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
     QTest.keyClick(window.canvas, Qt.Key.Key_B)
     assert window._layers.surfaces in window.canvas.layers() and len(panel.layers) == 2
+
+
+def click(window, n, e) -> None:
+    place = window.canvas.getCoordinateTransform().transform(QgsPointXY(e, n))
+    QTest.mouseClick(window.canvas.viewport(), Qt.MouseButton.LeftButton, pos=place.toQPointF().toPoint())
+
+
+def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
+    panel = window._background
+    panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
+    item = item_named(panel, FILE.name)
+    shown = window.canvas.layers()
+    click(window, 6600050, 100030)
+    chosen = window._chosen
+    assert len(chosen) == 1 and window._outline.size() > 0
+    item.setCheckState(Qt.CheckState.Unchecked)
+    assert window.canvas.layers() == panel.layers and [layer.name() for layer in panel.layers] == ["a"]
+    assert window._background_fold.summary == "filen er skjult, a" and window._hide_file.isChecked()
+    assert window._chosen == [] and "Filen er skjult" in window._surface._hint.text()
+    assert "A" in point_at(window, 6600050, 100030)  # støttelagene kan fortsatt leses
+
+    window.canvas.setFocus()
+    QTest.keyClick(window.canvas, Qt.Key.Key_H)
+    assert item.checkState() == Qt.CheckState.Checked and window.canvas.layers() == shown
+    assert window._chosen == chosen and window._background_fold.summary == "a"
+
+
+def test_nothing_can_be_changed_while_the_file_is_hidden(window):
+    window.canvas.setFocus()
+    before, extent = window.session.document, window.canvas.extent()
+    QTest.keyClick(window.canvas, Qt.Key.Key_H)
+    click(window, 6600050, 100030)
+    assert window._chosen == []
+    window._pointer = QgsPointXY(100030, 6600050)
+    approved = window._worklist_panel.status.text()
+    for key in (Qt.Key.Key_1, Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_F8, Qt.Key.Key_Delete):
+        QTest.keyClick(window.canvas, key)
+    assert window.session.document is before and not window.session.can_undo
+    assert window.canvas.mapTool() is window._tool and window._chosen == []
+    assert window._worklist_panel.status.text() == approved and window.canvas.extent() == extent
+    assert not window._tabs.isEnabled() and not window._quick.isEnabled()
+
+    # Å dra i et punkt flytter bare kartet.
+    view, at = window.canvas.viewport(), window.canvas.getCoordinateTransform().transform(QgsPointXY(100099, 6600060))
+    start = at.toQPointF().toPoint()
+    QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
+    assert not window._tool.dragging
+    QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=start)
+
+    QTest.keyClick(window.canvas, Qt.Key.Key_H)
+    assert window._tabs.isEnabled() and window._split.isEnabled() and not window._undo.isEnabled()
+    QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
+    assert window._tool.dragging
+    QTest.keyClick(window.canvas, Qt.Key.Key_H)  # midt i et drag blir den stående
+    assert window._background.file_shown and window._tool.dragging
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+
+
+def test_a_file_is_always_shown_when_it_is_opened(window):
+    panel = window._background
+    window._hide_file.trigger()
+    assert window.canvas.layers() == []
+    assert window.open(FILE)
+    assert panel.file_shown and window._layers.surfaces in window.canvas.layers() and window._split.isEnabled()
+    window._hide_file.trigger()
+    assert window.close_file()
+    assert item_named(panel, background.NO_FILE) and not window._hide_file.isEnabled() and window._tabs.isEnabled()
+    again = background.BackgroundPanel(window.canvas)
+    assert again.file_shown

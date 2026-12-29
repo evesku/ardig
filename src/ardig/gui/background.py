@@ -83,7 +83,8 @@ BUILT_IN = (
 )
 NIB = Source("Norge i bilder")
 SURFACES = Source("Flatene i filen", provider="")
-"""Plassen til flatene i listen. Lag over den tegnes oppå flatene, men under grensene."""
+"""Filen som er åpen. I listen står den med filnavnet. Lag over den tegnes oppå flatene, men under grensene."""
+NO_FILE = "Ingen fil er åpen"
 CHECK_INTERVAL = 60
 """Minste antall sekunder mellom hver gang tokenet kontrolleres fordi bilder mangler."""
 
@@ -95,6 +96,8 @@ class BackgroundPanel(QWidget):
     """
 
     changed = pyqtSignal()
+    file_toggled = pyqtSignal(bool)
+    """Om filen som er åpen, skal vises."""
     message = pyqtSignal(str)
 
     def __init__(self, canvas: QgsMapCanvas):
@@ -225,9 +228,30 @@ class BackgroundPanel(QWidget):
         """Hvor mye flatene skal dekke. Uten kart under dekker de alt."""
         return self._opacity.value() / 100 if self.below else 1.0
 
-    def open(self, system: QgsCoordinateReferenceSystem) -> None:
-        """Gjør klar kartene for en fil med dette koordinatsystemet."""
+    @property
+    def file_shown(self) -> bool:
+        """Om filen som er åpen, vises i kartet."""
+        return self._file_item.checkState() == Qt.CheckState.Checked
+
+    def show_file(self, on: bool) -> None:
+        """Vis eller skjul filen, uten å si fra."""
+        self._list.blockSignals(True)
+        self._file_item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self._list.blockSignals(False)
+
+    def name_file(self, name: str) -> None:
+        self._list.blockSignals(True)
+        self._file_item.setText(name)
+        self._list.blockSignals(False)
+
+    @property
+    def _file_item(self) -> QListWidgetItem:
+        return self._list.item([source for source, _ in self._sources()].index(SURFACES))
+
+    def open(self, system: QgsCoordinateReferenceSystem, name: str = NO_FILE) -> None:
+        """Gjør klar kartene for en fil med dette navnet og koordinatsystemet."""
         self.close_layers()
+        self.name_file(name)
         self._system = system
         self._refresh()
         if system.isValid():
@@ -272,6 +296,8 @@ class BackgroundPanel(QWidget):
         self._renewal.stop()
         self._system = QgsCoordinateReferenceSystem()
         self._loaded.clear()
+        self.show_file(True)  # En ny fil skal aldri være skjult når den åpnes.
+        self.name_file(NO_FILE)
         self._refresh()
 
     def choose(self) -> None:
@@ -380,11 +406,13 @@ class BackgroundPanel(QWidget):
             font = item.font()
             font.setBold(True)
             item.setFont(font)
-            item.setToolTip("Dra lag over denne for å vise dem oppå flatene, og under for å vise dem bak")
-            item.setFlags(flags & ~Qt.ItemFlag.ItemIsUserCheckable)
-        else:
-            item.setFlags(flags | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if visible else Qt.CheckState.Unchecked)
+            item.setText(NO_FILE)
+            item.setToolTip(
+                "Filen du jobber i. Dra lag over den for å vise dem oppå flatene, og under for å vise dem bak"
+            )
+            visible = True
+        item.setFlags(flags | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(Qt.CheckState.Checked if visible else Qt.CheckState.Unchecked)
         self._list.insertItem(row, item)
 
     def _sources(self) -> list[tuple[Source, bool]]:
@@ -404,6 +432,9 @@ class BackgroundPanel(QWidget):
 
     def _toggled(self, item: QListWidgetItem) -> None:
         source, on = item.data(Qt.ItemDataRole.UserRole), item.checkState() == Qt.CheckState.Checked
+        if source == SURFACES:
+            self.file_toggled.emit(on)
+            return
         if on and _own(source):
             self._hidden = False
         if source == NIB and on and not self.login.known and not self.log_in():
@@ -416,7 +447,7 @@ class BackgroundPanel(QWidget):
 
     def _load_checked(self) -> None:
         for source, on in self._sources():
-            if not on or source in self._loaded:
+            if not on or source == SURFACES or source in self._loaded:
                 continue
             self.message.emit(f"Henter {source.name} …")
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)

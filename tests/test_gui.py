@@ -1710,7 +1710,7 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
     dialog.close()
 
     again = background.BackgroundPanel(window.canvas)
-    assert [source.name for source, on in again._sources() if on] == ["Grønt kart"]
+    assert [source.name for source, on in again._sources() if on and source.uri] == ["Grønt kart"]
     panel._list.setCurrentRow(0)
     assert not panel._remove.isEnabled()
     panel._list.setCurrentItem(item_named(panel, "Grønt kart"))
