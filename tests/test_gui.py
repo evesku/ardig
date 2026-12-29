@@ -651,7 +651,7 @@ def test_every_button_fits_in_the_toolbar(window, size):
     if size:
         window._bar.setStyleSheet(f"QToolButton {{ font-size: {size}px; }}")
     bar, texts = window._bar, []
-    for width in range(900, 2201, 50):
+    for width in range(900, 2801, 50):
         window.resize(width, 700)
         QgsApplication.processEvents()
         buttons = [bar.widgetForAction(action) for action in bar.actions() if action.isVisible()]
