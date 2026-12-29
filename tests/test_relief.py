@@ -151,12 +151,22 @@ def test_dragging_moves_the_map_and_the_right_button_turns(window, relief):
     assert view.turn == 0
 
 
-def test_only_one_image_beside_the_map(window, relief, monkeypatch):
-    monkeypatch.setattr(window._compare, "turn", lambda on: window._compare.setVisible(on) or on)
+def test_older_images_and_3d_can_be_shown_together(window, relief, application, monkeypatch):
+    compare, width = window._compare, window.canvas.width()
+    monkeypatch.setattr(compare, "turn", lambda on: compare.setVisible(on) or on)
     window._compare_action.trigger()
-    assert window._compare.isVisible() and not relief.isVisible() and not window._relief_action.isChecked()
+    application.processEvents()
+    assert compare.isVisible() and relief.isVisible()
+    assert compare.geometry().bottom() < relief.geometry().top()
+    assert abs(compare.height() - relief.height()) < 20 and abs(window.canvas.width() - width) < 3
+    move(relief.view, relief.view.position_of(window.canvas.extent().center()), Qt.MouseButton.NoButton)
+    assert compare.view._pointer.distance(window.canvas.extent().center()) < 3  # en piksel dekker nesten 2 m
     window._relief_action.trigger()
-    assert relief.isVisible() and not window._compare.isVisible()
+    application.processEvents()
+    assert compare.isVisible() and not relief.isVisible() and abs(window.canvas.width() - width) < 3
+    window._compare_action.trigger()
+    application.processEvents()
+    assert not window._beside.isVisible() and window.canvas.width() > 1.9 * width
 
 
 def test_closing_the_file_closes_3d(window, relief):

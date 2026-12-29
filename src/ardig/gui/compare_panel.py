@@ -49,7 +49,7 @@ class ImageView(QWidget):
         self._still.setInterval(WAIT)
         self._still.timeout.connect(self._settled)
         canvas.extentsChanged.connect(self._follow)
-        canvas.xyCoordinates.connect(self._point)
+        canvas.xyCoordinates.connect(self.point)
         canvas.installEventFilter(self)
 
     @property
@@ -103,7 +103,7 @@ class ImageView(QWidget):
         self._draw_lines()
         self.moved.emit()
 
-    def _point(self, place: QgsPointXY) -> None:
+    def point(self, place: QgsPointXY | None) -> None:
         self._pointer = place
         if self.isVisible():
             self.update()
