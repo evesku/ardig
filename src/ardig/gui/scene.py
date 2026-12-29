@@ -98,6 +98,15 @@ class Camera:
         return matrix
 
 
+def wanted_format() -> QSurfaceFormat:
+    wanted = QSurfaceFormat()
+    # Uten dette velger Qt OpenGL ES på Wayland med NVIDIA, og der finnes ikke versjon 2.1.
+    wanted.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
+    wanted.setVersion(2, 1)
+    wanted.setDepthBufferSize(24)
+    return wanted
+
+
 def distance_for(width: float) -> float:
     """Avstanden som gjør at så mange meter får plass i høyden."""
     return width / 2 / tan(radians(ANGLE / 2))
@@ -179,9 +188,7 @@ class Scene:
     def __init__(self):
         if opengl is None:
             raise SceneError("3D krever modulen QtOpenGL i PyQt6, som mangler her")
-        wanted = QSurfaceFormat()
-        wanted.setDepthBufferSize(24)
-        wanted.setVersion(2, 1)
+        wanted = wanted_format()
         self._context = QOpenGLContext()
         self._context.setFormat(wanted)
         self._surface = QOffscreenSurface()

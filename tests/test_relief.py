@@ -10,14 +10,14 @@ np = pytest.importorskip("numpy")
 from map_server import hill_tiff  # noqa: E402
 from qgis.core import QgsApplication, QgsPointXY, QgsRectangle  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPointF, QSize, Qt  # noqa: E402
-from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
+from qgis.PyQt.QtGui import QMouseEvent, QSurfaceFormat  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_compare import until  # noqa: E402
 from test_gui import click, drag, message  # noqa: E402
 
 from ardig.gui import heights, relief_panel  # noqa: E402
 from ardig.gui.heights import Heights, read_heights, request_url  # noqa: E402
-from ardig.gui.scene import Camera, Scene, SceneError, distance_for, place_at, project  # noqa: E402
+from ardig.gui.scene import Camera, Scene, SceneError, distance_for, place_at, project, wanted_format  # noqa: E402
 
 AREA = QgsRectangle(100000, 6600000, 100200, 6600200)
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
@@ -57,6 +57,11 @@ def test_a_place_in_the_image_is_found_again_on_the_ground(application, turn, ti
     assert place_at(Camera(AREA.center(), 0, 300, 0, 8), size, ground, QPointF(200, 1)) is None  # himmelen
 
 
+def test_asks_for_desktop_opengl():
+    """Ellers kan Qt velge OpenGL ES, som ikke har versjon 2.1. Det skjer på Wayland med NVIDIA."""
+    assert wanted_format().renderableType() == QSurfaceFormat.RenderableType.OpenGL
+
+
 def test_says_why_it_cannot_be_shown(window, monkeypatch):
     def broken():
         raise SceneError("3D krever OpenGL, som ikke er tilgjengelig her")
@@ -93,6 +98,7 @@ def move(view, at: QPointF, button) -> None:
 
 
 def test_shows_the_map_over_the_terrain(window, relief):
+    assert relief.status.text() == relief_panel.HELP
     assert relief.isVisible() and relief._area.contains(window.canvas.extent())
     before, view = picture(relief), relief.view
     middle = before.pixelColor(before.width() // 2, before.height() // 2)

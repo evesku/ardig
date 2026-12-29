@@ -426,13 +426,14 @@ class ReliefPanel(QWidget):
 
     def _show_heights(self, heights: Heights) -> None:
         self._waiting = heights
-        self.status.setText(HELP)
+        self.status.setText("Tegner kartet over terrenget …")
         self._combine()
 
     def _combine(self) -> None:
         """Vis høydene og kartet når begge dekker det samme området."""
         if self._waiting and self._image and self._image[1] == self._waiting.area:
             heights, self._waiting = self._waiting, None
+            self.status.setText(HELP)
             self.view.show_heights(heights)
             self._lay_map()
 
