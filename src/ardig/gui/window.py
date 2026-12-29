@@ -30,8 +30,9 @@ from qgis.PyQt.QtWidgets import (
 
 from ..evaluation import FAILURES, ToolRun, affected_groups
 from ..extensions import ExtensionError, Registry, ToolResult, load_registry
-from ..rules import AllowedCombinations, Specification, object_value
+from ..rules import AllowedCombinations, FreeText, Specification, object_value
 from ..merge import neighbours
+from ..properties import free_text, with_initials
 from ..query import Record
 from ..scan import Scan, Tile
 from ..session import Session
@@ -240,6 +241,10 @@ class Window(QMainWindow):
         self._repeat_class = QAction("Gjenta klasse", self, triggered=lambda: self._repeat())
         self._repeat_class.setToolTip("Gi flaten samme klasse som den forrige du endret eller hentet")
         self._edit_classes = QAction("Endre hurtigklasser", self, triggered=lambda: self._edit_quick_classes())
+        self._write = QAction("Skriv streng", self, triggered=lambda: self._write_text())
+        self._write.setToolTip("Skriv en fritekst på flaten, til kontrollen")
+        self._write.setAutoRepeat(False)
+        self.addAction(self._write)
         class_actions = [*self._class_actions.values(), self._fetch_class, self._repeat_class]
         for action in class_actions:
             action.setAutoRepeat(False)
@@ -273,6 +278,7 @@ class Window(QMainWindow):
             *((f"klasse_{number}", action, str(number)) for number, action in self._class_actions.items()),
             ("hent_klasse", self._fetch_class, "C"),
             ("gjenta_klasse", self._repeat_class, "V"),
+            ("streng", self._write, "K"),
             ("godkjenn", self._approve, "Space"),
             ("angre_godkjenning", self._back, "Shift+Space"),
             ("hopp_over", self._skip, "X"),
@@ -340,6 +346,8 @@ class Window(QMainWindow):
         self._place_band.setColor(REJECTED)
         self._surface = SurfacePanel()
         self._surface.editor.chosen.connect(self._change_properties)
+        self._surface.text.written.connect(self._change_text)
+        self._surface.text.left.connect(self.canvas.setFocus)
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
         self._credentials = QgsCredentialDialog(self)
         self._background = BackgroundPanel(self.canvas)
@@ -577,6 +585,7 @@ class Window(QMainWindow):
     def save(self) -> bool:
         if not self.session:
             return False
+        self._surface.text.commit()
         old = self.session.path
         suggestion = old.with_name(f"{old.stem}_redigert{old.suffix}")
         name, _ = QFileDialog.getSaveFileName(self, "Lagre som ny fil", str(suggestion), FILTER)
@@ -596,6 +605,7 @@ class Window(QMainWindow):
         return True
 
     def _choose_file(self) -> None:
+        self._surface.text.commit()
         if not self._may_discard():
             return
         name, _ = QFileDialog.getOpenFileName(self, "Åpne SOSI-fil", "", FILTER)
@@ -643,6 +653,7 @@ class Window(QMainWindow):
                 break
 
     def closeEvent(self, event) -> None:
+        self._surface.text.commit()
         if self._may_discard():
             self._backup.remove()
             event.accept()
@@ -652,6 +663,7 @@ class Window(QMainWindow):
     # Redigering
 
     def undo(self) -> None:
+        self._surface.text.commit()
         for tool in (self._split_tool, self._redraw_tool, self._island_tool, self._boundary_tool):
             if tool and tool.drawing:
                 tool.remove_last()
@@ -660,6 +672,7 @@ class Window(QMainWindow):
             self._change(self.session.undo, "Angret")
 
     def redo(self) -> None:
+        self._surface.text.commit()
         if self.session and self.session.can_redo:
             self._change(self.session.redo, "Gjort om")
 
@@ -705,6 +718,8 @@ class Window(QMainWindow):
         if self.session:
             self.session.photo_date = self._registration.date
             self.session.registration = self._registration.values
+            if self._chosen:
+                self._show_texts()
 
     def _use_photo_date(self, chosen: date) -> None:
         if self._registration.use_date(chosen):
@@ -985,6 +1000,7 @@ class Window(QMainWindow):
         self._show(self.session.previous)
         self._stop_tool()
         text = f"{result.messages[0]}, som nå er {area_text(self._layers.areas[self._selected])}"
+        text = ". ".join([text, *result.messages[2:]])
         findings = map(str, (*result.new.rules, *result.new.findings))
         self.statusBar().showMessage(". ".join([text, *findings]))
 
@@ -1051,6 +1067,8 @@ class Window(QMainWindow):
 
     def _choose(self, indexes: list[int]) -> None:
         """Velg flatene som skal kunne endres samlet."""
+        if indexes != self._chosen:
+            self._surface.text.commit()
         self._chosen = indexes
         self._remarks_list.follow(indexes[-1] if indexes else None)
         self._outline.reset(Qgis.GeometryType.Polygon)
@@ -1069,6 +1087,7 @@ class Window(QMainWindow):
             rule = None
         if rule:
             self._surface.editor.edit(rule, self.session.specification.codes, [values for _, values in found])
+            self._show_texts()
         elif indexes:
             which = "flaten" if len(indexes) == 1 else "disse flatene samlet"
             self.statusBar().showMessage(f"Egenskapene til {which} kan ikke endres her")
@@ -1198,7 +1217,7 @@ class Window(QMainWindow):
         ready |= tool is self._redraw_tool and not (tool and tool.drawing)
         ready |= self._surface_tool is not None
         if not ready:
-            self.statusBar().showMessage("Avslutt verktøyet med Esc før du setter klassen")
+            self.statusBar().showMessage("Avslutt verktøyet med Esc før du endrer flaten")
         return not ready
 
     def _class_of(self, index: int) -> Class | None:
@@ -1245,6 +1264,69 @@ class Window(QMainWindow):
         if len(new) > 3:
             new = [*new[:2], f"{len(new) - 2} merknader til"]
         self.statusBar().showMessage(". ".join([f"{which}: {names}" if names else which, *new]))
+
+    @property
+    def _free_text(self) -> FreeText | None:
+        specification = self.session.specification if self.session else None
+        return specification.free_text if specification else None
+
+    def _title_of(self, name: str) -> str:
+        return self.session.specification.titles.get(name, name.capitalize())
+
+    def _text_of(self, index: int) -> str:
+        try:
+            return free_text(self.session.document.groups[index], self._free_text.property)
+        except SosiError:
+            return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
+
+    def _show_texts(self) -> None:
+        """Vis friteksten til flatene som er valgt."""
+        definition = self._free_text
+        self._surface.editor.show_text(self._title_of(definition.property) if definition else "")
+        if definition:
+            initials = self._registration.initials.text()
+            hint = f"{initials} fritekst" if initials else "Fritekst"
+            self._surface.text.show_texts(tuple(self._chosen), [self._text_of(i) for i in self._chosen], hint)
+
+    def _write_text(self) -> None:
+        """Gå til feltet for fritekst. Er ingen flate valgt, gjelder det den under pekeren."""
+        if not self.session or self._busy():
+            return
+        if not self._free_text:
+            self.statusBar().showMessage("Spesifikasjonen for filen har ingen fritekst")
+            return
+        if not self._chosen:
+            index = self._object_at(self._pointer) if self._pointer else None
+            if index is None:
+                self.statusBar().showMessage("Velg en flate først, eller pek på den og bruk hurtigtasten")
+                return
+            self._select(index)
+            self._show_surface(self._pointer)
+        if self._editing:
+            self._surface.text.setFocus()
+            self._surface.text.end(False)
+
+    def _change_text(self, text: str) -> None:
+        """Skriv friteksten på flatene som er valgt, med initialene foran."""
+        field = self._surface.text
+        text = with_initials(text, self._registration.initials.text(), field.old)
+        serials = [self.session.document.groups[index].serial for index in self._chosen]
+        before = self.session.document
+        try:
+            self.session.run("streng", {"objekt": serials, "tekst": text})
+        except FAILURES as error:
+            self._show_texts()
+            self.statusBar().showMessage(f"Ikke endret. {error}")
+            return
+        if self.session.document is before:
+            self._show_texts()
+            return
+        self._show(before)
+        name = self._title_of(self._free_text.property)
+        which = f"flate {serials[0]}" if len(serials) == 1 else f"{len(serials)} flater"
+        if not all(index in self._layers.areas for index in self._chosen):
+            which = which.replace("flate ", "punkt ").replace("flater", "punkt")
+        self.statusBar().showMessage(f"{name} på {which}: {text}" if text else f"{name} på {which} er fjernet")
 
     def _show(self, before: Document) -> None:
         document = self.session.document
@@ -1699,7 +1781,10 @@ class Window(QMainWindow):
         values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
         remarks = [problem.message for problem in self._layers.remarks.get(index, ())]
         area, formed = self._layers.areas.get(index), group.name == "FLATE"
-        self._surface.show_surface(group.serial, values, area, remarks, self._editing, formed)
+        text = ("", "")
+        if definition := self._free_text:
+            text = self._title_of(definition.property), self._text_of(index)
+        self._surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text)
 
     def _legend_changed(self) -> None:
         on = self._legend_action.isChecked()

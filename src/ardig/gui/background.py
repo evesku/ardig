@@ -109,7 +109,7 @@ class BackgroundPanel(QWidget):
         self._renewal = QTimer(self)
         self._renewal.setSingleShot(True)
         self._renewal.timeout.connect(self.renew_token)
-        self._checked = 0.0
+        self._checked = float("-inf")
 
         self._list = LayerList()
         self._add_file = QPushButton("Legg til fil …")

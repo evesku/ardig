@@ -8,12 +8,13 @@ bestemmer hva som skal skje.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
-from .rules import Specification
-from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote
+from .rules import FreeText, Specification, object_value
+from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote, unquote
 from .topology import Problem
 
 PROTECTED = {"REF", "OBJTYPE", "KP", *COORDINATE_NAMES}
@@ -50,12 +51,7 @@ def set_properties(
             raise SosiError(f"{name} kan ikke endres som egenskap")
         if name in texts:
             raise SosiError(f"{name} er oppgitt flere ganger")
-        text = quote(value)
-        try:
-            text.encode(document.encoding)
-        except UnicodeEncodeError:
-            raise SosiError(f"{name}: «{value}» kan ikke skrives i tegnsettet til filen") from None
-        texts[name] = text
+        texts[name] = _quoted(document, name, value)
 
     result = document.replace(
         {
@@ -77,6 +73,69 @@ def set_properties(
         problems=tuple(after),
         new_problems=tuple(problem for problem in after if problem not in before),
     )
+
+
+def free_text(group: Group, name: str) -> str:
+    """Friteksten på objektet, eller tom tekst. Den kan være skrevet uten anførselstegn."""
+    _, tokens = _text_tokens(group, name)
+    if len(tokens) == 1:
+        return unquote(tokens[0].text)
+    return group.text[tokens[0].start : tokens[-1].end] if tokens else ""
+
+
+def set_free_text(document: Document, serials: Iterable[int], definition: FreeText, text: str) -> Document:
+    """Gi objektene denne friteksten. Egenskapen settes inn der den mangler, og fjernes når teksten er tom."""
+    name, text = definition.property, text.strip()
+    quoted = _quoted(document, name, text) if text else ""
+    eol = "\r\n" if "\r\n" in document.head.text else "\n"
+    wanted = set(serials)
+    if missing := sorted(wanted - document.by_serial.keys()):
+        raise SosiError(f"Objekt {missing[0]} finnes ikke")
+    texts: dict[int, str] = {}
+    for index, group in enumerate(document.groups):
+        if group.serial not in wanted:
+            continue
+        if object_value(group, "OBJTYPE") != definition.object_type:
+            raise SosiError(f"{group} kan ikke ha {name}. Bare {definition.object_type} kan ha det")
+        if free_text(group, name) == text:
+            continue
+        old = group.text
+        row, values = _text_tokens(group, name)
+        if row and quoted:
+            start, end = (values[0].start, values[-1].end) if values else (row.end, row.end)
+            texts[index] = f"{old[:start]}{'' if values else ' '}{quoted}{old[end:]}"
+        elif row:
+            # Linjeskiftet hører til egenskapen, men ikke en kommentar etter den.
+            end = values[-1].end
+            blank = re.match(r"[ \t]*\r?\n", old[end:])
+            texts[index] = old[: row.start] + old[end + (blank.end() if blank else 0) :]
+        else:
+            start = _place_after(group, definition.after)
+            texts[index] = f"{old[:start]}..{name} {quoted}{eol}{old[start:]}"
+    if not texts:
+        return document
+    result = document.rewrite(texts)
+    # Teksten påvirker ikke geometrien, så kontrollen av flatene gjelder fortsatt.
+    result.known_problems = dict(document.known_problems)
+    if "surfaces_by_curve" in document.__dict__:
+        result.surfaces_by_curve = document.surfaces_by_curve
+    return result
+
+
+def with_initials(text: str, initials: str, old: str = "") -> str:
+    """Friteksten med initialene til den som skriver foran.
+
+    Har teksten initialer fra før, beholdes de når den bare rettes.
+    """
+    text = text.strip()
+    if not initials or not text:
+        return text
+    if text == initials:
+        return ""  # Bare initialene står igjen.
+    before = re.match(r"[A-ZÆØÅ]{2,3} ", old)
+    if text.startswith(f"{initials} ") or before and text.startswith(before[0]):
+        return text
+    return f"{initials} {text}"
 
 
 def registration_values(
@@ -123,6 +182,43 @@ def set_registration(
     result = after.replace(changes)
     result.known_problems = dict(after.known_problems)
     return result
+
+
+def _quoted(document: Document, name: str, value: str) -> str:
+    text = quote(value)
+    try:
+        text.encode(document.encoding)
+    except UnicodeEncodeError:
+        raise SosiError(f"{name}: «{value}» kan ikke skrives i tegnsettet til filen") from None
+    return text
+
+
+def _text_tokens(group: Group, name: str) -> tuple[Token | None, list[Token]]:
+    """Navnet på egenskapen og verdiene etter det, foran koordinatene."""
+    row, values, active = None, [], False
+    for token in group.tokens[1:]:
+        if token.kind == "name":
+            if token.name in COORDINATE_NAMES:
+                break
+            active = token.level == 2 and token.name == name
+            if active and row:
+                raise SosiError(f"{group} har {name} flere ganger, så den kan ikke endres")
+            row = token if active else row
+        elif active:
+            values.append(token)
+    return row, values
+
+
+def _place_after(group: Group, name: str) -> int:
+    """Der en ny egenskap skal stå: etter denne, og ellers foran ..REF eller koordinatene."""
+    names = [token for token in group.tokens[1:] if token.kind == "name" and token.level == 2]
+    for token, following in zip(names, names[1:]):
+        if token.name == name and token.name not in COORDINATE_NAMES:
+            return following.start
+    end = next((token for token in names if token.name == "REF" or token.name in COORDINATE_NAMES), None)
+    if end is None:
+        raise SosiError(f"{group} mangler koordinater")
+    return end.start
 
 
 def _value_token(group: Group, name: str) -> Token:

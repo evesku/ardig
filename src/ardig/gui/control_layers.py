@@ -28,6 +28,8 @@ class ControlLayers:
         self.fills = make_layer("Kontrollflater", "Polygon", ("stil",))
         self.marks.setLabeling(note_labeling(fysak.CONTROL_NOTES))
         self.marks.setLabelsEnabled(True)
+        # Ellers får steder som bare har tekst en tilfeldig prikk fra QGIS.
+        self.marks.setRenderer(control_renderer({}, TEXT))
         self._used: dict[str, fysak.Mark] = {}
         self._features: dict[int, list[tuple[QgsVectorLayer, int]]] = {}
 

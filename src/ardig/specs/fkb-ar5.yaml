@@ -22,6 +22,10 @@ fotodato: [DATAFANGSTDATO, VERIFISERINGSDATO]
 # Egenskaper som kan få en fast verdi på alt som endres. Verdiene står under koder.
 registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 
+# Fritekst på en flate, til kontrollen i produksjonen av periodisk AR5. Den er
+# ikke en del av FKB-AR5. Mangler den, settes den inn etter grunnforholdet.
+fritekst: {egenskap: STRENG, objekttype: ArealressursFlate, etter: ARGRUNNF}
+
 # Flatene som gås gjennom én etter én ved ajourhold.
 arbeidsliste: {navn: Jordbruksarealer, egenskap: ARTYPE, verdier: [21, 22, 23]}
 
