@@ -209,10 +209,9 @@ def test_missing_and_unreadable_files_are_reported(window, tmp_path):
     broken.write_text("tull")
     panel.add_file(broken)
     assert "feil kunne ikke hentes" in window.statusBar().currentMessage() and panel.layers == []
-    file = write(tmp_path / "borte.geojson")
-    panel.add_file(file)
-    file.unlink()
-    assert window.open(FILE)
+    # Windows lar ikke en åpen fil slettes, så denne har aldri vært der.
+    panel.add("borte", str(tmp_path / "borte.geojson"), "ogr")
+    assert "Filen finnes ikke" in window.statusBar().currentMessage()
     assert panel.layers == [] and item_named(panel, "borte").checkState() == Qt.CheckState.Unchecked
 
 
