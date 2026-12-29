@@ -13,7 +13,7 @@ from .form import dissolve_surfaces, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
 from .merge import merge_surfaces
-from .properties import set_properties
+from .properties import free_text, set_free_text, set_properties
 from .redraw import redraw_boundary
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
@@ -58,6 +58,18 @@ def register(registry: Registry) -> None:
     )
     registry.add_tool(
         Tool(
+            "streng",
+            "skriv en fritekst på flater, til kontrollen i produksjonen",
+            write_text,
+            (
+                Parameter("objekt", int, "serienumrene til flatene", count=None),
+                Parameter("tekst", str, "friteksten, eller tom tekst for å fjerne den"),
+            ),
+            uses_specification=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
             "del",
             "del en flate langs en linje",
             split,
@@ -77,6 +89,7 @@ def register(registry: Registry) -> None:
                 Parameter("flate", int, "serienummeret til flaten som beholder egenskapene"),
                 Parameter("med", int, "serienummeret til flaten som fjernes"),
             ),
+            uses_specification=True,
         )
     )
     registry.add_tool(
@@ -171,6 +184,15 @@ def edit(document: Document, objekt: int | list[int], sett: list[str]) -> ToolRe
     return ToolResult(set_properties(document, serials, values).document, registered=serials)
 
 
+def write_text(
+    document: Document, objekt: list[int], tekst: str, specification: Specification | None
+) -> ToolResult:
+    """Flatene er ikke vurdert på nytt, så de får ikke fotodatoen."""
+    if not specification or not specification.free_text:
+        raise SosiError("Fritekst krever en spesifikasjon med fritekst")
+    return ToolResult(set_free_text(document, objekt, specification.free_text, tekst))
+
+
 def split(
     document: Document,
     flate: int,
@@ -188,13 +210,12 @@ def split(
     )
 
 
-def merge(document: Document, flate: int, med: int) -> ToolResult:
+def merge(document: Document, flate: int, med: int, specification: Specification | None) -> ToolResult:
     result = merge_surfaces(document, flate, med)
-    return ToolResult(
-        result.document,
-        (f"Flate {med} er slått sammen med {flate}", f"Fjernede grenser: {_list(result.removed[1:])}"),
-        (flate,),
-    )
+    messages = [f"Flate {med} er slått sammen med {flate}", f"Fjernede grenser: {_list(result.removed[1:])}"]
+    if text := _text(document, med, specification):
+        messages.append(f"{specification.free_text.property} på flaten som ble fjernet: «{text}»")
+    return ToolResult(result.document, tuple(messages), (flate,))
 
 
 def redraw(document: Document, linje: list[Decimal]) -> ToolResult:
@@ -223,8 +244,12 @@ def island(
     messages = [f"Ny flate {result.surface}", f"Nye grenser: {_list(result.boundaries)}"]
     if result.kept:
         messages.append(f"Urørte flater innenfor linjen: {_list(result.kept)}")
+    new = result.document
+    if _text(new, result.surface, specification):
+        # Teksten gjelder flaten den nye er tegnet i, og den har den fortsatt.
+        new = set_free_text(new, [result.surface], specification.free_text, "")
     return ToolResult(
-        _with_class(result.document, result.surface, klasse),
+        _with_class(new, result.surface, klasse),
         tuple(messages),
         (result.surface, *result.boundaries),
     )
@@ -307,6 +332,11 @@ def _count(number: int, word: str) -> str:
 def _place(document: Document, ne: tuple[int, int]) -> str:
     north, east = document.to_world(ne)
     return f"{north:.2f} {east:.2f}"
+
+
+def _text(document: Document, serial: int, specification: Specification | None) -> str:
+    definition = specification.free_text if specification else None
+    return free_text(document.by_serial[serial], definition.property) if definition else ""
 
 
 def _with_class(document: Document, serial: int, values: Mapping[str, str] | None) -> Document:

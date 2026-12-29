@@ -30,7 +30,7 @@ from .properties_panel import PropertyEditor
 from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symbol
 
 WIDTH = 320
-HEIGHT, EDITOR_HEIGHT = 204, 304
+HEIGHT, EDITOR_HEIGHT, TEXT_HEIGHT = 204, 304, 38
 PADDING = 6
 """Luft rundt teksten i en fane."""
 PROPERTIES = {
@@ -146,6 +146,7 @@ class SurfacePanel(QWidget):
         # Fast høyde, ellers hopper resten av panelet når pekeren flyttes.
         self.setFixedHeight(HEIGHT)
         self.editor = PropertyEditor()
+        self.text = self.editor.add_text()
         self.editor.hide()
         self._swatch = QLabel()
         self._kind = _label("kind")
@@ -190,7 +191,8 @@ class SurfacePanel(QWidget):
 
     def set_editing(self, on: bool) -> None:
         """Gi plass til nedtrekkslistene så lenge en flate er valgt."""
-        self.setFixedHeight(EDITOR_HEIGHT if on else HEIGHT)
+        room = 0 if self.text.isHidden() else TEXT_HEIGHT
+        self.setFixedHeight(EDITOR_HEIGHT + room if on else HEIGHT)
 
     def show_surface(
         self,
@@ -200,7 +202,9 @@ class SurfacePanel(QWidget):
         remarks: list[str],
         editing: bool = False,
         formed: bool = True,
+        text: tuple[str, str] = ("", ""),
     ) -> None:
+        """``text`` er navnet på friteksten, og innholdet."""
         code = values.get("ARTYPE") or ""
         self._hint.hide()
         self._swatch.setPixmap(swatch(code, self.devicePixelRatioF()))
@@ -213,6 +217,8 @@ class SurfacePanel(QWidget):
             for key, (label, names) in PROPERTIES.items()
             if values.get(key) in names
         ]
+        if text[1]:
+            rows.append((text[0], self.fontMetrics().elidedText(text[1], Qt.TextElideMode.ElideRight, 170)))
         self._fill([] if editing else rows)
         self.editor.setVisible(editing)
         self._show_remarks(remarks)

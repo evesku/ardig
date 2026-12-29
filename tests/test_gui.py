@@ -1805,6 +1805,8 @@ def test_forgotten_login_is_deleted(aerial, monkeypatch):
 
 
 def test_a_token_that_stops_working_is_renewed(window, server, aerial, monkeypatch):
+    # Klokken teller fra maskinen ble startet, og kontrollen skal virke fra første sekund.
+    monkeypatch.setattr(background.time, "monotonic", lambda: 5.0)
     fill_in(monkeypatch, (USER, PASSWORD))
     nib_item(aerial).setCheckState(Qt.CheckState.Checked)
     old = aerial.login._token
@@ -1913,16 +1915,3 @@ def test_edges_are_read_from_norge_i_bilder(window, aerial, monkeypatch):
     nib_item(aerial).setCheckState(Qt.CheckState.Checked)
     result = window.session.run("mål-kanter", {})
     assert result.messages[0].endswith("færre på 0")
-
-
-def test_a_token_is_checked_right_after_the_machine_started(aerial, monkeypatch):
-    """Klokken teller fra maskinen startet, så den første kontrollen kan ikke vente på at det er gått en stund."""
-    fill_in(monkeypatch, (USER, PASSWORD))
-    nib_item(aerial).setCheckState(Qt.CheckState.Checked)
-    checked = []
-    monkeypatch.setattr(aerial, "_check_token", lambda: checked.append(True))
-    monkeypatch.setattr(background.time, "monotonic", lambda: 40.0)
-    aerial._logged("498", "WMS", background.Qgis.MessageLevel.Warning)
-    aerial._logged("498", "WMS", background.Qgis.MessageLevel.Warning)
-    QgsApplication.processEvents()
-    assert checked == [True]

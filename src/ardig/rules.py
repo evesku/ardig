@@ -64,6 +64,16 @@ class WorklistDefinition:
 
 
 @dataclass(frozen=True)
+class FreeText:
+    """En egenskap brukeren kan skrive hva som helst i, og som ikke trenger å finnes."""
+
+    property: str
+    object_type: str
+    after: str
+    """Egenskapen den settes inn etter når den mangler."""
+
+
+@dataclass(frozen=True)
 class Specification:
     name: str
     version: str
@@ -80,6 +90,7 @@ class Specification:
     worklist: WorklistDefinition | None = None
     new_point: Mapping[str, str] = field(default_factory=dict)
     """Egenskapene et nytt punkt skal ha i tillegg til klassen, der flatene ikke er dannet."""
+    free_text: FreeText | None = None
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -142,7 +153,8 @@ def parse_specification(
     except yaml.YAMLError as error:
         raise SpecError(f"Ugyldig YAML: {error}") from None
     optional = {
-        "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste"
+        "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste",
+        "fritekst",
     }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
@@ -184,6 +196,7 @@ def parse_specification(
         registration=registration,
         worklist=_worklist(fields.get("arbeidsliste")),
         new_point=_simple_values(fields.get("nytt_punkt", {}), "nytt_punkt"),
+        free_text=_free_text(fields.get("fritekst")),
     )
 
 
@@ -195,6 +208,15 @@ def _worklist(data: Any) -> WorklistDefinition | None:
         raise SpecError("arbeidsliste: egenskap må være et navn")
     values = _value_set(fields["verdier"], "arbeidsliste: verdier")
     return WorklistDefinition(str(fields["navn"]), fields["egenskap"].upper(), values)
+
+
+def _free_text(data: Any) -> FreeText | None:
+    if data is None:
+        return None
+    fields = _fields(data, "fritekst", {"egenskap", "objekttype", "etter"})
+    if not all(isinstance(value, str) for value in fields.values()):
+        raise SpecError("fritekst: egenskap, objekttype og etter må være navn")
+    return FreeText(fields["egenskap"].upper(), fields["objekttype"], fields["etter"].upper())
 
 
 def _new_boundary(data: Any) -> NewBoundary | None:

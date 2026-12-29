@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from datetime import date
 
+from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QDate, QLocale, Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QCheckBox, QDateEdit, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import (
+    QCheckBox,
+    QDateEdit,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..rules import Specification
 from .properties_panel import Choice
@@ -14,6 +24,7 @@ KEEP = "Behold"
 OFF = "Verdiene på det du endrer blir stående."
 ON = "Settes på det du endrer."
 UNKNOWN = "Spesifikasjonen for filen har ingen regler for dette."
+INITIALS = "ardig/initialer"
 TITLES = {"OPPHAV": "Opphav", "KLASSIFISERINGSMETODE": "Metode"}
 
 
@@ -21,6 +32,23 @@ class _DateEdit(QDateEdit):
     def wheelEvent(self, event) -> None:
         # Hjulet skal rulle panelet, ikke endre datoen.
         event.ignore()
+
+
+class _Initials(QLineEdit):
+    """Høyst tre bokstaver, som blir store og huskes til neste gang."""
+
+    def __init__(self):
+        super().__init__(QgsSettings().value(INITIALS, "") or "")
+        self.setMaxLength(3)
+        self.setFixedWidth(64)
+        self.setToolTip("Settes foran alt du skriver i «Streng», og huskes til neste gang")
+        self.textEdited.connect(self._edited)
+
+    def _edited(self, text: str) -> None:
+        place = self.cursorPosition()
+        self.setText("".join(letter for letter in text if letter.isalpha()).upper()[:3])
+        self.setCursorPosition(place)
+        QgsSettings().setValue(INITIALS, self.text())
 
 
 class RegistrationPanel(QWidget):
@@ -50,6 +78,14 @@ class RegistrationPanel(QWidget):
         layout.addLayout(row)
         layout.addLayout(self._grid)
         layout.addWidget(self._hint)
+        self.initials = _Initials()
+        self.initials.textChanged.connect(lambda: self.changed.emit())
+        self._initials_row = QWidget()
+        initials = QHBoxLayout(self._initials_row)
+        initials.setContentsMargins(0, 0, 0, 0)
+        initials.addWidget(QLabel("Initialer foran «Streng»"), 1)
+        initials.addWidget(self.initials)
+        layout.addWidget(self._initials_row)
         self.use.toggled.connect(self._update)
         self.edit.dateChanged.connect(self._update)
         self.reset(None)
@@ -101,6 +137,7 @@ class RegistrationPanel(QWidget):
             self.choices[name] = choice
         dates = bool(specification and specification.photo_dates)
         self._supported = dates or bool(self.choices)
+        self._initials_row.setVisible(bool(specification and specification.free_text))
         self.use.setEnabled(dates)
         self.use.setChecked(False)
         self._update()
