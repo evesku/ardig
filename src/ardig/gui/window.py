@@ -447,7 +447,12 @@ class Window(QMainWindow):
         self._tabs.add("Merknader", self._remarks_list)
         self._tabs.add("Søk", self._search)
         self._tabs.set_status(self._search, "–")
-        self._background.layout().insertWidget(1, KeyLine((self._hide_file, "Skjul filen"), (self._hide_support, "Skjul støttelag")))
+        lines = [
+            KeyLine((self._hide_file, "Skjul filen"), (self._hide_support, "Skjul støttelag")),
+            KeyLine((self._pick_layers, "Slå av og på med 1–9")),
+        ]
+        for place, line in enumerate(lines, 1):
+            self._background.layout().insertWidget(place, line)
         self._background_fold = Fold("Kartlag", self._background)
         # Bare én er åpen om gangen, så resten av panelet beholder plassen.
         self._registration_fold.opened.connect(self._background_fold.close_content)
