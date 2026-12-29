@@ -31,8 +31,8 @@ from ..session import Session
 from ..sosi import Document, SosiError
 from ..split import _near_segment
 from ..topology import CURVES, NE, is_area_point
+from .common import ALLOWED, REJECTED, reason
 from .keys import FieldKey, KeyLine
-from .move_tool import ALLOWED, REJECTED, _reason
 
 SETTING = "ardig/topologi_toleranse"
 HEIGHT = 90
@@ -208,7 +208,7 @@ class TopologyPanel(QWidget):
             self.faults = find_faults(self._session.document, Decimal(str(self.tolerance.value())))
         except SosiError as error:
             self.faults = None
-            self.message.emit(f"Topologien kan ikke kontrolleres. {_reason(error)}")
+            self.message.emit(f"Topologien kan ikke kontrolleres. {reason(error)}")
         finally:
             self.unsetCursor()
         self.stale = False
@@ -299,7 +299,7 @@ class TopologyPanel(QWidget):
         try:
             result = self._session.run("rett-topologi", {"retting": self._steps})
         except FAILURES as error:
-            self.message.emit(f"Ikke rettet. {_reason(error)}")
+            self.message.emit(f"Ikke rettet. {reason(error)}")
             return
         self.repaired.emit(result)
         if several:
@@ -335,7 +335,7 @@ class TopologyPanel(QWidget):
             after = apply_steps(before, steps)
         except FAILURES as error:
             self._steps = []
-            self.message.emit(f"Kan ikke rettes slik. {_reason(error)}")
+            self.message.emit(f"Kan ikke rettes slik. {reason(error)}")
             return
         nodes = {step.values for step in steps if step.name == NODE}
         cuts = nodes | {place for step in steps if step.name == PIECE for place in (step.values[:2], step.values[2:4])}

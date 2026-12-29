@@ -14,18 +14,15 @@ from qgis.PyQt.QtGui import QColor
 from ..evaluation import FAILURES, ToolRun
 from ..session import Session
 from ..sosi import Group
-from ..topology import CURVES, EditRejected, is_area_point
+from ..topology import CURVES, is_area_point
+from .common import ADDING, ALLOWED, REACH, REJECTED, reason
 from .layers import DocumentLayers
 from .vertices import VertexFinder
 
-REACH = 10  # piksler
 ON_LINE = 4
 """Avstanden i piksler der et klikk velger grensen, og ikke flaten."""
 STILL = 4
 """Så mange piksler kan musen gli før et klikk blir til et drag."""
-ADDING = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
-"""Taster som legger flaten til dem som er valgt."""
-ALLOWED, REJECTED = QColor(0, 90, 200), QColor(200, 30, 30)
 
 
 class MoveTool(QgsMapTool):
@@ -125,7 +122,7 @@ class MoveTool(QgsMapTool):
         try:
             result = self._session.run(action, values)
         except FAILURES as error:
-            self.message.emit(f"Ikke flyttet. {_reason(error)}")
+            self.message.emit(f"Ikke flyttet. {reason(error)}")
         else:
             self.dropped = event.mapPoint()
             self.moved.emit(result)
@@ -205,8 +202,8 @@ class MoveTool(QgsMapTool):
             result = self._session.preview(self._action, self._values(event))
         except FAILURES as error:
             color = REJECTED
-            self.message.emit(f"Ikke lov her. {_reason(error)}")
-            self.rejected.emit(_reason(error))
+            self.message.emit(f"Ikke lov her. {reason(error)}")
+            self.rejected.emit(reason(error))
         else:
             color = ALLOWED
             self.message.emit(self._describe(result))
@@ -250,7 +247,3 @@ class MoveTool(QgsMapTool):
     def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
         north, east = self._finder.world(ne)
         return QgsPointXY(east, north)
-
-
-def _reason(error: Exception) -> str:
-    return str(error.problems[0]) if isinstance(error, EditRejected) else str(error)

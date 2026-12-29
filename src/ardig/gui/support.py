@@ -40,7 +40,7 @@ from qgis.PyQt.QtCore import QPoint, QStandardPaths, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QVBoxLayout
 
-from ..query import group_values
+from ..properties import group_values
 from ..sosi import Document, SosiError
 from ..topology import CURVES, ring_coordinates
 from .layers import reference_system

@@ -10,8 +10,8 @@ from qgis.PyQt.QtGui import QColor
 from ..merge import neighbours
 from ..evaluation import FAILURES
 from ..session import Session
+from .common import ALLOWED, reason
 from .layers import DocumentLayers
-from .move_tool import ALLOWED, _reason
 
 HELP = "Klikk på en naboflate for å slå den sammen med den valgte. Esc avbryter"
 FIRST = "Klikk på flaten som skal beholde egenskapene. Esc avbryter"
@@ -92,7 +92,7 @@ class MergeTool(QgsMapTool):
         try:
             result = self._session.run("slå-sammen", self._values(self._over))
         except FAILURES as error:
-            self.message.emit(f"Ikke slått sammen. {_reason(error)}")
+            self.message.emit(f"Ikke slått sammen. {reason(error)}")
             return
         self.cancel()
         self.merged.emit(result)

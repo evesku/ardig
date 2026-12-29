@@ -6,8 +6,8 @@ from qgis.core import QgsPointXY
 
 from ..evaluation import FAILURES, ToolRun
 from ..extensions import ToolResult
+from .common import reason
 from .line_tool import LineTool, SurfaceTool, line_values
-from .move_tool import _reason
 
 
 class BoundaryTool(LineTool):
@@ -38,6 +38,6 @@ class PointTool(SurfaceTool):
         try:
             result = self._session.run("nytt-punkt", {"sted": line_values([point]), "sett": values})
         except FAILURES as error:
-            self.message.emit(f"{self.REFUSED}. {_reason(error)}")
+            self.message.emit(f"{self.REFUSED}. {reason(error)}")
         else:
             self.finished.emit(result)

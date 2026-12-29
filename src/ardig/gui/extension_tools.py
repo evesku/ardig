@@ -16,8 +16,8 @@ from qgis.PyQt.QtWidgets import QMenu
 from ..evaluation import FAILURES
 from ..extensions import ExtensionError, Registry, core_registry
 from ..session import Session
+from .common import reason
 from .layers import DocumentLayers
-from .move_tool import _reason
 from .pick_tool import PickTool
 from .shortcuts import Shortcuts
 from .tool_form import ToolForm, capital
@@ -159,7 +159,7 @@ class ExtensionTools(QObject):
                 result = self._session.preview(self.form.tool.name, self.form.values())
                 after, text = result.document, ". ".join(map(str, result.messages))
             except FAILURES as error:
-                text = _reason(error)
+                text = reason(error)
         self._pick.show_change(self._session.document, after)
         self.form.show_result(text)
 
@@ -168,7 +168,7 @@ class ExtensionTools(QObject):
         try:
             result = self._session.run(self.form.tool.name, values)
         except FAILURES as error:
-            self.form.show_result(f"Ikke utført. {_reason(error)}")
+            self.form.show_result(f"Ikke utført. {reason(error)}")
             return
         problems = map(str, (*result.new.rules, *result.new.findings))
         texts = [*map(str, result.messages), *problems]

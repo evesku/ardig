@@ -20,13 +20,12 @@ from functools import cached_property
 from math import hypot, sqrt
 from typing import NamedTuple
 
+from .properties import group_values
 from .rules import Specification
-from .sosi import COORDINATE_NAMES, Document, Group, SosiError, unquote
+from .sosi import Document, Group, SosiError
 from .topology import CURVES, NE, surface_area
 from .worklist import STRIP
 
-QUALITY = ("DATAFANGSTMETODE", "NØYAKTIGHET", "SYNBARHET")
-"""Rekkefølgen når verdiene står rett etter ..KVALITET, som i eldre filer."""
 KINDS = {
     "flater": ("flate", "flater"),
     "grenser": ("grense", "grenser", "kurve", "kurver"),
@@ -629,26 +628,6 @@ def _kind(group: Group) -> str:
     if group.name in CURVES:
         return "grenser"
     return "punkter" if group.name in ("PUNKT", "SYMBOL") else ""
-
-
-def group_values(group: Group) -> Iterator[tuple[str, tuple[str, ...]]]:
-    """Egenskapene til objektet, uten koordinater og det som står på hvert punkt."""
-    found: dict[str, list[str]] = {}
-    name, inside = "", False
-    for token in group.tokens[1:]:
-        if token.kind == "name":
-            level = token.level
-            if level <= 2:
-                inside = token.name in COORDINATE_NAMES or token.name == "REF"
-            name = "" if inside else token.name
-            if name:
-                found.setdefault(name, [])  # ..IDENT har bare underegenskaper, men finnes likevel
-        elif name:
-            found[name].append(unquote(token.text))
-    for part, value in zip(QUALITY, found.get("KVALITET", ())):
-        found.setdefault(part, [value])
-    for name, values in found.items():
-        yield name, tuple(values)
 
 
 def _area(document: Document, record: Record) -> Decimal | None:

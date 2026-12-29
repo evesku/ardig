@@ -44,6 +44,7 @@ from ..topology import CURVES, is_area_point, surface_area
 from ..worklist import SavedLists, Worklist
 from .background import KEYS, BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
+from .common import REACH, reason
 from .compare_panel import ComparePanel
 from .docks import LEFT, RIGHT, Panels
 from .extension_tools import ExtensionTools
@@ -53,7 +54,7 @@ from .layers import DocumentLayers, reference_system
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
-from .move_tool import ON_LINE, REACH, MoveTool, _reason
+from .move_tool import ON_LINE, MoveTool
 from .panels import PROPERTIES, Fold, Legend, LegendBox, MapButtons, PropertiesPanel, SurfacePanel
 from .redraw_tool import RedrawTool
 from .redrawing import Redrawing
@@ -1114,7 +1115,7 @@ class Window(QMainWindow):
         try:
             result = self.session.run("slett", {"objekt": serials})
         except FAILURES as error:
-            self.statusBar().showMessage(f"Ikke slettet. {_reason(error)}")
+            self.statusBar().showMessage(f"Ikke slettet. {reason(error)}")
             return
         self._select(None)
         self._after_loose(result)
@@ -1129,7 +1130,7 @@ class Window(QMainWindow):
         try:
             result = self.session.run("dann-flater" if forming else "fjern-flater", {})
         except FAILURES as error:
-            self.statusBar().showMessage(f"{'Ingen flater dannet' if forming else 'Ikke fjernet'}. {_reason(error)}")
+            self.statusBar().showMessage(f"{'Ingen flater dannet' if forming else 'Ikke fjernet'}. {reason(error)}")
             return
         finally:
             self.unsetCursor()
@@ -1420,7 +1421,7 @@ class Window(QMainWindow):
             self.session.run("påkrevd", {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
         except FAILURES as error:
             self._show_details()
-            self.statusBar().showMessage(f"Ikke endret. {_reason(error)}")
+            self.statusBar().showMessage(f"Ikke endret. {reason(error)}")
             return
         if self.session.document is before:
             self._show_details()

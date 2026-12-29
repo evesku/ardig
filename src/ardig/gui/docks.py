@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from .panels import ElidedLabel
+from .common import ElidedLabel
 
 STATE, MINIMISED = "ardig/paneler", "ardig/paneler_minimert"
 VERSION = 1

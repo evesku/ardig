@@ -24,6 +24,7 @@ from qgis.PyQt.QtWidgets import (
 
 from .. import fysak
 from ..fysak import Mark, Stroke
+from .common import ElidedLabel, FittedList
 from .properties_panel import DetailEditor, OptionalEditor, PropertyEditor
 from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, area_text, surface_symbol
 
@@ -365,28 +366,6 @@ class Shrinking(QScrollArea):
         return False
 
 
-class FittedList(QListWidget):
-    """En liste som er så høy som innholdet, så hele panelet ruller under ett."""
-
-    def __init__(self):
-        super().__init__()
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.model().rowsInserted.connect(self._fit)
-        self.model().rowsRemoved.connect(self._fit)
-
-    def changeEvent(self, event) -> None:
-        super().changeEvent(event)
-        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
-            self._fit()
-
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        self._fit()
-
-    def _fit(self, *_args) -> None:
-        self.setFixedHeight(sum(self.sizeHintForRow(row) for row in range(self.count())) + 4)
-
-
 class Legend(FittedList):
     def __init__(self):
         super().__init__()
@@ -517,20 +496,6 @@ class Fold(QWidget):
 
     def _show_arrow(self) -> None:
         self._arrow.setPixmap(self._icons[self.header.isChecked()].pixmap(QSize(16, 16)))
-
-
-class ElidedLabel(QLabel):
-    """Høyrestilt tekst som forkortes når den ikke får plass."""
-
-    def minimumSizeHint(self) -> QSize:
-        return QSize(20, super().minimumSizeHint().height())
-
-    def paintEvent(self, event) -> None:
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
-        painter = QPainter(self)
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
-        painter.end()
 
 
 class LegendBox(QFrame):
