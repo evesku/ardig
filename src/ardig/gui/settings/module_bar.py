@@ -101,10 +101,13 @@ class ModuleBar(QToolBar):
             menu.addAction(page.name, partial(show_page, page.content))
         return menu
 
-    @staticmethod
-    def _open(button: QToolButton, _checked: bool = False) -> None:
-        """Vis menyen fra tastaturet, med den første funksjonen som kan brukes, valgt."""
-        menu = button.menu()
+    def _open(self, button: QToolButton, _checked: bool = False) -> None:
+        """Vis menyen fra tastaturet, med den første funksjonen som kan brukes, valgt. Er den åpen, lukkes den."""
+        menu, was_open = button.menu(), button.menu().isVisible()
+        for other in self.buttons.values():
+            other.menu().close()
+        if was_open:
+            return
         button.setDown(True)
         menu.popup(button.mapToGlobal(QPoint(button.width(), 0)))
         first = next((action for action in menu.actions() if action.isEnabled() and action.isVisible()), None)
@@ -116,13 +119,19 @@ class ModuleBar(QToolBar):
         button.setToolTip(action.toolTip())
 
     def eventFilter(self, watched, event) -> bool:
-        """Tasten til en annen modul bytter meny, og tasten til den som er åpen, lukker den."""
-        if event.type() != QEvent.Type.KeyPress or not (sequence := pressed(event)):
+        """Tastene til modulene virker også mens en meny er åpen."""
+        kinds = QEvent.Type
+        if event.type() not in (kinds.ShortcutOverride, kinds.KeyPress):
+            return False
+        if event.key() == Qt.Key.Key_Alt:
+            return True  # Ellers lukker Qt menyen før resten av tasten kommer, og den åpnes igjen.
+        if not (sequence := pressed(event)):
             return False
         for function, button in zip(self.functions, self.buttons.values()):
             if sequence in function.action.shortcuts():
-                watched.close()
-                if button.menu() is not watched:
+                if event.type() == kinds.ShortcutOverride:
+                    event.accept()  # Ellers kan den samme tasten både lukke menyen og åpne den igjen.
+                else:
                     self._open(button)
                 return True
         return False

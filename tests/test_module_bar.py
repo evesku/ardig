@@ -107,11 +107,17 @@ def test_every_module_opens_with_its_key(window, application):
     menu = buttons[1].menu()
     assert menu.isVisible() and not buttons[4].menu().isVisible() and not buttons[4].isDown()
     assert menu.activeAction() is window.editing.split  # «Angre» og «Gjør om» kan ikke brukes ennå.
+    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    assert not menu.isVisible() and not buttons[1].isDown()
+
+
+def test_a_function_is_chosen_from_the_keyboard(window):
+    window.canvas.setFocus()
+    QTest.keyClick(window.canvas, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    menu = window.module_bar.buttons["Redigering"].menu()
+    assert menu.isVisible()
     QTest.keyClick(menu, Qt.Key.Key_Return)
     assert not menu.isVisible() and window.canvas.mapTool() is window.editing.split_tool
-    QTest.keyClick(window.canvas, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
-    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
-    assert not menu.isVisible()
 
 
 def test_module_keys_can_be_changed(window, application):
