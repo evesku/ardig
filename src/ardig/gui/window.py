@@ -1285,7 +1285,7 @@ class Window(QMainWindow):
         self._surface.editor.show_text(self._title_of(definition.property) if definition else "")
         if definition:
             initials = self._registration.initials.text()
-            hint = f"{initials}: fritekst" if initials else "Fritekst"
+            hint = f"{initials} fritekst" if initials else "Fritekst"
             self._surface.text.show_texts(tuple(self._chosen), [self._text_of(i) for i in self._chosen], hint)
 
     def _write_text(self) -> None:

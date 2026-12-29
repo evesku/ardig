@@ -41,13 +41,13 @@ def test_text_is_written_with_the_keyboard_and_initials(opened):
     assert opened._registration.initials.text() == "EVE"
     move_mouse(opened, FIELD)
     write(opened, "sjekk 123 åker")
-    assert text(opened, 5) == "EVE: sjekk 123 åker" and opened.canvas.hasFocus()
-    assert message(opened) == "Streng på flate 5: EVE: sjekk 123 åker"
+    assert text(opened, 5) == "EVE sjekk 123 åker" and opened.canvas.hasFocus()
+    assert message(opened) == "Streng på flate 5: EVE sjekk 123 åker"
     assert opened.session.document.by_serial[5].values("ARTYPE") == ["21"]
     write(opened, " til")
-    assert text(opened, 5) == "EVE: sjekk 123 åker til"
+    assert text(opened, 5) == "EVE sjekk 123 åker til"
     opened.undo()
-    assert text(opened, 5) == "EVE: sjekk 123 åker" == opened._surface.text.text()
+    assert text(opened, 5) == "EVE sjekk 123 åker" == opened._surface.text.text()
     opened._surface.text.selectAll()
     write(opened, "", None)
     opened._surface.text.selectAll()

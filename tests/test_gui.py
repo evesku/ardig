@@ -1805,6 +1805,8 @@ def test_forgotten_login_is_deleted(aerial, monkeypatch):
 
 
 def test_a_token_that_stops_working_is_renewed(window, server, aerial, monkeypatch):
+    # Klokken teller fra maskinen ble startet, og kontrollen skal virke fra første sekund.
+    monkeypatch.setattr(background.time, "monotonic", lambda: 5.0)
     fill_in(monkeypatch, (USER, PASSWORD))
     nib_item(aerial).setCheckState(Qt.CheckState.Checked)
     old = aerial.login._token

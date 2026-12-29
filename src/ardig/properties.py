@@ -130,12 +130,12 @@ def with_initials(text: str, initials: str, old: str = "") -> str:
     text = text.strip()
     if not initials or not text:
         return text
-    if text.rstrip(": ") == initials:
+    if text == initials:
         return ""  # Bare initialene står igjen.
-    before = re.match(r"[^\W\d_]{1,3}: ", old)
-    if text.startswith(f"{initials}:") or before and text.startswith(before[0]):
+    before = re.match(r"[A-ZÆØÅ]{2,3} ", old)
+    if text.startswith(f"{initials} ") or before and text.startswith(before[0]):
         return text
-    return f"{initials}: {text}"
+    return f"{initials} {text}"
 
 
 def registration_values(

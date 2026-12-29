@@ -85,7 +85,7 @@ Under grunnforholdet kan du skrive en fritekst på flaten, til kontrollen i prod
 
 - Trykk **K**, skriv, og trykk **Enter**. Er ingen flate valgt, gjelder det flaten under pekeren. Er flere valgt, får alle den samme teksten.
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
-- Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE: usikker grense`. ARDig husker dem til neste gang.
+- Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE usikker grense`. ARDig husker dem til neste gang.
 - Teksten står i kartet, og knappen «Merknader» skjuler den på flatene. Søket `streng = *` finner alle flatene som har en.
 
 Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.

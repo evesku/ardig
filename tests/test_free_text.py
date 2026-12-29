@@ -25,14 +25,14 @@ def write(document, text, serial=3):
 @pytest.mark.parametrize("eol", ["\n", "\r\n"])
 def test_text_is_added_changed_and_removed(eol):
     original = Document(document(FRAME, point(3, 5, 5, extra=CLASS + "..OPPHAV nibio\n")).text.replace("\n", eol))
-    new = write(original, " EVE: usikker  grense ")
-    row = f'..ARGRUNNF 44{eol}..STRENG "EVE: usikker  grense"{eol}..OPPHAV nibio{eol}'
-    assert row in new.text and free_text(new.by_serial[3], "STRENG") == "EVE: usikker  grense"
+    new = write(original, " EVE usikker  grense ")
+    row = f'..ARGRUNNF 44{eol}..STRENG "EVE usikker  grense"{eol}..OPPHAV nibio{eol}'
+    assert row in new.text and free_text(new.by_serial[3], "STRENG") == "EVE usikker  grense"
     assert Document(new.text).text == new.text
     changed = write(new, 'sier "ja"')
     assert free_text(Document(changed.text).by_serial[3], "STRENG") == 'sier "ja"'
     assert write(changed, "").text == original.text
-    assert write(original, "") is original and write(new, "EVE: usikker  grense") is new
+    assert write(original, "") is original and write(new, "EVE usikker  grense") is new
 
 
 def test_text_without_quotes_and_comments_are_handled():
@@ -67,14 +67,14 @@ def test_text_is_refused_where_it_does_not_belong():
 @pytest.mark.parametrize(
     "text, initials, old, expected",
     [
-        ("sjekk", "EVE", "", "EVE: sjekk"),
-        ("EVE: sjekk", "EVE", "", "EVE: sjekk"),
+        ("sjekk", "EVE", "", "EVE sjekk"),
+        ("EVE sjekk", "EVE", "", "EVE sjekk"),
         ("sjekk", "", "", "sjekk"),
-        ("  ", "EVE", "EVE: sjekk", ""),
-        ("EVE: ", "EVE", "EVE: sjekk", ""),
-        ("OBS: sjekk", "EVE", "", "EVE: OBS: sjekk"),
-        ("ABC: rettet", "EVE", "ABC: sjekk", "ABC: rettet"),
-        ("ny tekst", "EVE", "ABC: sjekk", "EVE: ny tekst"),
+        ("  ", "EVE", "EVE sjekk", ""),
+        ("EVE ", "EVE", "EVE sjekk", ""),
+        ("OBS sjekk", "EVE", "", "EVE OBS sjekk"),
+        ("ABC rettet", "EVE", "ABC sjekk", "ABC rettet"),
+        ("ny tekst", "EVE", "ABC sjekk", "EVE ny tekst"),
     ],
 )
 def test_initials_are_put_in_front_once(text, initials, old, expected):
