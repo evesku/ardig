@@ -323,27 +323,6 @@ class FittedList(QListWidget):
         self.setFixedHeight(sum(self.sizeHintForRow(row) for row in range(self.count())) + 4)
 
 
-class ColumnList(FittedList):
-    """En kort liste i to kolonner. Den fylles nedover, som en vanlig liste."""
-
-    def __init__(self):
-        super().__init__()
-        self.setFlow(QListWidget.Flow.TopToBottom)
-        self.setWrapping(True)
-        self.setTextElideMode(Qt.TextElideMode.ElideRight)
-
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._fit()
-
-    def _fit(self, *_args) -> None:
-        height = max((self.sizeHintForRow(row) for row in range(self.count())), default=0)
-        size = QSize(self.viewport().width() // 2, height)
-        if height and size != self.gridSize():
-            self.setGridSize(size)
-        self.setFixedHeight((self.count() + 1) // 2 * height + 4)
-
-
 class Legend(FittedList):
     def __init__(self):
         super().__init__()

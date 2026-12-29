@@ -181,6 +181,8 @@ def stylesheet(t: Theme) -> str:
     #file {{ font-weight: 600; }}
     #closefile {{ padding: 0; margin: 0; }}
     #muted, #hint {{ color: {t.muted}; }}
+    #key {{ color: {t.muted}; font-size: 7.5pt; font-weight: 400; }}
+    #key:disabled {{ color: {t.disabled}; }}
     #kind {{ font-size: 11pt; font-weight: 600; }}
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
