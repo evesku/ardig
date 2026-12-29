@@ -98,6 +98,7 @@ ICONS = {
     "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z M15.3 15.3 20.5 20.5",
     "select": "M4 6.5h1.5 M4 12h1.5 M4 17.5h1.5 M9 6.5h11 M9 12h11 M9 17.5h11",
     "close": "M6.5 6.5l11 11 M17.5 6.5l-11 11",
+    "info": "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z M12 11v5.5 M12 7.8v.1",
     "legend": "M4 5.5h4v4H4Z M4 14.5h4v4H4Z M12 7.5h8 M12 16.5h8",
     "moon": "M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2Z",
     "sun": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4",
@@ -235,7 +236,7 @@ def stylesheet(t: Theme) -> str:
     #mapbuttons QToolButton {{ padding: 7px; border-radius: 6px; }}
     #mapbuttons QToolButton:focus {{ padding: 6px; }}
 
-    #legendbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
+    #legendbox, #supportbox {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 8px; }}
     #legendbox QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 
