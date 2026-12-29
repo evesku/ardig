@@ -6,6 +6,7 @@ pytest.importorskip("qgis.gui")
 
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
+from qgis.PyQt.QtWidgets import QMessageBox  # noqa: E402
 from test_gui import click, message, move_mouse, only_areas, shown  # noqa: E402, F401
 from test_gui_loose import loose  # noqa: E402, F401
 
@@ -116,3 +117,12 @@ def test_text_on_a_point_without_a_surface(loose):  # noqa: F811
     write(loose, "sjekk")
     assert text(loose, 3) == "sjekk" and message(loose) == "Streng på punkt 3: sjekk"
     assert next(loose._layers.points.getFeatures())["streng"] == "sjekk"
+
+
+def test_closing_the_file_asks_about_unfinished_text(opened, monkeypatch):
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: asked.append(True) or QMessageBox.StandardButton.Cancel)
+    click(opened, *FIELD)
+    write(opened, "nesten ferdig", None)
+    assert not opened.close_file()
+    assert asked == [True] and text(opened, 5) == "nesten ferdig"
