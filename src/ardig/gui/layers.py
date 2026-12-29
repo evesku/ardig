@@ -27,7 +27,7 @@ from qgis.core import (
 from .. import fysak
 from ..rules import Specification, object_value
 from ..sosi import Document, SosiError
-from ..topology import CURVES, Problem, is_area_point, ring_coordinates, surface_area
+from ..topology import CURVES, Problem, is_area_point, ring_coordinates, same_outline, surface_area
 from .control_layers import ControlLayers
 from .signatures import (
     PLACE_FIELDS,
@@ -294,8 +294,9 @@ class DocumentLayers:
 
     def update(self, document: Document, groups: Iterable[int]) -> None:
         """Tegn gruppene med disse numrene på nytt. Noen av dem kan være nye eller fjernet."""
+        self._mark(document, groups)  # Merknadene avhenger av naboene også.
+        groups = [index for index in groups if self._looks_new(document, index)]
         kinds = {index: self._layer_of(document, index) for index in groups}
-        self._mark(document, groups)
         new_types: set[str] = set()
         known = len(self._strokes), len(self._signs)
         for layer in (self.surfaces, self.curves, self.points):
@@ -335,6 +336,15 @@ class DocumentLayers:
         for layer in (self.signs, self.places, self.texts, self.place_texts):
             layer.update(document, groups)
         self._place_areas()
+
+    def _looks_new(self, document: Document, index: int) -> bool:
+        """Om gruppen må tegnes på nytt. En nabo til en flate som er endret, ser ofte ut som før."""
+        old = self._document
+        if index >= min(len(old.groups), len(document.groups)) or old.groups[index] is not document.groups[index]:
+            return True
+        if self._features.get(index, (None,))[0] is not self._layer_of(document, index):
+            return True
+        return document.groups[index].name == "FLATE" and not same_outline(old, document, index)
 
     def _mark(self, document: Document, groups: Iterable[int]) -> None:
         """Vurder flatene mot spesifikasjonen, og tegn omriss rundt dem som har merknader."""
