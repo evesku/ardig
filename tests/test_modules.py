@@ -38,7 +38,7 @@ SHARED = {
 EXCEPTIONS = {
     # Panelet «Egenskaper» ligger sammen med tegnforklaringen til Redigering er skilt ut.
     ("gui.panels", "gui.properties_panel"),
-    # Utvidelser bruker det samme verktøyet i kartet som Redigering.
+    # Pluginer bruker det samme verktøyet i kartet som Redigering.
     ("gui.extension_tools", "gui.pick_tool"),
 }
 """Avhengigheter fra før modulene fantes. Listen skal bare bli kortere."""

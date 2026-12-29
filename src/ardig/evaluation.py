@@ -1,7 +1,7 @@
 """Kontroll av et dokument, og av det et verktøy har endret.
 
 Her møtes de tre delene av ARDig: et verktøy endrer dokumentet, og flatene,
-reglene i spesifikasjonen og kontrollene fra utvidelser vurderer resultatet.
+reglene i spesifikasjonen og kontrollene fra pluginer vurderer resultatet.
 Grupper som ikke er endret deles mellom dokumentene, så det er billig å finne ut
 hva som må kontrolleres på nytt.
 """
@@ -32,7 +32,7 @@ class Evaluation:
     rules: tuple[Problem, ...]
     """Brudd på reglene i spesifikasjonen."""
     findings: tuple[Problem, ...]
-    """Veiledende regler og kontroller fra utvidelser. De er til opplysning og stopper ingenting."""
+    """Veiledende regler og kontroller fra pluginer. De er til opplysning og stopper ingenting."""
 
 
 @dataclass(frozen=True)

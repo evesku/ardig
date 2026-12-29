@@ -1,11 +1,11 @@
-"""Utvidelser: nye verktøy, kontroller, regeltyper og spesifikasjoner.
+"""Pluginer: nye verktøy, kontroller, regeltyper og spesifikasjoner.
 
-En utvidelse er en funksjon ``register(registry)`` som melder inn det den
+En plugin er en funksjon ``register(registry)`` som melder inn det den
 tilbyr. Installerte pakker finnes gjennom inngangspunktet ``ardig.extensions``.
 Verktøyene som følger med ARDig bruker det samme API-et, se ``ardig.builtin``.
 
-Utvidelser er vanlig Python-kode og kjører med samme rettigheter som ARDig.
-Bruk derfor bare utvidelser du stoler på.
+Pluginer er vanlig Python-kode og kjører med samme rettigheter som ARDig.
+Bruk derfor bare pluginer du stoler på.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from .rules import RuleFactory, Specification, SpecSource, load_specification
 from .sosi import Document, Group
 
 ENTRY_POINT = "ardig.extensions"
-RESERVED = {"kontroll", "topologi", "utvidelser"}
+RESERVED = {"kontroll", "topologi", "pluginer", "utvidelser"}
 PICKS: dict[str, int | None] = {"flate": 1, "kurve": 1, "sted": 2, "linje": None, "ny grense": None}
 """Det som kan velges i kartet, og ``count`` parameteren må ha.
 
@@ -34,7 +34,7 @@ _NAME = re.compile(r"[a-zæøå][a-zæøå0-9_-]*")
 
 
 class ExtensionError(Exception):
-    """En utvidelse kan ikke lastes, eller den feilet mens den kjørte."""
+    """En plugin kan ikke lastes, eller den feilet mens den kjørte."""
 
 
 @dataclass(frozen=True)
@@ -128,17 +128,17 @@ class Registry:
         return load_specification(source, self.rule_types, self.specifications)
 
     def install(self, name: str, register: Callable[[Registry], None]) -> None:
-        """Ta inn en utvidelse. Feiler den, blir ingenting av den tatt inn."""
+        """Ta inn en plugin. Feiler den, blir ingenting av den tatt inn."""
         trial = Registry(*(dict(part) for part in self._parts()))
         try:
             register(trial)
         except Exception as error:
-            raise ExtensionError(f"Utvidelsen {name} kunne ikke lastes: {error}") from error
+            raise ExtensionError(f"Pluginen {name} kunne ikke lastes: {error}") from error
         for part, new in zip(self._parts(), trial._parts()):
             part.update(new)
 
     def install_file(self, file: str | Path) -> None:
-        """Ta inn en utvidelse fra en Python-fil. Koden i filen blir kjørt."""
+        """Ta inn en plugin fra en Python-fil. Koden i filen blir kjørt."""
         self.install(str(file), lambda target: _load_file(Path(file))(target))
 
     def _parts(self) -> tuple[dict, ...]:
@@ -155,9 +155,9 @@ def core_registry() -> Registry:
 
 
 def load_registry(files: Iterable[str | Path] = ()) -> tuple[Registry, list[ExtensionError]]:
-    """Alt som følger med ARDig, alle installerte utvidelser og utvidelsene i ``files``.
+    """Alt som følger med ARDig, alle installerte pluginer og pluginene i ``files``.
 
-    En installert utvidelse som feiler hoppes over, og feilen blir med i svaret.
+    En installert plugin som feiler hoppes over, og feilen blir med i svaret.
     En fil som er bedt om direkte må derimot virke.
     """
     registry = core_registry()

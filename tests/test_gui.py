@@ -1269,7 +1269,7 @@ def test_added_extensions_are_remembered(window, monkeypatch, tmp_path):
     other._extensions.remove(str(EXAMPLE))
     other.dispose()
     other.deleteLater()
-    third = Window([EXAMPLE])  # som --utvidelse, uten å bli husket
+    third = Window([EXAMPLE])  # som --plugin, uten å bli husket
     assert set(third._extensions.actions) == {"flytt-flatepunkt"}
     third.dispose()
     third.deleteLater()

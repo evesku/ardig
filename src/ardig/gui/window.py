@@ -191,7 +191,7 @@ class Window(QMainWindow):
         self._compare_action = QAction("Sammenlign", self, triggered=lambda: self._compare_changed())
         self._compare_action.setCheckable(True)
         self._compare_action.setToolTip("Vis eldre og nyere flybilder ved siden av kartet")
-        self._extensions_action = bar.addAction("Utvidelser")
+        self._extensions_action = bar.addAction("Plugin")
         self._keys_action = bar.addAction("Hurtigtaster", self._edit_shortcuts)
         self._theme_action = bar.addAction("Bytt mellom lyst og mørkt", self._switch_theme)
         for action in (self._extensions_action, self._keys_action, self._theme_action):
@@ -514,7 +514,7 @@ class Window(QMainWindow):
             # Et oppsett fra før linjen fantes, legger den ved siden av den andre.
             self.insertToolBarBreak(self._view_bar)
         if errors:
-            self._error("Utvidelser som ikke ble lastet", "\n".join(errors))
+            self._error("Pluginer som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)
 
     @property
@@ -1160,15 +1160,15 @@ class Window(QMainWindow):
         buttons = QMessageBox.StandardButton
         answer = QMessageBox.warning(
             self,
-            "Legg til utvidelse",
-            "En utvidelse er Python-kode med samme tilgang til maskinen som ARDig. "
-            "Den blir kjørt nå, og hver gang ARDig starter. Legg bare til utvidelser du stoler på.",
+            "Legg til plugin",
+            "En plugin er Python-kode med samme tilgang til maskinen som ARDig. "
+            "Den blir kjørt nå, og hver gang ARDig starter. Legg bare til pluginer du stoler på.",
             buttons.Ok | buttons.Cancel,
             buttons.Cancel,
         )
         if answer != buttons.Ok:
             return
-        name, _ = QFileDialog.getOpenFileName(self, "Legg til utvidelse", "", "Python (*.py)")
+        name, _ = QFileDialog.getOpenFileName(self, "Legg til plugin", "", "Python (*.py)")
         if name:
             self.add_extension(Path(name))
 
@@ -1176,9 +1176,9 @@ class Window(QMainWindow):
         try:
             self._extensions.add(file)
         except ExtensionError as error:
-            self._error("Utvidelsen ble ikke lagt til", str(error))
+            self._error("Pluginen ble ikke lagt til", str(error))
             return False
-        self.statusBar().showMessage(f"{file.name} er lagt til. Verktøyene ligger under «Utvidelser»")
+        self.statusBar().showMessage(f"{file.name} er lagt til. Verktøyene ligger under «Plugin»")
         return True
 
     def _show_redraw(self, result: ToolRun | None) -> None:
@@ -1590,7 +1590,7 @@ class Window(QMainWindow):
         document = self.session.document
         changed = affected_groups(before, document)
         if changed is None:
-            # Et verktøy fra en utvidelse har byttet om objekter, så alt må tegnes på nytt. En gruppe
+            # Et verktøy fra en plugin har byttet om objekter, så alt må tegnes på nytt. En gruppe
             # som har gått fra grense til flate fjernes i første runde og legges til i den andre.
             changed = set(range(max(len(before.groups), len(document.groups))))
             self.workspace.select(None)

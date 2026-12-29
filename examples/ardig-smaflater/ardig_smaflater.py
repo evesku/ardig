@@ -1,4 +1,4 @@
-"""Eksempel på en utvidelse: en kontroll og et verktøy.
+"""Eksempel på en plugin: en kontroll og et verktøy.
 
 Kontrollen finner små flater. Verktøyet flytter representasjonspunktet i en
 flate, som trengs når en grense skal flyttes forbi det.

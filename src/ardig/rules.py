@@ -1,7 +1,7 @@
 """Kontroll av objekter mot regler i en YAML-spesifikasjon.
 
 En spesifikasjon er en liste med regler. Hver regel har en type, og typen
-bestemmer hvilke andre felt regelen har. Utvidelser kan legge til nye typer, se
+bestemmer hvilke andre felt regelen har. Pluginer kan legge til nye typer, se
 ``ardig.extensions``. Reglene vurderer ett objekt om gangen, men kan slå opp i
 dokumentet. En regel for en flate kan bruke kurvene rundt den og naboflatene.
 """

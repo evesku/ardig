@@ -22,7 +22,7 @@ def doc():
 
 @pytest.fixture
 def registry(monkeypatch):
-    # Utvidelser som er installert på maskinen skal ikke påvirke testene.
+    # Pluginer som er installert på maskinen skal ikke påvirke testene.
     monkeypatch.setattr(ardig.extensions, "entry_points", lambda group: [])
     return load_registry()[0]
 
@@ -52,7 +52,7 @@ def test_failed_extension_leaves_nothing_behind(registry):
         target.add_check(Check("ny", "", lambda document, group: []))
         raise RuntimeError("oi")
 
-    with pytest.raises(ExtensionError, match="Utvidelsen feil kunne ikke lastes: oi"):
+    with pytest.raises(ExtensionError, match="Pluginen feil kunne ikke lastes: oi"):
         registry.install("feil", register)
     assert registry.checks == {}
 
@@ -86,7 +86,7 @@ def test_installed_extensions_are_found_and_bad_ones_skipped(monkeypatch):
     monkeypatch.setattr(ardig.extensions, "entry_points", lambda group: [Point("feil", None), good])
     registry, errors = load_registry()
     assert set(registry.checks) == {"ny"}
-    assert [str(error) for error in errors] == ["Utvidelsen feil kunne ikke lastes: mangler pakke"]
+    assert [str(error) for error in errors] == ["Pluginen feil kunne ikke lastes: mangler pakke"]
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ def test_crash_in_an_extension_is_named(registry, doc):
         evaluate(doc, registry)
 
 
-# Eksempelutvidelsen
+# Eksempelpluginen
 
 
 def test_example_check(extended, doc):
@@ -196,8 +196,9 @@ def test_example_tool_makes_room_for_a_boundary(extended, doc):
 
 def test_example_in_cli(registry, tmp_path, capsys):
     out = tmp_path / "ut.sos"
-    options = ["--utvidelse", str(EXAMPLE)]
-    assert main([*options, "utvidelser"]) == 0
+    options = ["--plugin", str(EXAMPLE)]
+    assert main([*options, "pluginer"]) == 0
+    assert main(["--utvidelse", str(EXAMPLE), "utvidelser"]) == 0  # navnene før det het plugin
     assert "flytt-flatepunkt: flytt representasjonspunktet" in capsys.readouterr().out
     args = ["flytt-flatepunkt", str(FILE), str(out), "--flate", "5", "--til", "6600050", "100010"]
     assert main([*options, *args]) == 0
@@ -205,7 +206,7 @@ def test_example_in_cli(registry, tmp_path, capsys):
     assert main([*options, "kontroll", str(out)]) == 0
     assert "Funn fra smaflater: 1" in capsys.readouterr().out
     with pytest.raises(SystemExit):
-        main(args)  # kommandoen finnes ikke uten utvidelsen
+        main(args)  # kommandoen finnes ikke uten pluginen
 
 
 def test_new_findings_are_shown_but_do_not_stop(registry, tmp_path, capsys):
@@ -221,7 +222,7 @@ def test_new_findings_are_shown_but_do_not_stop(registry, tmp_path, capsys):
     )
     out = tmp_path / "ut.sos"
     args = ["flytt", str(FILE), str(out), "--kurve", "1", "--punkt", "3", "--til", "6600060", "100090"]
-    assert main(["--utvidelse", str(extension), *args]) == 0
+    assert main(["--plugin", str(extension), *args]) == 0
     assert "Nytt funn (vest): .KURVE 1: går langt vest" in capsys.readouterr().out
     assert out.exists()
 

@@ -83,7 +83,7 @@ class Shortcuts:
         return "" if extra in chosen.values() else extra
 
     def save(self, chosen: dict[str, str]) -> None:
-        # Valg for funksjoner som ikke er lastet nå, som fra en utvidelse, blir stående.
+        # Valg for funksjoner som ikke er lastet nå, som fra en plugin, blir stående.
         changed = {key: text for key, text in _load().items() if key not in self.commands}
         changed |= {key: text for key, text in chosen.items() if text != self.commands[key].default}
         QgsSettings().setValue(SETTING, json.dumps(changed))

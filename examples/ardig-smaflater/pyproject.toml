@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ardig-smaflater"
 version = "0.0.1"
-description = "Eksempel på en utvidelse til ARDig"
+description = "Eksempel på en plugin til ARDig"
 requires-python = ">=3.10"
 dependencies = ["ardig"]
 

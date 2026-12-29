@@ -11,12 +11,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ardig", description="Åpne kartvinduet i ARDig.")
     parser.add_argument("fil", type=Path, nargs="?", help="SOSI-filen som skal åpnes")
     parser.add_argument(
-        "--utvidelse",
+        "--plugin",
+        "--utvidelse",  # Navnet før det het plugin.
         type=Path,
         action="append",
         default=[],
         metavar="FIL",
-        help="last en utvidelse fra en Python-fil. Kan gjentas",
+        help="last en plugin fra en Python-fil. Kan gjentas",
     )
     args = parser.parse_args(argv)
     try:
@@ -42,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     application.initQgis()
     from .window import Window
 
-    window = Window(args.utvidelse)
+    window = Window(args.plugin)
     window.show()
     if not window.offer_backups() and args.fil:
         window.open(args.fil)
