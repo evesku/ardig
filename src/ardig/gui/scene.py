@@ -98,6 +98,15 @@ class Camera:
         return matrix
 
 
+def wanted_format() -> QSurfaceFormat:
+    wanted = QSurfaceFormat()
+    # Uten dette velger Qt OpenGL ES på Wayland med NVIDIA, og der finnes ikke versjon 2.1.
+    wanted.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
+    wanted.setVersion(2, 1)
+    wanted.setDepthBufferSize(24)
+    return wanted
+
+
 def distance_for(width: float) -> float:
     """Avstanden som gjør at så mange meter får plass i høyden."""
     return width / 2 / tan(radians(ANGLE / 2))
@@ -179,9 +188,7 @@ class Scene:
     def __init__(self):
         if opengl is None:
             raise SceneError("3D krever modulen QtOpenGL i PyQt6, som mangler her")
-        wanted = QSurfaceFormat()
-        wanted.setDepthBufferSize(24)
-        wanted.setVersion(2, 1)
+        wanted = wanted_format()
         self._context = QOpenGLContext()
         self._context.setFormat(wanted)
         self._surface = QOffscreenSurface()
@@ -233,7 +240,7 @@ class Scene:
     def set_map(self, image: QImage, area: QgsRectangle) -> None:
         """Kartet som legges over terrenget, og hva det dekker."""
         self._activate()
-        if self._texture:
+        if self._texture is not None:
             self._texture.destroy()
         texture = self._texture = opengl.QOpenGLTexture(image.convertToFormat(QImage.Format.Format_RGBA8888))
         texture.setWrapMode(opengl.QOpenGLTexture.WrapMode.ClampToEdge)
@@ -244,7 +251,7 @@ class Scene:
 
     def draw(self, camera: Camera, size: QSize, sky: QColor) -> QImage | None:
         """Bildet i denne størrelsen. None før både høydene og kartet er på plass."""
-        if not self._count or not self._texture:
+        if not self._count or self._texture is None:
             return None
         self._activate()
         if self._buffer is None or self._buffer.size() != size:
@@ -286,7 +293,7 @@ class Scene:
         """Slipp minnet hos skjermkortet, mens det fortsatt kan nås."""
         if self._context.makeCurrent(self._surface):
             for part in (self._texture, self._points, self._corners):
-                if part:
+                if part is not None:  # Bufferne har en lengde i PyQt6, og kan ikke prøves som sanne.
                     part.destroy()
             self._texture = self._points = self._corners = self._buffer = self._program = None
             self._count = 0
