@@ -33,6 +33,7 @@ from qgis.PyQt.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSlider,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -84,6 +85,8 @@ BUILT_IN = (
 NIB = Source("Norge i bilder")
 SURFACES = Source("Flatene i filen", provider="")
 """Filen som er åpen. I listen står den med filnavnet. Lag over den tegnes oppå flatene, men under grensene."""
+KEYS = 9
+"""Antall lag som kan slås av og på med talltastene."""
 NO_FILE = "Ingen fil er åpen"
 CHECK_INTERVAL = 60
 """Minste antall sekunder mellom hver gang tokenet kontrolleres fordi bilder mangler."""
@@ -185,6 +188,27 @@ class BackgroundPanel(QWidget):
     def names(self) -> list[str]:
         """Navnene på lagene som vises."""
         return [source.name for source, _ in self._shown()]
+
+    @property
+    def rows(self) -> list[tuple[str, bool]]:
+        """Navnet på hver linje i listen, og om den vises i kartet nå."""
+        rows = []
+        for number, (source, on) in enumerate(self._sources()):
+            shown = on and (source == SURFACES or source in self._loaded) and not (self._hidden and _own(source))
+            rows.append((self._list.item(number).text(), shown))
+        return rows
+
+    def toggle(self, row: int) -> bool:
+        """Slå laget på denne linjen av eller på. False når linjen ikke finnes."""
+        if row >= self._list.count():
+            return False
+        item = self._list.item(row)
+        on = item.checkState() == Qt.CheckState.Checked
+        if on and self._hidden and _own(item.data(Qt.ItemDataRole.UserRole)):
+            self.hide_support(False)  # Laget er på, men skjult sammen med de andre støttelagene.
+        else:
+            item.setCheckState(Qt.CheckState.Unchecked if on else Qt.CheckState.Checked)
+        return True
 
     @property
     def has_support(self) -> bool:
@@ -587,6 +611,15 @@ def _slider(value: int) -> QSlider:
     return slider
 
 
+class NumberedRows(QStyledItemDelegate):
+    """Setter nummeret på talltasten foran navnet."""
+
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        if index.row() < KEYS:
+            option.text = f"{index.row() + 1}  {option.text}"
+
+
 class LayerList(FittedList):
     """Lagene i rekkefølgen de tegnes, det øverste først. De flyttes ved å dra dem."""
 
@@ -597,6 +630,7 @@ class LayerList(FittedList):
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.setItemDelegate(NumberedRows(self))
 
     def dropEvent(self, event) -> None:
         super().dropEvent(event)

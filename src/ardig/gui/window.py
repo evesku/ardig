@@ -39,7 +39,7 @@ from ..session import Session
 from ..sosi import Document, Group, SosiError
 from ..topology import CURVES, is_area_point, surface_area
 from ..worklist import SavedLists, Worklist
-from .background import BackgroundPanel
+from .background import KEYS, BackgroundPanel
 from .backup import Backup, BackupKeeper, abandoned
 from .compare_panel import ComparePanel
 from .extension_tools import ExtensionTools
@@ -60,7 +60,7 @@ from .search_panel import SearchPanel
 from .shortcuts import ShortcutDialog, Shortcuts
 from .split_tool import SplitTool
 from .style import AREA_TYPES, FYSAK_CANVAS, LABEL_CANDIDATES, VERTEX_SCALE, area_text
-from .support import SupportBox, Words
+from .support import LayerBox, SupportBox, Words
 from .theme import DARK, LIGHT, apply, icon, stylesheet
 from .vertices import VertexFinder
 from .worklist_panel import WorklistPanel
@@ -215,7 +215,18 @@ class Window(QMainWindow):
         self._hide_file = QAction("Skjul filen", self, triggered=lambda: self._file_hidden(self._hide_file.isChecked()))
         self._hide_file.setCheckable(True)
         self._hide_file.setToolTip("Skjul og vis filen du jobber i. Den kan ikke endres mens den er skjult")
-        self.addActions([self._hide_support, self._hide_file])
+        self._pick_layers = QAction("Slå kartlag av og på med tall", self, triggered=lambda: self._layer_keys_changed())
+        self._pick_layers.setCheckable(True)
+        self._pick_layers.setToolTip("La 1 til 9 slå lagene i «Kartlag» av og på, i stedet for å sette klassen")
+        self._layer_actions = [
+            QAction(f"Kartlag {number}", self, triggered=partial(self._toggle_layer, number - 1))
+            for number in range(1, KEYS + 1)
+        ]
+        for number, action in enumerate(self._layer_actions, 1):
+            action.setShortcut(QKeySequence(str(number)))
+            action.setAutoRepeat(False)
+            action.setEnabled(False)  # Ellers kolliderer de med hurtigklassene.
+        self.addActions([self._hide_support, self._hide_file, self._pick_layers, *self._layer_actions])
         for action in (self._info_action, self._legend_action, self._zoom_in, self._zoom_out, self._zoom):
             buttons.add(action)
         self._legend = Legend()
@@ -306,6 +317,7 @@ class Window(QMainWindow):
             ("zoom_inn", self._zoom_in, "Ctrl++"),
             ("zoom_ut", self._zoom_out, "Ctrl+-"),
             ("vis_alt", self._zoom, "Ctrl+0"),
+            ("velg_kartlag", self._pick_layers, "X"),
             ("skjul_filen", self._hide_file, "H"),
             ("stottelag", self._hide_support, "L"),
             ("stottelag_info", self._info_action, "I"),
@@ -372,6 +384,7 @@ class Window(QMainWindow):
         self._background = BackgroundPanel(self.canvas)
         self._background.changed.connect(self._show_background)
         self._background.file_toggled.connect(lambda on: self._file_hidden(not on))
+        self._layer_box = LayerBox(self.canvas)
         self._support_box = SupportBox(self.canvas)
         self._support_timer = QTimer(self)
         self._support_timer.setSingleShot(True)
@@ -1092,6 +1105,10 @@ class Window(QMainWindow):
         return self._chosen[0] if len(self._chosen) == 1 else None
 
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
+        if point is None and self._pick_layers.isChecked():  # Esc
+            self._pick_layers.setChecked(False)
+            self._layer_keys_changed()
+            return
         if self._file_is_hidden:
             return
         index = self._object_at(point) if point else None
@@ -1164,6 +1181,7 @@ class Window(QMainWindow):
             self._show_support()
         elif watched is self.canvas and event.type() == QEvent.Type.Resize:
             self._support_box.place()
+            self._layer_box.place()
         return False
 
     def _use_quick_class(self, number: int, _checked: bool = False, pointing: bool = True) -> None:
@@ -1794,6 +1812,12 @@ class Window(QMainWindow):
         classes = (*self._class_actions.values(), self._fetch_class, self._repeat_class, self._write)
         for action in classes:
             action.setEnabled(not hidden)
+        self._pick_layers.setEnabled(session is not None)
+        picking = session is not None and self._pick_layers.isChecked()
+        for action in self._class_actions.values():
+            action.setEnabled(not hidden and not picking)
+        for action in self._layer_actions:
+            action.setEnabled(picking)
         if hidden:
             tools = (self._split, self._merge, self._redraw, self._island, self._boundary, self._new_point)
             steps = (self._forward, self._back, self._approve, self._make_list, self._restart)
@@ -1845,6 +1869,24 @@ class Window(QMainWindow):
         QgsSettings().setValue(REMARKS, self._remarks.isChecked())
         self._show_background()
 
+    def _layer_keys_changed(self) -> None:
+        """La talltastene gjelde kartlagene, eller hurtigklassene igjen."""
+        on = self._pick_layers.isChecked()
+        self._refresh_actions()
+        self._show_layer_keys()
+        self.statusBar().showMessage("Talltastene slår kartlag av og på" if on else "Talltastene setter klassen igjen")
+
+    def _show_layer_keys(self) -> None:
+        if self.session and self._pick_layers.isChecked():
+            key = self._pick_layers.shortcut().toString()
+            self._layer_box.show_rows(self._background.rows[:KEYS], key)
+        else:
+            self._layer_box.hide()
+
+    def _toggle_layer(self, row: int, _checked: bool = False) -> None:
+        if not self._background.toggle(row):
+            self.statusBar().showMessage(f"Det er ikke noe kartlag {row + 1}")
+
     @property
     def _file_is_hidden(self) -> bool:
         return self.session is not None and not self._background.file_shown
@@ -1882,6 +1924,7 @@ class Window(QMainWindow):
         shown += ["støttelag skjult"] if hidden else []
         self._background_fold.set_summary(", ".join(shown) or "ingen", gone)
         self._hide_file.setChecked(gone)
+        self._show_layer_keys()
         self._hide_support.setChecked(self._background.hidden)
         self._support_timer.start()
         if not self._layers:
@@ -2056,6 +2099,7 @@ class Window(QMainWindow):
         self._remarks_list.clear()
         self._search.close_document()
         QgsProject.instance().removeMapLayers([layer.id() for layer in self._layers.all])
+        self._pick_layers.setChecked(False)
         self.session = self._layers = self._finder = self._tool = self._worklist = self._scan = None
         self._stop_scanning()
         self._split_tool = self._merge_tool = self._redraw_tool = self._island_tool = None

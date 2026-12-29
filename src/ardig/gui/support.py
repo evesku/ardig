@@ -53,6 +53,8 @@ COLORS = ("#d1006c", "#5b2bd6", "#0068c9", "#c24a00", "#00796b", "#7a5c00")
 """Farger som skiller seg fra arealtypene. Lagene får dem etter tur."""
 ROOM = 15
 """Piksler mellom boksen og kanten av kartet."""
+LONGEST = 32
+"""Antall tegn fra navnet på et lag i boksen over kartet."""
 ROWS = 6
 """Hvor mange egenskaper som vises fra hvert lag."""
 DULL = re.compile(
@@ -293,6 +295,41 @@ def _memory_layer(name: str, kind: str, items: list, system: QgsCoordinateRefere
     layer.dataProvider().createSpatialIndex()
     layer.updateExtents()
     return layer
+
+
+class LayerBox(QFrame):
+    """Lagene med tallene som slår dem av og på, øverst til høyre i kartet. Vises så lenge tallene gjelder lagene."""
+
+    def __init__(self, canvas):
+        super().__init__(canvas)
+        self.setObjectName("layerbox")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._text = QLabel()
+        self._text.setTextFormat(Qt.TextFormat.RichText)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.addWidget(self._text)
+        self.hide()
+
+    def show_rows(self, rows: Iterable[tuple[str, bool]], key: str) -> None:
+        """Navnet på hvert lag, og om det er på. ``key`` er tasten som avslutter."""
+        lines = []
+        for number, (name, on) in enumerate(rows, 1):
+            short = escape(name if len(name) <= LONGEST else f"{name[:LONGEST - 1]}…")
+            name = f"<b>{short}</b>" if on else short
+            lines.append(f"<tr><td><b>{number}</b>&nbsp;&nbsp;</td><td>{'●' if on else '○'}&nbsp;&nbsp;</td><td>{name}</td></tr>")
+        end = f"{escape(key)} eller Esc" if key else "Esc"
+        self._text.setText(f"<b>Slå kartlag av og på</b><table>{''.join(lines)}</table>{end} avslutter")
+        self.show()
+        self.place()
+
+    @property
+    def text(self) -> str:
+        return self._text.text()
+
+    def place(self) -> None:
+        self.adjustSize()
+        self.move(self.parentWidget().width() - self.width() - ROOM, ROOM)
 
 
 class SupportBox(QFrame):
