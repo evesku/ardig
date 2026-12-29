@@ -12,7 +12,7 @@ from qgis.core import QgsProject  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
-from test_gui import drag  # noqa: E402
+from test_gui import move_point  # noqa: E402
 
 from ardig.gui.window import Window  # noqa: E402
 
@@ -39,7 +39,7 @@ def state(window) -> dict:
 
 
 def edit(window) -> None:
-    drag(window, (6600060, 100099), (6600060, 100080))
+    move_point(window, (6600060, 100099), (6600060, 100080))
     assert window.session.modified
 
 
