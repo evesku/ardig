@@ -15,8 +15,16 @@ from .redraw_tool import changed_segments
 from .vertices import VertexFinder
 
 
+DRAWN = ("sted", "linje", "ny grense")
+"""Det som tegnes, og ikke bare pekes på."""
+
+
 class PickTool(QgsMapTool):
-    """Et klikk henter en flate, en kurve eller et sted. Å dra flytter kartet."""
+    """Et klikk henter en flate, en kurve eller et sted. Å dra flytter kartet.
+
+    Når et sted eller en linje tegnes, settes punktet der venstre knapp trykkes ned. Da flyttes kartet
+    med midtre knapp, eller med Shift og venstre knapp.
+    """
 
     picked = pyqtSignal(list, bool)
     """Verdiene, og om feltet er ferdig. En linje er ikke ferdig før høyreklikk eller Enter."""
@@ -67,11 +75,15 @@ class PickTool(QgsMapTool):
         self.deleteLater()
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if self._kind in DRAWN and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._pick(event.mapPoint())
+        else:
             self._pressed = event.pixelPoint()
 
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
-        if event.buttons() & Qt.MouseButton.LeftButton:
+        if self._pressed is not None:
             self.canvas().panAction(event)
 
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
@@ -81,7 +93,7 @@ class PickTool(QgsMapTool):
             pressed, self._pressed = self._pressed, None
             if event.pixelPoint() != pressed:
                 self.canvas().panActionEnd(event.pixelPoint())
-            elif self._kind:
+            elif self._kind and self._kind not in DRAWN:
                 self._pick(event.mapPoint())
 
     def canvasDoubleClickEvent(self, event: QgsMapMouseEvent) -> None:

@@ -16,8 +16,13 @@ from .move_tool import ALLOWED, REACH, REJECTED, _reason
 from .vertices import VertexFinder
 
 
+PAN_HELP = "Dra med midtre museknapp, eller hold Shift og dra, for å flytte kartet"
+
+
 class LineTool(QgsMapTool):
-    """Klikk legger til punkt, og å dra flytter kartet.
+    """Venstre knapp legger til et punkt der den trykkes ned, også når musen er i bevegelse.
+
+    Kartet flyttes ved å dra med midtre knapp, som QGIS tar seg av, eller med Shift og venstre knapp.
 
     En underklasse sier hva linjen skal brukes til. Verktøyet er på til brukeren
     avslutter det, så flere linjer kan tegnes etter hverandre.
@@ -43,7 +48,8 @@ class LineTool(QgsMapTool):
         self._pointer: QgsPointXY | None = None
         """Stedet pekeren var sist, mens en linje tegnes."""
         self._points: list[QgsPointXY] = []
-        self._pressed: QPoint | None = None
+        self._pan_start: QPoint | None = None
+        """Der kartet ble grepet med Shift og venstre knapp."""
         self.valid = False
         """Om linjen kan brukes slik den er nå."""
         self._marker = QgsVertexMarker(canvas)
@@ -89,14 +95,20 @@ class LineTool(QgsMapTool):
         self.cancel()
         self.canvas().setMapTool(self)
         self.canvas().setFocus()
-        self.message.emit(self.HELP)
+        self.message.emit(f"{self.HELP}. {PAN_HELP}")
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._pressed = event.pixelPoint()
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._pan_start = event.pixelPoint()
+            return
+        self.add(event.mapPoint())
+        if self._points:
+            self._preview(self.path())
 
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
-        if event.buttons() & Qt.MouseButton.LeftButton:
+        if self._pan_start is not None:
             self.canvas().panAction(event)
             return
         point, on_boundary = self.snap(event.mapPoint())
@@ -113,19 +125,16 @@ class LineTool(QgsMapTool):
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() == Qt.MouseButton.RightButton:
             self.finish(event.mapPoint())
-        elif event.button() == Qt.MouseButton.LeftButton and self._pressed is not None:
-            pressed, self._pressed = self._pressed, None
-            if event.pixelPoint() != pressed:
+        elif event.button() == Qt.MouseButton.LeftButton and self._pan_start is not None:
+            start, self._pan_start = self._pan_start, None
+            if event.pixelPoint() != start:
                 self.canvas().panActionEnd(event.pixelPoint())
-                return
-            self.add(event.mapPoint())
-            if self._points:
-                self._preview(self.path())
 
     def canvasDoubleClickEvent(self, event: QgsMapMouseEvent) -> None:
         # Det første av de to klikkene har alt lagt til punktet.
-        self._pressed = None
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.canvasPressEvent(event)
+        elif event.button() == Qt.MouseButton.LeftButton:
             self.finish()
 
     def finish(self, last: QgsPointXY | None = None) -> None:
@@ -157,7 +166,7 @@ class LineTool(QgsMapTool):
             self._preview(self.path())
 
     def cancel(self) -> None:
-        self._points, self._pointer, self._pressed, self.valid = [], None, None, False
+        self._points, self._pointer, self._pan_start, self.valid = [], None, None, False
         self._band.reset(Qgis.GeometryType.Line)
         self._marker.hide()
 
