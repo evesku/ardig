@@ -49,7 +49,22 @@ class Files(Module):
         self._saved_to: list[Path] = []
         """Filene fremdriften gjelder: den som ble åpnet, og dem den er lagret som."""
         self.open_action = self.function("Åpne", self.choose_file, icon="open", key="apne", default="Ctrl+O")
-        self.save_action = self.function("Lagre som", self.save, icon="save", key="lagre", default="Ctrl+S")
+        self._target: Path | None = None
+        """Filen «Lagre» skriver til uten å spørre: den brukeren sist lagret som."""
+        self._written: tuple[int, int] | None = None
+        """Tiden og størrelsen den fikk da, så det synes om et annet program har endret den."""
+        self.save_action = self.function(
+            "Lagre",
+            self.save,
+            "Lagre endringene. Den første gangen velger du navnet på den nye filen",
+            icon="save",
+            key="lagre",
+            default="Ctrl+S",
+            repeats=False,
+        )
+        self.save_as_action = self.function(
+            "Lagre som", self.save_as, "Lagre som enda en ny fil", key="lagre_som", default="Ctrl+Shift+S", repeats=False
+        )
         self.close_action = self.function(
             "Lukk fil",
             opener.close_file,
@@ -67,13 +82,16 @@ class Files(Module):
     def open(self, saved: Mapping[str, Any]) -> None:
         self.backup.remove()
         self._saved_to, self._warned_progress = [self.session.path], False
+        self._target = self._written = None
 
     def cleared(self) -> None:
         self._saved_to = []
+        self._target = self._written = None
 
     def refresh(self, hidden: bool) -> None:
         session = self.session
         self.save_action.setEnabled(session is not None)
+        self.save_as_action.setEnabled(session is not None)
         self.close_action.setEnabled(session is not None)
         self.label.setText(session.path.name + (" · endret" if session.modified else "") if session else "")
         self.backup.follow(session)
@@ -99,11 +117,26 @@ class Files(Module):
             self._opener.open(Path(name))
 
     def save(self) -> bool:
+        """Lagre i den samme filen som sist. Den første gangen velger brukeren hvor."""
+        if not self.session:
+            return False
+        if not self._target:
+            return self.save_as()
+        if self._target.exists() and _stamp(self._target) != self._written:
+            self.error(
+                "Filen er endret av et annet program",
+                f"{self._target.name} er endret etter at du lagret den sist. Velg hvor du vil lagre, så den ikke blir overskrevet.",
+            )
+            return self.save_as()
+        self.workspace.leaving.emit()
+        return self.save_to(self._target)
+
+    def save_as(self) -> bool:
         if not self.session:
             return False
         self.workspace.leaving.emit()
         old = self.session.path
-        suggestion = old.with_name(f"{old.stem}_redigert{old.suffix}")
+        suggestion = self._target or old.with_name(f"{old.stem}_redigert{old.suffix}")
         name, _ = QFileDialog.getSaveFileName(self.parent(), "Lagre som ny fil", str(suggestion), FILTER)
         return bool(name) and self.save_to(Path(name))
 
@@ -113,6 +146,7 @@ class Files(Module):
         except (SosiError, OSError) as error:
             self.error("Filen ble ikke lagret", str(error))
             return False
+        self._target, self._written = path, _stamp(path)
         self.workspace.actions_outdated.emit()
         self.workspace.message.emit(f"Lagret {path}")
         if path not in self._saved_to:
@@ -128,7 +162,7 @@ class Files(Module):
         answer = QMessageBox.question(
             self.parent(),
             "Endringer er ikke lagret",
-            "Vil du lagre endringene som en ny fil?",
+            f"Vil du lagre endringene i {self._target.name}?" if self._target else "Vil du lagre endringene som en ny fil?",
             buttons.Save | buttons.Discard | buttons.Cancel,
             buttons.Save,
         )
@@ -192,6 +226,14 @@ class Files(Module):
                 )
         except OSError as error:
             self.workspace.message.emit(f"Fremdriften ble ikke lagret: {error}")
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        about = path.stat()
+    except OSError:
+        return None
+    return about.st_mtime_ns, about.st_size
 
 
 def specification_for(document: Document, registry: Registry) -> Specification | None:

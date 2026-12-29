@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from qgis.core import QgsApplication
         from qgis.PyQt import sip
-        from qgis.PyQt.QtCore import Qt
+        from qgis.PyQt.QtCore import Qt, QTimer
     except ImportError as error:
         print(
             f"Feil: fant ikke QGIS for denne Python-versjonen ({error}).\n"
@@ -41,13 +41,22 @@ def main(argv: list[str] | None = None) -> int:
             QgsApplication.setAttribute(getattr(Qt, name))
     application = QgsApplication([], True)
     application.initQgis()
+    from .errors import ErrorCatcher
     from .window import Window
 
     window = Window(args.plugin)
     window.show()
-    if not window.offer_backups() and args.fil:
-        window.open(args.fil)
+    errors = ErrorCatcher(window, window.files.backup)
+    errors.install()
+
+    def begin() -> None:
+        if not window.offer_backups() and args.fil:
+            window.open(args.fil)
+
+    # Først når programmet er i gang blir en feil her meldt som de andre.
+    QTimer.singleShot(0, begin)
     code = application.exec()
+    errors.remove()
     # Kartet må bort før QGIS avsluttes, ellers kan programmet krasje på vei ut.
     window.dispose()
     sip.delete(window)
