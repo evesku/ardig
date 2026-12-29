@@ -16,7 +16,7 @@ from functools import partial
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QComboBox, QGridLayout, QLabel, QLineEdit, QWidget
 
-from ..details import CODE, DATE, kind_of, leaf, shown
+from ..details import CODE, DATE, NUMBER, kind_of, leaf, shown
 from ..rules import AllowedCombinations, Specification
 
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
@@ -26,11 +26,15 @@ DETAIL_TITLES = {
     "DATAFANGSTDATO": "Datafangst",
     "VERIFISERINGSDATO": "Verifisert",
     "DATAFANGSTMETODE": "Målemetode",
-    "NØYAKTIGHET": "Nøyaktighet, cm",
 }
-LABEL_WIDTH = 100
+LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
 MISSING = "Mangler"
+
+
+def with_code(name: str | None, code: str) -> str:
+    """Navnet med koden bak, som «Innmarksbeite (23)». Bare koden når den ikke har noe navn."""
+    return f"{name} ({code})" if name else code
 
 
 class Choice(QComboBox):
@@ -167,7 +171,7 @@ class PropertyEditor(QWidget):
             else:
                 # Tom, eller en verdi som finnes i filen uten å være lovlig her.
                 missing = "Flere verdier" if found and None not in found else "Velg …"
-                choice.setPlaceholderText(f"{self._name(name, value)} (ikke lovlig)" if value else missing)
+                choice.setPlaceholderText(f"{self._name(name, value)}, ikke lovlig" if value else missing)
                 choice.setCurrentIndex(-1)
 
     def _options(self, row: int) -> list[str]:
@@ -193,7 +197,7 @@ class PropertyEditor(QWidget):
             self.chosen.emit(new)
 
     def _name(self, name: str, value: str) -> str:
-        return self._codes.get(name, {}).get(value, value)
+        return with_code(self._codes.get(name, {}).get(value), value)
 
 
 class DetailEditor(QWidget):
@@ -240,11 +244,13 @@ class DetailEditor(QWidget):
             label.setObjectName("muted")
             label.setBuddy(field)
             field.setMinimumWidth(60)  # Ellers bestemmer den lengste koden hvor bredt panelet må være.
-            field.setToolTip(leaf(name).capitalize() + (", som 31.12.2026" if kind == DATE else ""))
+            field.setToolTip(leaf(name).capitalize() + (", som 31.12.2026" if kind == DATE else " i cm" if kind == NUMBER else ""))
             if kind == CODE:
                 field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 for code, text in specification.codes[leaf(name)].items():
-                    field.addItem(text, code)
+                    field.addItem(with_code(text, code), code)
+                # Listen som åpnes, skal ha plass til hele navnet og koden.
+                field.view().setMinimumWidth(field.view().sizeHintForColumn(0) + 24)
                 field.activated.connect(lambda _index, name=name, field=field: self.chosen.emit(name, field.currentData()))
             else:
                 field.written.connect(partial(self.chosen.emit, name))
@@ -259,6 +265,8 @@ class DetailEditor(QWidget):
         # En eldre fil kan ha koder som ikke er i listen lenger.
         unknown = f"{value} (ikke i kodelisten)" if value else MISSING
         field.setPlaceholderText("Flere verdier" if value is None else unknown)
+        title = field.toolTip().partition(":")[0]
+        field.setToolTip(f"{title}: {field.currentText()}" if field.currentText() else title)
 
     def commit(self) -> None:
         """Send det brukeren holder på å skrive."""

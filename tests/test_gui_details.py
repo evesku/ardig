@@ -26,7 +26,7 @@ def field(window, name):
 
 def pick(window, name, text):
     choice = field(window, name)
-    index = choice.findText(text)
+    index = choice.findText(f"{text} (", Qt.MatchFlag.MatchStartsWith)
     assert index >= 0
     choice.setCurrentIndex(index)
     choice.activated.emit(index)
@@ -56,7 +56,7 @@ def test_surface_properties_are_in_the_same_menu(opened):
     assert field(opened, "DATAFANGSTDATO").text() == "01.06.2020" and opened.canvas.hasFocus()
     assert message(opened) == "Flate 5 er endret: Datafangstdato 1.6.2020"
     opened.undo()
-    assert field(opened, "DATAFANGSTDATO").text() == "" and field(opened, "OPPHAV").currentText() == "NIBIO"
+    assert field(opened, "DATAFANGSTDATO").text() == "" and field(opened, "OPPHAV").currentText() == "NIBIO (nibio)"
 
 
 def test_a_photo_date_does_not_change_the_other_properties(opened):
