@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .evaluation import evaluate, run_tool
 from .extensions import ExtensionError, Registry, Tool, load_registry
-from .faults import TOLERANCE, find_faults
+from .faults import NEARBY, TOLERANCE, find_faults
 from .rules import SpecError
 from .sosi import Document, SosiError
 from .topology import EditRejected
@@ -69,6 +69,9 @@ def _parser(common: argparse.ArgumentParser, registry: Registry) -> argparse.Arg
     topology.add_argument("fil", type=Path)
     topology.add_argument(
         "--toleranse", type=_metres, default=TOLERANCE, metavar="METER", help="hvor stor en glippe kan være"
+    )
+    topology.add_argument(
+        "--tett", type=_metres, default=NEARBY, metavar="METER", help="punkt som er nærmere hverandre enn dette, meldes"
     )
     for tool in registry.tools.values():
         _add_tool(commands, tool, specifications)
@@ -192,7 +195,7 @@ def _control(args: argparse.Namespace, registry: Registry) -> int:
 
 def _topology(args: argparse.Namespace) -> int:
     document = Document.read(args.fil)
-    faults = find_faults(document, args.toleranse)
+    faults = find_faults(document, args.toleranse, args.tett)
     print(f"Feil i topologien: {len(faults)}")
     for fault in faults:
         north, east = document.to_world(fault.ne)

@@ -13,16 +13,20 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from math import dist
+from math import acos, degrees, dist
 
 from .form import _areas, _cuts, _Finder, _inside, _size
-from .repair import DELETE, DOUBLE, END, INSIDE, LOOSEN, NODE, PIECE, REPEATS, Step
+from .repair import DELETE, DOUBLE, END, INSIDE, LEGAL, LOOSEN, NODE, PIECE, REPEATS, SNAP, Step
 from .sosi import Document, Group, SosiError, unquote
 from .split import _Cut, _cycles, _double_area, _Editor, _interior_point, _joined, _Part, _properties, _without_repeats
-from .topology import CURVES, NE, _Ring, _touch, check_surface, is_area_point, ring_coordinates
+from .topology import CURVES, LEGAL_END, NE, _Ring, _touch, check_surface, is_area_point, ring_coordinates
 
 TOLERANCE = Decimal(1)
 """Hvor langt fra en annen grense en løs ende kan ligge for å bli knyttet til den, i meter."""
+NEARBY = Decimal("0.10")
+"""To punkt på en grense som er nærmere hverandre enn dette, meldes. I meter."""
+SPIKE_ANGLE = 10
+"""En grense som snur skarpere enn dette i et punkt, går ut i en spiss. I grader."""
 SMALL = 10
 """Et område uten punkt som er mindre enn dette, er en rest mellom to grenser. I kvadratmeter."""
 CHOICES = 5
@@ -41,6 +45,8 @@ MISSING_NODE = Kind("Mangler knutepunkt", "En grense treffer en annen midt på, 
 GAP = Kind("Glippe", "Enden på en grense når nesten bort til en annen")
 OVERSHOOT = Kind("Stikker forbi", "Enden på en grense går litt forbi den den møter")
 LOOSE = Kind("Løs ende", "Grensen slutter uten å møte en annen")
+SPIKE = Kind("Spiss", "Grensen går ut i en spiss og tilbake")
+CLOSE = Kind("Tette punkt", "To punkt på en grense ligger svært nær hverandre")
 OVERLAP = Kind("Dobbel grense", "To grenser ligger oppå hverandre")
 REPEATED = Kind("Gjentatte punkt", "Det samme punktet står flere ganger etter hverandre")
 EMPTY = Kind("Grense uten lengde", "Alle punktene på grensen ligger på samme sted")
@@ -53,7 +59,7 @@ SHARED = Kind("Flater overlapper", "To flater bruker den samme siden av en grens
 SURFACE = Kind("Feil i flate", "Avgrensningen eller representasjonspunktet til flaten er feil")
 
 KINDS = (
-    OVERSHOOT, GAP, CROSSING, MISSING_NODE, LOOSE, OVERLAP, REPEATED, EMPTY,
+    OVERSHOOT, GAP, CROSSING, MISSING_NODE, LOOSE, SPIKE, CLOSE, OVERLAP, REPEATED, EMPTY,
     SLIVER, SAME_SIDE, SURFACE, SHARED, MANY_POINTS, LOST_POINT, NO_POINT,
 )  # fmt: skip
 """Rekkefølgen feilene bør rettes i. Grensene kommer før områdene, for de avgjør hvilke områder det blir."""
@@ -82,22 +88,26 @@ class Fault:
         return self.fixes[0] if self.fixes and self.fixes[0].safe else None
 
 
-def find_faults(document: Document, tolerance: Decimal | float = TOLERANCE) -> list[Fault]:
+def find_faults(
+    document: Document, tolerance: Decimal | float = TOLERANCE, nearby: Decimal | float = NEARBY
+) -> list[Fault]:
     """Alle feilene, i den rekkefølgen de bør rettes, og fra nord mot sør."""
-    faults = _Search(document, Decimal(str(tolerance))).run()
+    faults = _Search(document, Decimal(str(tolerance)), Decimal(str(nearby))).run()
     order = {kind: number for number, kind in enumerate(KINDS)}
     return sorted(faults, key=lambda fault: (order[fault.kind], -fault.ne[0], fault.ne[1]))
 
 
 class _Search:
-    def __init__(self, document: Document, tolerance: Decimal):
+    def __init__(self, document: Document, tolerance: Decimal, nearby: Decimal):
         self._document = document
+        self._nearby = float(nearby / document.unit)
         self._reach = float(tolerance / document.unit)
         self._used = document.surfaces_by_curve
         self._faults: list[Fault] = []
 
     def run(self) -> list[Fault]:
         curves = self._read_curves()
+        self._shapes(curves)
         self._cut(curves)
         self._edges_of_pieces()
         self._ends()
@@ -113,6 +123,8 @@ class _Search:
 
     def _read_curves(self) -> dict[int, Group]:
         curves = {}
+        self._legal: set[NE] = set()
+        """Endene som er merket som lovlige løse ender."""
         for group in self._document.groups:
             if group.name not in CURVES or group.serial is None or not group.coordinates:
                 continue
@@ -124,6 +136,7 @@ class _Search:
                 )
                 continue
             curves[group.serial] = group
+            self._legal |= {p.ne for p in (group.points[0], group.points[-1]) if p.kp == LEGAL_END}
             if repeated := [a for a, b in zip(points, points[1:]) if a == b]:
                 self._add(
                     REPEATED,
@@ -132,6 +145,42 @@ class _Search:
                     [Fix("Fjern gjentakelsene", (Step(REPEATS, (group.serial,)),), True)],
                 )
         return curves
+
+    def _shapes(self, curves: Mapping[int, Group]) -> None:
+        """Punkt som ligger tett, og spisser."""
+        uses: dict[NE, int] = {}
+        ends: set[NE] = set()
+        for curve in curves.values():
+            ends |= {curve.coordinates[0], curve.coordinates[-1]}
+            for ne in _without_repeats(curve.coordinates):
+                uses[ne] = uses.get(ne, 0) + 1
+        nodes = ends | {ne for ne, count in uses.items() if count > 1}
+        seen: set[frozenset[NE]] = set()
+        for serial, curve in curves.items():
+            points = _without_repeats(curve.coordinates)
+            for a, b in zip(points, points[1:]):
+                pair = frozenset((a, b))
+                # En løs ende hører til glippene og endene som stikker forbi.
+                if pair in seen or dist(a, b) > self._nearby or any(p in ends and uses[p] == 1 for p in pair):
+                    continue
+                seen.add(pair)
+                keep, drop = (b, a) if (b in nodes, uses[b]) > (a in nodes, uses[a]) else (a, b)
+                both = keep in nodes and drop in nodes
+                if both:
+                    fixes = [
+                        Fix(f"Samle i punktet mot {way}", (Step(SNAP, (*to, *other)), Step(NODE, to)))
+                        for way, to, other in ((_heading(a, b), a, b), (_heading(b, a), b, a))
+                    ]
+                else:
+                    fixes = [Fix("Fjern det ene punktet", (Step(SNAP, (*keep, *drop)),), True)]
+                what = "To knutepunkt" if both else "To punkt"
+                message = f"{what} på grense {serial} ligger {self._metres(dist(a, b))} fra hverandre"
+                self._add(CLOSE, keep, message, fixes, [points])
+            for a, p, b in zip(points, points[1:], points[2:]):
+                if p in nodes or min(dist(a, p), dist(p, b)) <= self._nearby or _angle(a, p, b) >= SPIKE_ANGLE:
+                    continue
+                fix = Fix("Fjern spissen", (Step(SNAP, (*a, *p)),), True)
+                self._add(SPIKE, p, f"Grense {serial} går ut i en spiss", [fix], [(a, p, b)])
 
     def _cut(self, curves: Mapping[int, Group]) -> None:
         """Del grensene der de møtes, og meld stedene som mangler et knutepunkt."""
@@ -197,7 +246,11 @@ class _Search:
         self._meeting: dict[NE, int] = {}
         for points in self._edges.values():
             self._meeting[points[0]] = self._meeting.get(points[0], 0) + 1
-        ends = [edge for edge, points in self._edges.items() if self._meeting[points[0]] == 1]
+        ends = [
+            edge
+            for edge, points in self._edges.items()
+            if self._meeting[points[0]] == 1 and points[0] not in self._legal
+        ]
         if not ends:
             return
         boxes = _Boxes(self._pieces, self._edges, self._reach)
@@ -251,7 +304,12 @@ class _Search:
                 done.add(other)
             text = "møter ingen andre grenser" if alone else "har en løs ende"
             fixes = self._removal(abs(edge), f"Slett den løse delen ({self._length(points)})")
+            fixes.append(self._accept(serial, end))
             self._add(LOOSE, end, f"Grense {serial} {text}", fixes, [points])
+
+    def _accept(self, serial: int, end: NE) -> Fix:
+        last = int(self._document.by_serial[serial].coordinates[0] != end)
+        return Fix("Merk enden som lovlig (KP 999)", (Step(LEGAL, (serial, last)),))
 
     def _target(self, edge: int, boxes: _Boxes) -> NE | None:
         """Stedet en løs ende bør knyttes til. Et punkt som finnes, går foran et nytt midt på en grense."""
@@ -497,6 +555,50 @@ class _Search:
         return f"{metres:.{0 if metres >= 10 else 2}f} m".replace(".", ",")
 
 
+def join_ends(document: Document, place: tuple[float, float], reach: Decimal | float = TOLERANCE) -> list[Step]:
+    """Stegene som knytter sammen de løse endene innenfor avstanden fra stedet, i filens enheter.
+
+    Endene flyttes til et knutepunkt som finnes der, ellers til et punkt, en grense eller midt
+    mellom dem. Gir SosiError når det ikke er noe å knytte sammen.
+    """
+    radius = float(Decimal(str(reach)) / document.unit)
+    curves = [
+        group
+        for group in document.groups
+        if group.name in CURVES and group.serial is not None and len(set(group.coordinates)) > 1
+    ]
+    uses: dict[NE, int] = {}
+    for curve in curves:
+        for ne in _without_repeats(curve.coordinates):
+            uses[ne] = uses.get(ne, 0) + 1
+    loose = [
+        (curve, last, curve.coordinates[-last])
+        for curve in curves
+        for last in (0, 1)
+        if uses[curve.coordinates[-last]] == 1 and dist(curve.coordinates[-last], place) <= radius
+    ]
+    if not loose:
+        raise SosiError(f"Ingen løse ender innenfor {str(reach).replace('.', ',')} m")
+    joined = {curve.serial for curve, _, _ in loose}
+    others = [curve for curve in curves if curve.serial not in joined]
+    vertices = [ne for curve in others for ne in curve.coordinates if dist(ne, place) <= radius]
+    if vertices:
+        target = min(vertices, key=lambda ne: (uses[ne] < 2, dist(ne, place)))
+    else:
+        ends = [ne for _, _, ne in loose]
+        middle = sum(n for n, _ in ends) / len(ends), sum(e for _, e in ends) / len(ends)
+        feet = [_closest(middle, a, b) for curve in others for a, b in zip(curve.coordinates, curve.coordinates[1:])]
+        foot = min(feet, key=lambda p: dist(p, middle), default=None)
+        if foot and dist(foot, middle) <= radius:
+            target = round(foot[0]), round(foot[1])
+        elif len(ends) > 1:
+            target = round(middle[0]), round(middle[1])
+        else:
+            raise SosiError("Det er bare én løs ende her, og ingen grense å knytte den til")
+    steps = [Step(END, (curve.serial, last, *target)) for curve, last, ne in loose]
+    return [*steps, Step(NODE, target)]
+
+
 def _junctions(curves: Mapping[int, Group], cuts: Mapping[int, set[_Cut]]) -> dict[int, set[_Cut]]:
     """Kuttene uten dem der to grenser bare følger hverandre gjennom et punkt. Da er det én dobbel grense, ikke mange."""
     ends = {ne for curve in curves.values() for ne in (curve.coordinates[0], curve.coordinates[-1])} if cuts else set()
@@ -514,6 +616,21 @@ def _junctions(curves: Mapping[int, Group], cuts: Mapping[int, set[_Cut]]) -> di
         for serial, found in cuts.items()
     }
     return {serial: found for serial, found in kept.items() if found}
+
+
+def _angle(a: NE, p: NE, b: NE) -> float:
+    """Vinkelen i p mellom linjene til a og b, i grader."""
+    first, second = (a[0] - p[0], a[1] - p[1]), (b[0] - p[0], b[1] - p[1])
+    cosine = (first[0] * second[0] + first[1] * second[1]) / (dist(a, p) * dist(b, p))
+    return degrees(acos(max(-1.0, min(1.0, cosine))))
+
+
+def _heading(to: NE, other: NE) -> str:
+    """Himmelretningen punktet ``to`` ligger i, sett fra det andre."""
+    north, east = to[0] - other[0], to[1] - other[1]
+    if abs(north) >= abs(east):
+        return "nord" if north > 0 else "sør"
+    return "øst" if east > 0 else "vest"
 
 
 class _Boxes:

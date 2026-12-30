@@ -36,6 +36,7 @@ from .split import (
 )
 from .topology import (
     CURVES,
+    LEGAL_END,
     NE,
     Problem,
     _on_segment,
@@ -91,7 +92,8 @@ def form_surfaces(document: Document) -> FormResult:
         cutter.cut(serial, sorted(found, key=lambda cut: (cut.index, cut.along)))
     pieces = [part for serial in curves for part in cutter.refs((serial,))]
     edges, places = _unique(document, {piece: _without_repeats(cutter.coordinates(piece)) for piece in pieces})
-    places += _loose_ends(edges)
+    legal = {p.ne for curve in curves.values() for p in (curve.points[0], curve.points[-1]) if p.kp == LEGAL_END}
+    places += [place for place in _loose_ends(edges) if place.ne not in legal]
     areas = _areas(edges)
 
     inside: dict[int, list[Group]] = {}

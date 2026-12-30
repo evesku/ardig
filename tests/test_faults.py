@@ -256,3 +256,73 @@ def test_command_line_lists_faults_and_repairs_them(tmp_path, capsys):
     assert main(["topologi", str(new)]) == 0
     with pytest.raises(SystemExit):
         main(["rett-topologi", str(path), str(new), "--retting", "tull:1"])
+
+
+def test_vertices_close_together_are_one_too_many():
+    # Et ekstra punkt 4 cm fra det forrige, midt på den midterste grensen.
+    doc = document(FRAME, curve(2, (0, 10000), (5000, 10000), (5004, 10000), (10000, 10000)), *HALVES)
+    fault = next(fault for fault in find_faults(doc) if fault.kind is f.CLOSE)
+    assert fault.message == "To punkt på grense 2 ligger 0,04 m fra hverandre" and fault.safe
+    assert f.CLOSE not in [fault.kind for fault in find_faults(doc, 1, 0.03)]
+    after = fixed(doc, kind=f.CLOSE)
+    assert after.by_serial[2].coordinates == ((0, 10000), (5000, 10000), (10000, 10000))
+
+
+def test_nodes_close_together_are_gathered_at_one_of_them():
+    # To grenser møter rammen 5 cm fra hverandre.
+    doc = form_surfaces(
+        document(
+            FRAME,
+            curve(2, (0, 10000), (5000, 10000), (5000, 0)),
+            curve(3, (5000, 10000), (5005, 10000), (5005, 20000)),
+            curve(4, (5005, 10000), (10000, 10000)),
+            point(10, 2000, 5000),
+            point(11, 8000, 5000),
+            point(12, 2000, 15000),
+            point(13, 8000, 15000),
+        )
+    )
+    assert len(doc.formed) == 4
+    fault = next(fault for fault in find_faults(doc.document) if fault.kind is f.CLOSE)
+    assert fault.safe is None and [fix.label for fix in fault.fixes] == ["Samle i punktet mot sør", "Samle i punktet mot nord"]
+    after = fixed(doc.document, kind=f.CLOSE)
+    assert kinds(after) == [] and not check(after)
+    assert len([group for group in after.groups if group.name == "KURVE"]) == len(
+        [group for group in doc.document.groups if group.name == "KURVE"]
+    ) - 1
+
+
+def test_spike_is_removed():
+    doc = document(FRAME, curve(2, (0, 10000), (5000, 10000), (5000, 13000), (5050, 10000), (10000, 10000)), *HALVES)
+    fault = next(fault for fault in find_faults(doc) if fault.kind is f.SPIKE)
+    assert fault.message == "Grense 2 går ut i en spiss" and fault.safe
+    after = fixed(doc, kind=f.SPIKE)
+    assert after.by_serial[2].coordinates == ((0, 10000), (5000, 10000), (5050, 10000), (10000, 10000))
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_loose_end_can_be_accepted_and_is_not_reported_again(eol):
+    doc = Document(document(FRAME, curve(2, (0, 10000), (5000, 10000))).text.replace("\n", eol))
+    fault = next(fault for fault in find_faults(doc) if fault.kind is f.LOOSE)
+    assert fault.fixes[-1].label == "Merk enden som lovlig (KP 999)" and not fault.fixes[-1].safe
+    after = fixed(doc, len(fault.fixes) - 1, kind=f.LOOSE)
+    assert after.by_serial[2].points[-1].kp == 999 and f.LOOSE not in kinds(after)
+    # Knyttes den sammen likevel, er den ikke løs lenger.
+    joined = apply_steps(after, [Step("ende", (2, 1, 10000, 10000))])
+    assert joined.by_serial[2].points[-1].kp == 1
+
+
+def test_loose_ends_are_joined_where_the_user_points():
+    doc = document(curve(1, (0, 0), (0, 4900)), curve(2, (60, 5000), (5000, 5000)))
+    after = apply_steps(doc, f.join_ends(doc, (20, 4950), 1))
+    assert after.by_serial[1].coordinates[-1] == after.by_serial[2].coordinates[0] == (30, 4950)
+    with pytest.raises(SosiError, match="Ingen løse ender"):
+        f.join_ends(doc, (8000, 8000), 1)
+    with pytest.raises(SosiError, match="bare én løs ende"):
+        f.join_ends(doc, (0, 0), 1)
+    # En grense som går forbi, tar imot enden.
+    across = document(curve(1, (0, 0), (0, 4900)), curve(2, (-5000, 4960), (5000, 4960)))
+    joined = apply_steps(across, f.join_ends(across, (0, 4900), 1))
+    assert joined.by_serial[1].coordinates[-1] == (0, 4960) and (0, 4960) in [
+        curve.coordinates[0] for curve in joined.groups if curve.name == "KURVE"
+    ]

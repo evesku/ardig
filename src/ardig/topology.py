@@ -27,6 +27,8 @@ POINTS = {"PUNKT", "SYMBOL", "TEKST"}
 UNSUPPORTED_CURVES = {"BUE", "BUEP", "SIRKEL", "SIRKELP", "KLOTOIDE", "BEZIER", "TRASE", "SVERM"}
 
 NE = tuple[int, int]
+LEGAL_END = 999
+"""KP-verdien FYSAK gir en løs ende som er lovlig."""
 
 
 @dataclass(frozen=True)

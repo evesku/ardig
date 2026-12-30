@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from .copying import copy_properties
 from .extensions import Parameter, Registry, Tool, ToolResult
 from .details import add_property, edit_properties, set_details
+from .faults import join_ends
 from .form import dissolve_surfaces, form_surface, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
@@ -183,6 +184,17 @@ def register(registry: Registry) -> None:
             "gjør valgte flater om til punkt",
             dissolve_some,
             (Parameter("flate", int, "serienumrene til flatene", count=None),),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "knytt",
+            "knytt sammen de løse endene nær et sted",
+            join,
+            (
+                Parameter("sted", number, "stedet", count=2, labels=("NORD", "ØST")),
+                Parameter("avstand", number, "hvor langt fra stedet endene kan ligge, i meter"),
+            ),
         )
     )
     registry.add_tool(
@@ -383,6 +395,13 @@ def form_one(document: Document, sted: list[Decimal]) -> ToolResult:
 def dissolve_some(document: Document, flate: list[int]) -> ToolResult:
     result, serials = dissolve_surfaces(document, set(flate))
     return ToolResult(result, (f"Flate {_list(serials)} er gjort om til punkt",))
+
+
+def join(document: Document, sted: list[Decimal], avstand: Decimal) -> ToolResult:
+    north, east = document.from_world(*sted)
+    steps = join_ends(document, (north, east), avstand)
+    count = len(steps) - 1
+    return ToolResult(apply_steps(document, steps), (f"Knyttet sammen {count} {'ende' if count == 1 else 'ender'}",))
 
 
 def repair(document: Document, retting: list[Step]) -> ToolResult:

@@ -18,12 +18,13 @@ from .form import _as_point
 from .loose import delete_objects
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group
 from .split import _around, _Cut, _dot, _Editor, _near_segment, _properties
-from .topology import CURVES, NE, EditRejected, _on_segment, check_surface
+from .topology import CURVES, LEGAL_END, NE, EditRejected, _on_segment, check_surface
 
 NODE, END, DELETE, PIECE = "knutepunkt", "ende", "slett", "del"
 DOUBLE, REPEATS, INSIDE, LOOSEN = "dobbel", "gjentatt", "flatepunkt", "løsne"
+SNAP, LEGAL = "samle", "lovlig"
 
-COUNTS = {NODE: 2, END: 4, DELETE: 1, PIECE: 6, DOUBLE: 5, REPEATS: 1, INSIDE: 3, LOOSEN: 1}
+COUNTS = {NODE: 2, END: 4, DELETE: 1, PIECE: 6, DOUBLE: 5, REPEATS: 1, INSIDE: 3, LOOSEN: 1, SNAP: 4, LEGAL: 2}
 """Hvor mange tall hvert steg har."""
 
 
@@ -40,6 +41,8 @@ class Step:
     gjentatt        grense                      fjern punkt som står to ganger etter hverandre
     flatepunkt      flate nord øst              flytt representasjonspunktet
     løsne           flate                       gjør flaten om til punkt
+    samle           til, fra et sted            flytt alle punkt på det andre stedet til det første
+    lovlig          grense 0/1                  merk starten (0) eller slutten (1) som en lovlig løs ende
     ==============  ==========================  ==============================================
     """
 
@@ -109,6 +112,9 @@ def _node(document: Document, *place: int) -> Document:
 def _move_end(document: Document, serial: int, last: int, *to: int) -> Document:
     curve = _curve(document, serial)
     number = len(curve.points) - 1 if last else 0
+    if curve.points[number].kp == LEGAL_END:  # Den er ikke løs lenger.
+        document = _set_kp(document, curve, number, 1)
+        curve = _curve(document, serial)
     point = curve.points[number]
     stop, _, has_kp = _around(curve, number)
     text = curve.text[:stop] + ("" if has_kp else " ...KP 1") + curve.text[stop:]
@@ -130,6 +136,49 @@ def _resume(text: str, number: int) -> str:
         return text
     eol = "\r\n" if "\r\n" in text else "\n"
     return f"{text[:after]}..NØ{eol}{text[after:]}"
+
+
+def _set_kp(document: Document, curve: Group, number: int, value: int) -> Document:
+    point = curve.points[number]
+    stop, _, has_kp = _around(curve, number)
+    index = document.groups.index(curve)
+    if has_kp:
+        start = point.e_token.end
+        rows = re.sub(r"(\.\.\.KP[ \t]+)\d+", rf"\g<1>{value}", curve.text[start:stop], count=1, flags=re.IGNORECASE)
+        return document.rewrite({index: curve.text[:start] + rows + curve.text[stop:]})
+    text = f"{curve.text[:stop]} ...KP {value}{curve.text[stop:]}"
+    return document.rewrite({index: _resume(text, number)})
+
+
+def _legal(document: Document, serial: int, last: int) -> Document:
+    curve = _curve(document, serial)
+    return _set_kp(document, curve, len(curve.points) - 1 if last else 0, LEGAL_END)
+
+
+def _snap(document: Document, *numbers: int) -> Document:
+    to, place = numbers[:2], numbers[2:]
+    moved = [curve.serial for curve in _curves_at(document, place) if place in curve.coordinates]
+    if not moved:
+        raise SosiError("Punktet finnes ikke lenger")
+    for serial in moved:
+        curve = document.by_serial[serial]
+        changes = [
+            change
+            for point in curve.points
+            if point.ne == place
+            for change in ((point.n_token, str(to[0])), (point.e_token, str(to[1])))
+        ]
+        document = document.replace({document.groups.index(curve): changes})
+        points = document.by_serial[serial].coordinates
+        if len(set(points)) < 2:
+            # Ingenting igjen av grensen, så flatene slipper den.
+            editor = _Editor(document)
+            editor._parts[serial] = ()
+            editor.remove(serial)
+            document = editor.finish()
+        elif any(a == b for a, b in zip(points, points[1:])):
+            document = _remove_repeats(document, serial)
+    return document
 
 
 def _delete(document: Document, serial: int) -> Document:
@@ -275,6 +324,8 @@ _STEPS = {
     REPEATS: _remove_repeats,
     INSIDE: _move_inside,
     LOOSEN: _loosen,
+    SNAP: _snap,
+    LEGAL: _legal,
 }
 
 
