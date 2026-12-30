@@ -84,6 +84,8 @@ class BackgroundPanel(QWidget):
     changed = pyqtSignal()
     file_toggled = pyqtSignal(bool)
     """Om filen som er åpen, skal vises."""
+    file_chosen = pyqtSignal(object)
+    """Stien til SOSI-filen brukeren vil digitalisere i."""
     message = pyqtSignal(str)
 
     def __init__(self, canvas: QgsMapCanvas):
@@ -116,6 +118,11 @@ class BackgroundPanel(QWidget):
         self._geoid = QPushButton("GeoID …")
         self._geoid.setToolTip("Innlogging for Norge i bilder")
         self._geoid.clicked.connect(self.log_in)
+        self._digitise = QPushButton("Bruk som digitaliseringsfil")
+        self._digitise.setToolTip(
+            "Digitaliser i SOSI-filen som er valgt i listen. Filen du jobber i nå, blir støttelag i stedet"
+        )
+        self._digitise.clicked.connect(lambda: self.file_chosen.emit(Path(self._current().uri)))
         settings = QgsSettings()
         self._opacity = _slider(settings.value(OPACITY, 40, type=int))
         self._opacity.valueChanged.connect(self._opacity_changed)
@@ -126,6 +133,7 @@ class BackgroundPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
         layout.addWidget(self._list)
+        layout.addWidget(self._digitise)
         for widgets in ((self._add_file, self._add), (self._style, self._remove, self._geoid)):
             row = QHBoxLayout()
             for widget in widgets:
@@ -261,9 +269,9 @@ class BackgroundPanel(QWidget):
         self.close_layers()
         self.name_file(name)
         self._system = system
-        self._refresh()
         if system.isValid():
             self._load_checked()
+        self._refresh()
         self.changed.emit()
 
     def log_in(self) -> bool:
@@ -375,6 +383,20 @@ class BackgroundPanel(QWidget):
                 self._list.setCurrentRow(row)
                 item.setCheckState(Qt.CheckState.Checked)
 
+    def swap_file(self, path: Path, before: Path) -> None:
+        """Ta støttelaget ``path`` ut av listen, og sett inn filen det ble jobbet i på plassen."""
+        sources = [source for source, _ in self._sources()]
+        chosen = next(source for source in sources if source.provider == "sosi" and Path(source.uri) == path)
+        row = sources.index(chosen)
+        self._list.blockSignals(True)
+        self._list.takeItem(row)
+        if not any(source.provider == "sosi" and Path(source.uri) == before for source in sources):
+            self._insert(row, Source(before.stem, str(before), "sosi", chosen.color), True)
+        self._list.setCurrentRow(row)  # Da bytter et nytt trykk tilbake.
+        self._list.blockSignals(False)
+        self._loaded.pop(chosen, None)
+        self._remember()
+
     def edit_style(self) -> None:
         """Vis dialogen for symboler fra QGIS, og husk valget til neste gang."""
         source = self._current()
@@ -416,7 +438,7 @@ class BackgroundPanel(QWidget):
             item.setFont(font)
             item.setText(NO_FILE)
             item.setToolTip(
-                "Filen du jobber i. Dra lag over den for å vise dem oppå flatene, og under for å vise dem bak"
+                "Digitaliseringsfilen, som du jobber i. Dra lag over den for å vise dem oppå flatene, og under for å vise dem bak"
             )
             visible = True
         item.setFlags(flags | Qt.ItemFlag.ItemIsUserCheckable)
@@ -569,6 +591,7 @@ class BackgroundPanel(QWidget):
         for widget in (self._list, self._add_file, self._add, self._geoid, self._opacity):
             widget.setEnabled(ready)
         self._remove.setEnabled(ready and source is not None and bool(source.uri))
+        self._digitise.setEnabled(ready and source is not None and source.provider == "sosi")
         loaded = self._loaded.get(source)
         self._style.setEnabled(isinstance(loaded, Support) and isinstance(loaded.main, QgsVectorLayer))
         self._layer_opacity.setEnabled(loaded is not None)
