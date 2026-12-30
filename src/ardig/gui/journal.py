@@ -39,7 +39,7 @@ CRASHES = (
     "The Wayland connection experienced a fatal error",
 )
 """Det Python og Qt skriver når programmet ikke kan fortsette."""
-SECRET = re.compile(r"(?i)((?:token|gkt|password|passord|pwd|api_?key|authcfg)(?:=|%3D)|bearer\s+|://[^/\s:@]*:)[^&\s'\"@]+")
+SECRET = re.compile(r"(?i)((?:token|gkt|password|passord|pwd|api_?key|authcfg)(?:=|%3D)|bearer(?:\s|%20)+|://[^/\s:@]*:)[^&\s'\"@]+")
 
 
 def folder() -> Path:

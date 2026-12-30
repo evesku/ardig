@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from qgis.core import QgsProject
+from qgis.core import Qgis, QgsProject
 from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (
@@ -82,6 +82,11 @@ class Window(QMainWindow):
         # Bakgrunnskartet skal ikke hentes på nytt når en grense flyttes.
         self.canvas.setCachingEnabled(True)
         self.canvas.setParallelRenderingEnabled(True)
+        # Uten dette kan QGIS krasje mens fliser fra Norge i bilder hentes: for å vise et halvferdig
+        # bakgrunnskart tegner WMS-leseren laget på nytt midt i behandlingen av et svar, og neste svar
+        # kan da bli behandlet inni det forrige. Kopiene 3D tegner med, arver valget.
+        flags = self.canvas.mapSettings().flags() & ~Qgis.MapSettingsFlag.RenderPartialOutput
+        self.canvas.setMapSettingsFlags(flags)
         self._redrawing = Redrawing(self.canvas)
         self.resize(1280, 820)
 
