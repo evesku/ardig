@@ -7,11 +7,14 @@ egenskaper. Områdene som ikke har nøyaktig ett punkt blir stående, og meldes 
 stedet, så de kan rettes før flatene dannes på nytt.
 
 Når flatene fjernes, blir hver av dem til punktet sitt igjen. Grensene er urørt.
+
+Begge deler kan også gjøres for ett sted om gangen. Da deles bare grensene rundt
+det området, og resten av filen står som den er.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -133,17 +136,78 @@ def form_surfaces(document: Document) -> FormResult:
     return FormResult(result, tuple(sorted(chosen)), tuple(sorted(cuts)), tuple(places))
 
 
-def dissolve_surfaces(document: Document) -> tuple[Document, tuple[int, ...]]:
-    """Gjør flatene om til punkt med de samme egenskapene, og gi serienumrene deres. Grensene er urørt."""
+def form_surface(document: Document, place: NE) -> tuple[Document, int, tuple[int, ...]]:
+    """Dann flaten rundt ett sted, av punktet i området.
+
+    Gir det nye dokumentet, serienummeret til flaten og serienumrene til grensene
+    som ble delt. Gir SosiError med hva som må rettes når flaten ikke kan dannes.
+    """
+    curves = {
+        group.serial: group
+        for group in document.groups
+        if group.name in CURVES and group.serial is not None and len(set(group.coordinates)) > 1
+    }
+    if not curves:
+        raise SosiError("Filen har ingen grenser")
+    cuts = _cuts(curves)
+
+    def divide(serials: Iterable[int]) -> tuple[_Editor, list[_Part]]:
+        editor = _Editor(document)
+        for serial in cuts:
+            if serial in serials:
+                editor.cut(serial, sorted(cuts[serial], key=lambda cut: (cut.index, cut.along)))
+        pieces = [part for serial in curves if serial in serials for part in editor.refs((serial,))]
+        edges, _ = _unique(document, {piece: _without_repeats(editor.coordinates(piece)) for piece in pieces})
+        return editor, _areas(edges)
+
+    # Først alle grensene, for å finne området. Så bare de rundt det, så ingen andre blir delt.
+    editor, areas = divide(curves)
+    if (number := _Finder(areas)(place)) is None:
+        raise SosiError("Stedet ligger ikke inne i et lukket område")
+    sides = {abs(edge) for ring in areas[number].rings for edge in ring}
+    around = {serial for serial in curves if sides & {abs(part) for part in editor.refs((serial,))}}
+    editor, areas = divide(around)
+    find = _Finder(areas)
+    number = find(place)
+    part = areas[number]
+
+    if any(group.name == "FLATE" and any(find(ne) == number for ne in group.coordinates) for group in document.groups):
+        raise SosiError("Området er allerede en flate")
+    found = [
+        group
+        for group in document.groups
+        if is_area_point(group) and len(group.coordinates) == 1 and find(group.coordinates[0]) == number
+    ]
+    if not found:
+        raise SosiError(f"Området på {_size(document, part)} mangler punkt")
+    if len(found) > 1:
+        names = ", ".join(str(group.serial) for group in found)
+        raise SosiError(f"Området har {len(found)} punkt: {names}")
+    serial = found[0].serial
+
+    result = _convert(editor.finish(), {serial: (found[0], part)}, editor)
+    index = next(i for i, group in enumerate(result.groups) if group.serial == serial)
+    if problems := check_surface(result, index):
+        raise SosiError(f"{found[0]}: {problems[0].message}")
+    return result, serial, tuple(sorted(around & set(cuts)))
+
+
+def dissolve_surfaces(
+    document: Document, serials: Collection[int] | None = None
+) -> tuple[Document, tuple[int, ...]]:
+    """Gjør flatene om til punkt med de samme egenskapene, og gi serienumrene deres. Grensene er urørt.
+
+    Uten ``serials`` gjelder det alle flatene.
+    """
     texts: dict[int, str] = {}
     for index, group in enumerate(document.groups):
-        if group.name != "FLATE":
+        if group.name != "FLATE" or (serials is not None and group.serial not in serials):
             continue
         if len(group.points) != 1:
             raise SosiError(f"{group} har {len(group.points)} representasjonspunkt, skal ha ett")
         texts[index] = _as_point(group)
     if not texts:
-        raise SosiError("Filen har ingen flater")
+        raise SosiError("Filen har ingen flater" if serials is None else "Velg en flate først")
     serials = tuple(document.groups[index].serial for index in texts)
     return document.rewrite(texts, converted=True), serials
 

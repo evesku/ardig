@@ -14,7 +14,7 @@ from qgis.core import Qgis, QgsApplication  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 
-from ardig.gui import journal  # noqa: E402
+from ardig.gui import journal, native  # noqa: E402
 from ardig.gui.trail import Trail  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -82,6 +82,39 @@ def test_a_crash_leaves_the_place_in_the_code(tmp_path, action):
     assert "krasjet" in crashed.read_text("utf-8", "replace").splitlines()[-1]
     assert "Vinduet lukkes" in text and f"{journal.END}avsluttet riktig" in text
     assert "krasjet sist" not in run(tmp_path, "self.close()")[1]
+
+
+# En tråd uten Python, slik QGIS har når det tegner kartet.
+ABORT = (
+    "crt = ctypes.CDLL('ucrtbase'); ctypes.windll.kernel32.CreateThread"
+    "(None, 0, ctypes.cast(crt.abort, ctypes.c_void_p), None, 0, None); time.sleep(30)"
+    if sys.platform == "win32"
+    else "libc = ctypes.CDLL(None); libc.pthread_create"
+    "(ctypes.byref(ctypes.c_ulong()), None, ctypes.cast(libc.abort, ctypes.c_void_p), None); time.sleep(30)"
+)
+
+
+def test_a_crash_in_cpp_leaves_the_libraries(tmp_path):
+    code, text = run(tmp_path, ABORT)
+    assert code != 0
+    assert "Fatal Python error" in text
+    place = text.split(native.TITLE)[1]
+    assert ("ucrtbase.dll+0x" if sys.platform == "win32" else "libc") in place, text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="bare Windows har et eget unntak for dette")
+def test_an_unhandled_fault_in_cpp_leaves_the_libraries(tmp_path):
+    code, text = run(
+        tmp_path, "ctypes.windll.kernel32.CreateThread(None, 0, ctypes.c_void_p(16), None, 0, None); time.sleep(30)"
+    )
+    assert code != 0
+    assert f"{native.TITLE}, unntak 0xc0000005" in text, text
+
+
+def test_errors_from_gdal_are_in_the_log(tmp_path):
+    pytest.importorskip("osgeo.gdal")
+    _, text = run(tmp_path, "from osgeo import gdal; gdal.Error(gdal.CE_Failure, 1, 'prove fra GDAL'); self.close()")
+    assert "prove fra GDAL" in text, text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows har ikke disse signalene")
@@ -179,12 +212,19 @@ def test_the_log_shows_what_the_user_did(window, log, application):
     window.workspace.message.emit("Flaten blir 1,3 daa")
     for number in range(9):
         QgsApplication.messageLog().logMessage(f"Rute {number} mangler", "WMS", Qgis.MessageLevel.Warning)
+    QgsApplication.messageLog().logMessage("bare til orientering", "Messages", Qgis.MessageLevel.Info)
+    window.canvas.setLayers(window.canvas.layers()[1:])
+    window.canvas.refresh()
+    window.canvas.waitWhileRendering()
+    application.processEvents()
     window.settings._take_note()
     answer(window, "  Mangler en knapp ")
     text = log.file.read_text("utf-8")
     for part in ("Valgte: Del flate (på)", "Verktøy: SplitTool", "Trykket venstre museknapp", "Valgt 1 flater", "Filen er endret"):
         assert part in text, text
-    assert text.count("Flaten blir") == 1 and text.count("QGIS, WMS") == 3
+    assert text.count("Flaten blir") == 1 and text.count("QGIS advarsel, WMS") == 3
+    for part in ("Lag i kartet", "Tegner kartet, 1:", "Kartet er tegnet, ", "QGIS melding, Messages: bare til orientering"):
+        assert part in text, text
     assert "NOTAT Mangler en knapp" in text
     trail.deleteLater()
 

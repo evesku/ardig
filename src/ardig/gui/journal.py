@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import faulthandler
 import os
+import platform
 import re
 import signal
 import subprocess
@@ -17,8 +18,10 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from qgis.core import Qgis
+from qgis.core import Qgis, QgsProjUtils
 from qgis.PyQt.QtCore import PYQT_VERSION_STR, QLockFile, QObject, QStandardPaths, QTimer, qVersion
+
+from . import native
 
 KEPT = 30
 """Så mange logger beholdes."""
@@ -74,6 +77,20 @@ def memory() -> int:
         return 0
 
 
+def _surroundings() -> str:
+    """Maskinen og bibliotekene under QGIS."""
+    try:
+        from osgeo import gdal
+
+        version = gdal.VersionInfo("RELEASE_NAME")
+    except ImportError:
+        version = "ukjent"
+    return (
+        f"{platform.platform()}, {os.cpu_count()} prosessorer, GDAL {version}, "
+        f"PROJ {QgsProjUtils.projVersionMajor()}.{QgsProjUtils.projVersionMinor()}"
+    )
+
+
 def build() -> str:
     """Hvilken commit ARDig er laget fra. Git har satt den inn i en nedlastet ZIP."""
     here = Path(__file__).parent
@@ -112,10 +129,11 @@ class Journal(QObject):
             f"ARDig {build()}, QGIS {Qgis.version()}, Qt {qVersion()}, PyQt {PYQT_VERSION_STR}, "
             f"Python {sys.version.split()[0]}, {sys.platform}, {os.environ.get('XDG_SESSION_TYPE', 'uten XDG_SESSION_TYPE')}"
         )
+        self.write(_surroundings())
 
     def write(self, text: str) -> bool:
         """Legg til teksten med klokkeslettet foran. False når det ikke går."""
-        return self._append(f"{datetime.now():%H:%M:%S} {without_secrets(text.rstrip())}\n")
+        return self._append(f"{datetime.now():%H:%M:%S.%f}"[:12] + f" {without_secrets(text.rstrip())}\n")
 
     def _append(self, text: str) -> bool:
         try:
@@ -131,6 +149,9 @@ class Journal(QObject):
         os.dup2(self._out, 2)
         # Den gamle kan være knyttet til vinduet på Windows, eller mangle.
         sys.stderr = open(2, "w", buffering=1, encoding="utf-8", errors="backslashreplace", closefd=False)
+        faulthandler.disable()
+        # Må komme først, så faulthandler sender krasjet videre hit etter Python-stedet.
+        native.install(self._out)
         faulthandler.enable(self._out)
         for name in ("SIGTERM", "SIGHUP"):  # Som når terminalen lukkes.
             number = getattr(signal, name, None)

@@ -76,6 +76,11 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 «Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
 
+Du kan også ta ett område om gangen:
+
+- **«Dann flate» (Shift+F)** danner bare flaten du klikker i, av punktet der. Bare grensene rundt området deles, og flaten blir valgt, så hurtigklassene gjelder den. Kan den ikke dannes, får du vite hvorfor, og ingenting endres.
+- **«Flate til punkt»** gjør den valgte flaten, eller den under pekeren, om til punktet sitt igjen. Den har ingen hurtigtast før du velger en selv.
+
 Er alle flatene dannet, heter funksjonen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
 
 Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
@@ -133,7 +138,7 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil. Under datoen står forslag fra Norge i bilder: de nyeste flybildene som dekker midten av kartet, høyst fem i bakgrunnskartet og fem andre. Du kan fortsatt velge hvilken som helst dato i kalenderen. Listen hentes bare mens «Registrering» er åpen, og krever ingen innlogging. Et prosjekt har bare én dato i listen, og noen gamle har trolig bare årstall.
 
-Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å åpne den. Da ligger funksjonene som en verktøylinje over kartet, med hurtigtasten under navnet på hver av dem. Et nytt klikk lukker den. **Alt+1** til **Alt+7** gjør det samme fra tastaturet, og tasten står ved hver modul. Flere moduler kan være åpne samtidig, med hver sin linje, og ARDig husker hvilke til neste gang. Hurtigtastene virker enten modulen er åpen eller lukket. Høyreklikk på en modul for å få funksjonene og panelene i den som en meny. En strek til venstre viser at modulen er åpen. Modulen er framhevet mens et verktøy fra den er på.
+Alle funksjonene ligger i raden til venstre, samlet i åtte moduler: Filer, Redigering, Topologi, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å åpne den. Da ligger funksjonene som en verktøylinje over kartet, med hurtigtasten under navnet på hver av dem. Et nytt klikk lukker den. **Alt+1** til **Alt+8** gjør det samme fra tastaturet, og tasten står ved hver modul. Flere moduler kan være åpne samtidig, med hver sin linje, og ARDig husker hvilke til neste gang. Hurtigtastene virker enten modulen er åpen eller lukket. Høyreklikk på en modul for å få funksjonene og panelene i den som en meny. En strek til venstre viser at modulen er åpen. Modulen er framhevet mens et verktøy fra den er på.
 
 Nederst til høyre står navnet på filen, om den er endret, og et kryss som lukker den. I hjørnet av kartet er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
 
@@ -267,7 +272,8 @@ Går noe galt i en funksjon, tar ARDig kopien med en gang, viser en melding og f
 ARDig lager en ny logg hver gang programmet starter, i mappen `logg` ved siden av sikkerhetskopiene. «Vis loggene» i modulen «Innstillinger» åpner mappen. De siste 30 beholdes. Loggen har:
 
 - **Hva du gjorde:** funksjoner, verktøy, klikk i kartet, hva som ble valgt og endret, og meldingene ARDig ga.
-- **Hva som gikk galt:** feil i ARDig, advarsler fra QGIS og Qt, hvor mye minne ARDig bruker, og hvor i koden programmet sto når det krasjet eller hang i mer enn 20 sekunder. Stanser Qt programmet på Windows, står bare meldingen fra Qt der.
+- **Hva som gikk galt:** feil i ARDig, feil og advarsler fra Qt, QGIS og GDAL, nettfeil, hvor mye minne ARDig bruker, og hvor i koden programmet sto når det krasjet eller hang i mer enn 20 sekunder. Ved harde krasj står også bibliotekene og funksjonene i C++, i tråden som feilet. Stanser Qt programmet på Windows, står bare meldingen fra Qt der.
+- **Hva kartet gjorde:** lagene som vises med kilden deres, hver gang det tegnes og hvor lang tid det tok.
 - **Hvordan det sluttet:** siste linje sier om ARDig ble avsluttet riktig, krasjet eller ble stanset utenfra. Linjen for en ARDig som ble borte, skrives neste gang programmet starter.
 
 **F12** noterer en feil eller mangel mens du jobber, og notatet står rett etter det du nettopp gjorde. Har ARDig krasjet, spør det neste gang hva du gjorde rett før.
@@ -301,7 +307,8 @@ Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og pan
 | --- | --- | --- |
 | Filer | Åpne, lagre, sikkerhetskopi og fremdrift | [gui/files](src/ardig/gui/files) |
 | Redigering | Tegneverktøy, egenskaper, hurtigklasser og registrering | [gui/editing](src/ardig/gui/editing) |
-| Kontroll | Merknader og topologi | [gui/control](src/ardig/gui/control) |
+| Topologi | Flatedanning, og feil i geometrien og flatene | [gui/topology](src/ardig/gui/topology) |
+| Kontroll | Merknader på egenskaper og verdier | [gui/control](src/ardig/gui/control) |
 | Arbeidsflyt | Søk, arbeidsliste og skanning | [gui/workflow](src/ardig/gui/workflow) |
 | Visning | Hvordan filen vises, tegnforklaring og zoom | [gui/view](src/ardig/gui/view) |
 | Visualisering | Kartlag, flybilder, 3D og Street View | [gui/visualisation](src/ardig/gui/visualisation) |
