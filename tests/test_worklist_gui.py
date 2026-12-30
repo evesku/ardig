@@ -227,3 +227,38 @@ def test_a_file_without_a_specification_can_have_a_list(window, farm):  # noqa: 
     search(window, "artype 21")
     window.workflow.make_list.trigger()
     assert at(window) == 11
+
+
+def listed(window):
+    model = window.workflow.worklist_panel.objects.model()
+    return [model.data(model.index(row)) for row in range(model.rowCount())]
+
+
+def marked(window):
+    """Antall merkede objekter i kartet."""
+    return sum(layer.featureCount() for layer in window.canvas.layers() if layer.name() == "Godkjent")
+
+
+def test_the_panel_lists_the_objects_and_goes_to_the_clicked_one(farmland):
+    window, objects = farmland, farmland.workflow.worklist_panel.objects
+    assert [line.split(":")[0].strip() for line in listed(window)] == ["11", "12", "14"]
+    press(window, KEYS.Key_Z)
+    assert listed(window)[0].startswith("✓") and not listed(window)[1].startswith("✓")
+    QTest.mouseClick(objects.viewport(), Qt.MouseButton.LeftButton, pos=objects.visualRect(objects.model().index(2)).center())
+    assert at(window) == 14 and objects.currentIndex().row() == 2
+
+
+def test_approved_objects_are_marked_in_the_map(farmland):
+    window, action = farmland, farmland.workflow.approved_action
+    assert action.isChecked() and marked(window) == 0
+    press(window, KEYS.Key_Z)
+    assert marked(window) == 1
+    press(window, KEYS.Key_Z, Qt.KeyboardModifier.ShiftModifier)
+    assert not action.isChecked() and marked(window) == 0
+    action.trigger()
+    assert marked(window) == 1
+    window.view.plain.trigger()
+    assert marked(window) == 0
+    window.view.plain.trigger()
+    press(window, KEYS.Key_Z)
+    assert marked(window) == 0

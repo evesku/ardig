@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from qgis.core import QgsMapLayer, QgsPointXY
+from qgis.core import QgsMapLayer, QgsPointXY, QgsSettings
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QMessageBox
 
@@ -17,6 +17,7 @@ from ..keys import FieldKey
 from ..module import Module, Page
 from ..theme import Theme
 from ..workspace import Workspace
+from .approved_layers import ApprovedLayers
 from .scan_panel import ScanPanel
 from .search_panel import SearchPanel
 from .worklist_panel import WorklistPanel
@@ -27,6 +28,7 @@ OLD_WORKLIST = "arbeidsliste"
 """Godkjenningene fra da alle filer hadde den samme arbeidslisten."""
 NO_LIST = "Ingen arbeidsliste ennå. Søk med Ctrl+F, og trykk på «Lag arbeidsliste»"
 OBJECTS = {"flater": "Flate", "grenser": "Grense"}
+SHOW_APPROVED = "ardig/godkjente_i_kartet"
 
 
 class Workflow(Module):
@@ -40,12 +42,15 @@ class Workflow(Module):
         self.scan: Scan | None = None
         self._scan_scale = 0.0
         """Målestokken for rutene i skanningen."""
+        self._approved: ApprovedLayers | None = None
+        self._marked_approved: frozenset[int] = frozenset()
         self._add_functions()
 
         self.worklist_panel = WorklistPanel()
         for action in (self.back, self.forward, self.restart):
             self.worklist_panel.add_button(action)
         self.worklist_panel.add_button(self.approve, named=True)
+        self.worklist_panel.chosen.connect(self._go_to_listed)
         self.worklist_panel.suggested.connect(lambda: self._start_list(self.worklist_panel.suggestion.text()))
 
         self.scan_panel = ScanPanel()
@@ -127,6 +132,16 @@ class Workflow(Module):
             default="Z",
             checkable=True,
         )
+        self.approved_action = add(
+            "Godkjente i kartet",
+            self._approved_changed,
+            "Merk de godkjente i arbeidslisten i kartet: grønn skravur på flater, hake ved punkt",
+            icon="eye",
+            key="godkjente_i_kartet",
+            default="Shift+Z",
+            checkable=True,
+            checked=QgsSettings().value(SHOW_APPROVED, True, type=bool),
+        )
         self.scan_action = add(
             "Skann kartet",
             self._scan_changed,
@@ -143,7 +158,11 @@ class Workflow(Module):
 
     @property
     def layers(self) -> list[QgsMapLayer]:
-        return self.search.layers
+        layers = self.workspace.layers
+        approved = []
+        if self._approved and self.approved_action.isChecked() and not (layers and layers.plain):
+            approved = self._approved.shown
+        return [*self.search.layers, *approved]
 
     def open(self, saved: Mapping[str, Any]) -> None:
         """Hent arbeidslisten brukeren holdt på med. Uten en er panelet tomt til brukeren lager den."""
@@ -153,6 +172,7 @@ class Workflow(Module):
             self.scan.restore(saved[SCAN])
         self._fill_scan()
         self.search.open(session, self.workspace.layers)
+        self._approved, self._marked_approved = ApprovedLayers(session), frozenset()
         definition = session.specification.worklist if session.specification else None
         name = definition.name if definition else ""
         self._lists = SavedLists(saved.get(WORKLISTS), saved.get(OLD_WORKLIST), name)
@@ -169,11 +189,12 @@ class Workflow(Module):
         self.search.update_document(changed)
         if self.worklist is not None:
             self.worklist.update()
-            self._fill_worklist()
+            # Et godkjent objekt kan ha fått en ny form.
+            self._fill_worklist(redraw=bool(changed))
 
     def close(self) -> None:
         self.search.close_document()
-        self.worklist = self.scan = None
+        self.worklist = self.scan = self._approved = None
         self._stop_scanning()
         self.worklist_panel.clear()
         self.scan_panel.fill(None)
@@ -290,12 +311,34 @@ class Workflow(Module):
             self._fill_worklist()
             self.state_changed.emit()
 
-    def _fill_worklist(self) -> None:
+    def _fill_worklist(self, redraw: bool = False) -> None:
         worklist = self.worklist
-        self.worklist_panel.fill(worklist)
+        self.worklist_panel.fill(self.search.finder, worklist)
+        self._mark_approved(redraw)
         here = f"{worklist.position} av " if worklist.position else ""
         self.workspace.pages.set_status(self.worklist_panel, f"{here}{len(worklist)}")
         self.approve.setChecked(worklist.current in worklist.approved)
+
+    def _mark_approved(self, redraw: bool) -> None:
+        """Merk de godkjente i kartet på nytt når de er andre enn sist, eller ``redraw`` sier at de kan se annerledes ut."""
+        approved = frozenset(self.worklist.approved)
+        if self._approved is None or (approved == self._marked_approved and not (redraw and approved)):
+            return
+        records = (self.worklist[serial] for serial in sorted(approved))
+        shapes = ((record.kind, self.search.geometry(record)) for record in records)
+        self._approved.fill((kind, shape) for kind, shape in shapes if shape)
+        self._marked_approved = approved
+        self.layers_changed.emit()
+
+    def _approved_changed(self) -> None:
+        on = self.approved_action.isChecked()
+        QgsSettings().setValue(SHOW_APPROVED, on)
+        self.layers_changed.emit()
+
+    def _go_to_listed(self, serial: int) -> None:
+        self._stop_scanning()
+        if self._can_visit():
+            self._visit(self.worklist.visit(serial))
 
     def _can_visit(self) -> bool:
         if not self.workspace.session:
