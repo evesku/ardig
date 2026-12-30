@@ -14,7 +14,7 @@ er ingen endring, så ARDig merker den ikke.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 from .sosi import COORDINATE_NAMES, Group, unquote
@@ -246,7 +246,12 @@ _SIGNS: dict[str, dict[str, Sign]] = {
 
 def point_signs(group: Group) -> tuple[Sign, ...]:
     """Signaturen til et punkt: arealtype, treslag, bonitet og grunnforhold. Usikre er oransje."""
-    values = _values(group)
+    return signs_for(_values(group))
+
+
+def signs_for(properties: Mapping[str, str | None]) -> tuple[Sign, ...]:
+    """Signaturen et punkt med disse egenskapene får."""
+    values = _Values(properties)
     method = values["KLASSIFISERINGSMETODE"] or ""
     signs = []
     for name, known in _SIGNS.items():
