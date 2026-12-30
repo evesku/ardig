@@ -94,7 +94,7 @@ def test_a_file_is_shown_between_the_surfaces_and_the_boundaries(window, tmp_pat
     assert window.settings.panels.of(window.visualisation.background).status == "jord"
 
     text = point_at(window, 6600050, 100030)
-    assert "jord" in text and "Arealtype" in text and "Fulldyrka jord" in text and "Drenert" in text
+    assert "jord" in text and "Arealtype" in text and "21 (Fulldyrka jord)" in text and "Drenert" in text
     assert point_at(window, 6600050, 100150) == ""
     window.visualisation.info.trigger()
     assert point_at(window, 6600050, 100030) == ""

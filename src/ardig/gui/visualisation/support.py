@@ -41,6 +41,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 from ...properties import group_values
+from ...rules import coded
 from ...sosi import Document, SosiError
 from ...topology import CURVES, ring_coordinates
 from ..view.layers import reference_system
@@ -148,6 +149,10 @@ class Found:
     """Antall andre objekter på samme sted."""
 
 
+CODED = ("ValueMap", "ValueRelation", "RelationReference")
+"""Felt der laget selv har et navn på hver kode."""
+
+
 class Words:
     """Navn på egenskaper og koder, fra spesifikasjonen og fra laget selv."""
 
@@ -166,7 +171,9 @@ class Words:
             name = field.name().upper()
             formatter = QgsApplication.fieldFormatterRegistry().fieldFormatter(setup.type())
             text = formatter.representValue(layer, number, setup.config(), None, value)
-            text = self._codes.get(name, {}).get(str(value), text)
+            known = self._codes.get(name, {})
+            if str(value) in known or setup.type() in CODED:
+                text = coded(str(value), known.get(str(value), text))
             # SOSI har navnene med store bokstaver.
             plain = field.name().capitalize() if field.name().isupper() else field.name()
             title = layer.attributeAlias(number) or self._titles.get(name) or plain
@@ -182,7 +189,7 @@ def _raster_at(layer: QgsRasterLayer, place: QgsPointXY) -> Found | None:
     classes = renderer.classes() if isinstance(renderer, QgsPalettedRasterRenderer) else []
     names = {part.value: part.label for part in classes}
     rows = [
-        ("Verdi" if len(values) == 1 else f"Verdi {band}", names.get(value) or f"{value:g}".replace(".", ","))
+        ("Verdi" if len(values) == 1 else f"Verdi {band}", coded(f"{value:g}".replace(".", ","), names.get(value)))
         for band, value in values.items()
         if value is not None
     ]

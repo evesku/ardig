@@ -17,7 +17,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ...rules import Specification
+from ...rules import Specification, coded
 from ..common import Choice
 
 KEEP = "Behold"
@@ -129,7 +129,7 @@ class RegistrationPanel(QWidget):
             choice.setToolTip(name.capitalize())
             choice.addItem(KEEP, None)
             for code, text in specification.codes[name].items():
-                choice.addItem(text, code)
+                choice.addItem(coded(code, text), code)
             choice.currentIndexChanged.connect(self._update)
             label.setBuddy(choice)
             self._grid.addWidget(label, row, 0)

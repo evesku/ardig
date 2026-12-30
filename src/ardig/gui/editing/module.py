@@ -7,26 +7,28 @@ from datetime import date
 from functools import partial
 from typing import Any
 
-from qgis.core import QgsPointXY
+from qgis.core import QgsGeometry, QgsPointXY
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QLabel
 
-from ...details import detail, leaf, optional_properties, parsed, required_properties
+from ...copying import copyable
+from ...details import CODE, detail, kind_of, leaf, optional_properties, other_properties, parsed, required_properties
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
 from ...merge import neighbours
 from ...properties import free_text, with_initials
-from ...rules import AllowedCombinations, FreeText, object_value
+from ...rules import AllowedCombinations, FreeText, Specification, coded, object_value
 from ...sosi import Document, Group, SosiError
-from ...topology import surface_area
+from ...topology import CURVES, surface_area
 from ..common import REACH, reason
 from ..keys import FieldKey, KeyLine
 from ..module import Module, Page
 from ..theme import Theme, icon
 from ..view.panels import PROPERTIES
-from ..view.style import AREA_TYPES, area_text
+from ..view.style import area_text
 from ..workspace import Workspace
+from .copy_tool import CopyDialog, CopyTool, group_name
 from .island_tool import IslandTool
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
@@ -36,7 +38,7 @@ from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
-from .surface_panel import Fold, PropertiesPanel, SurfacePanel
+from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 
 class Editing(Module):
@@ -53,6 +55,7 @@ class Editing(Module):
         self.island_tool: IslandTool | None = None
         self.boundary_tool: BoundaryTool | None = None
         self.point_tool: PointTool | None = None
+        self.copy_tool: CopyTool | None = None
         self._editing = False
         """Om egenskapene til det som er valgt, kan endres."""
         self._last_class: Class | None = None
@@ -61,6 +64,10 @@ class Editing(Module):
         """Klassen de neste nye flatene får, valgt før eller mens de tegnes."""
         self._drawn: int | None = None
         """Gruppenummeret til flaten som nettopp ble tegnet, til verktøyet avsluttes."""
+        self._copy_choices: dict[str, bool] = {}
+        """Egenskapene brukeren har slått av eller på når noe ble kopiert."""
+        self._copied: tuple[int, set[str] | None] | None = None
+        """Gruppen det sist ble kopiert fra, og hvilke egenskaper. None er alle."""
         self._incomplete = False
         """Om noe måtte rettes før resten av flatene kunne dannes."""
         self._add_functions()
@@ -72,6 +79,9 @@ class Editing(Module):
         for editor in (self.surface.details, self.surface.optional.details):
             editor.chosen.connect(self._change_detail)
             editor.left.connect(self.canvas.setFocus)
+        self.surface.others.chosen.connect(self._change_other)
+        self.surface.others.new.added.connect(self._add_property)
+        self.surface.others.left.connect(self.canvas.setFocus)
         FieldKey(self.surface.text, self.write)
         self.registration = RegistrationPanel()
         self.registration_fold = Fold("Registrering", self.registration)
@@ -160,7 +170,44 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
-        self.drawing_actions = (self.split, self.merge, self.redraw, self.island, self.boundary, self.new_point)
+        self.copy = add(
+            "Kopier alle egenskaper fra …",
+            lambda: self._copy_changed(self.copy),
+            "Gi det som er valgt, alle egenskapene til en flate, grense eller et punkt du klikker på",
+            icon="copy",
+            key="kopier_egenskaper",
+            default="Ctrl+C",
+            checkable=True,
+            mode=True,
+        )
+        self.copy_some = add(
+            "Velg egenskaper å kopiere fra …",
+            lambda: self._copy_changed(self.copy_some),
+            "Som «Kopier alle egenskaper fra …», men du velger hvilke som skal med",
+            icon="copy",
+            key="kopier_utvalg",
+            default="Ctrl+Shift+C",
+            checkable=True,
+            mode=True,
+        )
+        self.copy_again = add(
+            "Kopier det samme igjen",
+            self._copy_again,
+            "Gi det som er valgt, de samme egenskapene som sist ble kopiert",
+            key="kopier_igjen",
+            default="Ctrl+V",
+            repeats=False,
+        )
+        self.drawing_actions = (
+            self.split,
+            self.merge,
+            self.redraw,
+            self.island,
+            self.boundary,
+            self.new_point,
+            self.copy,
+            self.copy_some,
+        )
         self.delete = add(
             "Slett",
             self._delete_chosen,
@@ -200,7 +247,7 @@ class Editing(Module):
         self.write = add(
             "Skriv streng",
             self._write_text,
-            "Skriv en fritekst på flaten, til kontrollen",
+            "Skriv en fritekst på flaten, grensen eller punktet, til kontrollen",
             key="streng",
             default="K",
             repeats=False,
@@ -236,6 +283,8 @@ class Editing(Module):
         self.boundary_tool.finished.connect(self._after_loose)
         self.point_tool = PointTool(self.canvas, session, finder, layers)
         self.point_tool.finished.connect(self._after_point)
+        self.copy_tool = CopyTool(self.canvas, layers, self._group_at)
+        self.copy_tool.picked.connect(self._copy_from)
         for tool in self._drawing_tools:
             tool.message.connect(message)
             tool.left.connect(self.stop_tool)
@@ -243,8 +292,16 @@ class Editing(Module):
 
     @property
     def _drawing_tools(self) -> tuple:
-        """Verktøyene som tegner noe nytt, når en fil er åpen."""
-        tools = (self.split_tool, self.merge_tool, self.redraw_tool, self.island_tool, self.boundary_tool, self.point_tool)
+        """Verktøyene som tar over kartet, når en fil er åpen."""
+        tools = (
+            self.split_tool,
+            self.merge_tool,
+            self.redraw_tool,
+            self.island_tool,
+            self.boundary_tool,
+            self.point_tool,
+            self.copy_tool,
+        )
         return tools if self.move_tool else ()
 
     def close(self) -> None:
@@ -253,7 +310,8 @@ class Editing(Module):
             tool.dispose()
         self.move_tool = None
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
-        self.boundary_tool = self.point_tool = None
+        self.boundary_tool = self.point_tool = self.copy_tool = None
+        self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
         self.show_surface()
@@ -293,6 +351,9 @@ class Editing(Module):
             (self.fetch_class, True),
             (self.repeat_class, True),
             (self.write, True),
+            (self.copy, session is not None),
+            (self.copy_some, session is not None),
+            (self.copy_again, session is not None),
             *((action, not self.workspace.layer_keys) for action in self.class_actions.values()),
         ):
             action.setEnabled(on and not hidden)
@@ -473,7 +534,7 @@ class Editing(Module):
         surface = document.groups[self.workspace.selected]
         kind = object_value(surface, "ARTYPE") or ""
         area = surface_area(document, surface)
-        self.surface.show_merge(area, AREA_TYPES.get(kind, (kind,))[0], self._remarks_for(document, [surface]))
+        self.surface.show_merge(area, area_type(kind), self._remarks_for(document, [surface]))
         self.workspace.message.emit(f"Flaten blir {area_text(area)}. Klikk for å slå sammen")
 
     def _after_merge(self, result: ToolRun) -> None:
@@ -656,6 +717,24 @@ class Editing(Module):
         found = self.workspace.layers.area_point_at(point, millimetre)
         return self.workspace.layers.surface_at(point) if found is None else found
 
+    def _at(self, point: QgsPointXY) -> tuple[int | None, int | None]:
+        """Gruppenummeret til flaten eller punktet på dette stedet, eller serienummeret til grensen."""
+        index, curve = self._object_at(point), None
+        if index is None or index in self.workspace.layers.areas:
+            curve = self._boundary_at(point)
+            if curve is None and index is None:
+                curve = self._loose_curve_at(point)
+        return (index, None) if curve is None else (None, curve)
+
+    def _group_at(self, point: QgsPointXY) -> tuple[Group, QgsGeometry] | None:
+        """Gruppen et klikk på dette stedet ville valgt, og formen i kartet."""
+        index, curve = self._at(point)
+        document, layers = self.session.document, self.workspace.layers
+        if curve is not None:
+            near = layers.curves_near(point, REACH * self.canvas.mapUnitsPerPixel())
+            return document.by_serial[curve], near[curve]
+        return None if index is None else (document.groups[index], layers.outline(index))
+
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
         if point is None and self.workspace.layer_keys:  # Esc
             self.workspace.layer_keys_ended.emit()
@@ -664,12 +743,8 @@ class Editing(Module):
             return
         index = self._object_at(point) if point else None
         if not adding:
-            curve = None
-            if point and (index is None or index in self.workspace.layers.areas):
-                curve = self._boundary_at(point)
-                if curve is None and index is None:
-                    curve = self._loose_curve_at(point)
-            self.workspace.select(index if curve is None else None)
+            index, curve = self._at(point) if point else (None, None)
+            self.workspace.select(index)
             if curve is not None:
                 self.workspace.choose_curve(curve)
                 self.workspace.message.emit(f"Grense {curve} er valgt. Dra i et punkt på den for å flytte det")
@@ -732,7 +807,7 @@ class Editing(Module):
         if self.workspace.curve is not None:
             kind = object_value(self.session.document.by_serial[self.workspace.curve], "ARAVGRTYPE") or ""
             codes = self.session.specification.codes if self.session.specification else {}
-            self.surface.show_boundary(self.workspace.curve, codes.get("ARAVGRTYPE", {}).get(kind, "Grense"))
+            self.surface.show_boundary(self.workspace.curve, coded(kind, codes.get("ARAVGRTYPE", {}).get(kind)) or "Grense")
             return
         index = self.workspace.selected
         if index is None and self.workspace.layers and point:
@@ -744,10 +819,11 @@ class Editing(Module):
         values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
         remarks = [problem.message for problem in self.workspace.layers.remarks.get(index, ())]
         area, formed = self.workspace.layers.areas.get(index), group.name == "FLATE"
+        codes = self.session.specification.codes if self.session.specification else {}
         text = ("", "")
         if definition := self._free_text:
-            text = self._title_of(definition.property), self._text_of(index)
-        self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text)
+            text = self._title_of(definition.property), self._text_of(group)
+        self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text, codes)
 
     # Egenskapene
 
@@ -765,27 +841,74 @@ class Editing(Module):
             values = [[_detail(group, name) for name in names] for group in groups] if names else []
             editor.edit(specification, names, key, values)
         self._show_texts()
+        self._show_others(groups, specification)
         self.surface.set_editing(self._editing, self.workspace.curve is not None)
+
+    def _show_others(self, groups: list[Group], specification: Specification | None) -> None:
+        """Vis det filen har i tillegg til menyen, så ingen egenskaper på gruppen er skjult."""
+        menu = {*self.surface.details.fields, *self.surface.optional.details.fields}
+        if self._editing:
+            menu |= self.surface.editor.choices.keys()
+        menu |= {self._free_text.property} if self._free_text else set()
+        which = f" i .{groups[0].name} {groups[0].serial}" if len(groups) == 1 else ""
+        self.surface.others.edit(
+            f"Andre egenskaper{which}",
+            specification.codes if specification else {},
+            tuple(group.serial for group in groups),
+            [other_properties(group, menu) for group in groups],
+        )
+
+    def _change_other(self, name: str, text: str) -> None:
+        """Gi det som er valgt en ny verdi for en egenskap som ikke er i menyen."""
+        specification, value = self.session.specification, text.strip()
+        groups = [group for group in self._in_menu if name in other_properties(group, ())]
+        codes = specification.codes.get(leaf(name.partition("#")[0]), {}) if specification else {}
+        if self._run_detail("rediger", groups, name, value, coded(value, codes.get(value))):
+            if name == "OBJTYPE" and specification and value not in specification.required:
+                shown = self.parent().statusBar().currentMessage()
+                self.workspace.message.emit(f"{shown}. {specification.name} har ingen regler for {value}")
+
+    def _add_property(self, name: str, text: str) -> None:
+        """Legg til en egenskap med navnet brukeren har skrevet."""
+        before = self.session.document
+        try:
+            self.session.run("ny-egenskap", {"objekt": [group.serial for group in self._in_menu], "navn": name, "verdi": text})
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke lagt til. {reason(error)}")
+            return
+        self.surface.others.new.clear()
+        new = [group for group in self._in_menu if group is not before.by_serial.get(group.serial)]
+        self.workspace.edited.emit(before)
+        self.canvas.setFocus()
+        self.workspace.message.emit(f"{_which(new)} har fått egenskapen {name.strip().lstrip('.').upper()} {text.strip()}")
 
     def _change_detail(self, name: str, text: str) -> None:
         """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
-        groups, before = self._in_menu, self.session.document
         specification = self.session.specification
         try:
             value = parsed(specification, name, text)
-            self.session.run("påkrevd", {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
-        except FAILURES as error:
+        except SosiError as error:
             self._show_details()
             self.workspace.message.emit(f"Ikke endret. {reason(error)}")
             return
+        said = coded(value, specification.codes[leaf(name)][value]) if kind_of(specification, name) == CODE else text.strip()
+        self._run_detail("påkrevd", self._in_menu, name, value, said)
+
+    def _run_detail(self, tool: str, groups: list[Group], name: str, value: str, said: str) -> bool:
+        """Sett én egenskap med verktøyet, og si hva som er endret. False når ingenting ble det."""
+        before = self.session.document
+        try:
+            self.session.run(tool, {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
+        except FAILURES as error:
+            self._show_details()
+            self.workspace.message.emit(f"Ikke endret. {reason(error)}")
+            return False
         if self.session.document is before:
             self._show_details()
-            return
+            return False
         self.workspace.edited.emit(before)
-        kind = "Grense" if self.workspace.curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
-        which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
-        said = specification.codes.get(leaf(name), {}).get(value, text.strip())
-        self.workspace.message.emit(f"{which} er endret: {leaf(name).capitalize()} {said or 'er fjernet'}")
+        self.workspace.message.emit(f"{_which(groups)} er endret: {leaf(name).replace('#', ' ').capitalize()} {said or 'er fjernet'}")
+        return True
 
     def change_properties(self, values: list[dict[str, str]], indexes: list[int] | None = None) -> None:
         """Gi hver flate sine nye verdier, i ett steg som kan angres. Uten ``indexes`` gjelder det de valgte."""
@@ -811,7 +934,7 @@ class Editing(Module):
         codes = self.session.specification.codes
         first, *others = together
         common = [(name, value) for name, value in first if all((name, value) in other for other in others)]
-        names = ", ".join(codes.get(name, {}).get(value, value) for name, value in common)
+        names = ", ".join(coded(value, codes.get(name, {}).get(value)) for name, value in common)
         serials = [serial for step in steps for serial in step["objekt"]]
         points = not any(index in self.workspace.layers.areas for index in indexes)
         one, many = ("Punkt", "punkt") if points else ("Flate", "flater")
@@ -821,6 +944,93 @@ class Editing(Module):
             new = [*new[:2], f"{len(new) - 2} merknader til"]
         self.workspace.message.emit(". ".join([f"{which}: {names}" if names else which, *new]))
 
+    # Kopiering
+
+    def _copy_targets(self) -> list[int]:
+        """Serienumrene til det som er valgt. Er ingenting valgt, velges det under pekeren."""
+        if not self._in_menu and self.workspace.pointer:
+            index, curve = self._at(self.workspace.pointer)
+            if curve is not None:
+                self.workspace.choose_curve(curve)
+            elif index is not None:
+                self.workspace.select(index)
+            self.show_surface()
+        if not self._in_menu:
+            self.workspace.message.emit("Velg først det som skal få egenskapene: flater, punkt eller en grense")
+        return [group.serial for group in self._in_menu]
+
+    def _named(self, serials: list[int]) -> str:
+        if len(serials) == 1:
+            return group_name(self.session.document.by_serial[serials[0]])
+        return f"{len(serials)} grupper"
+
+    def _copy_changed(self, action: QAction) -> None:
+        if not action.isChecked():
+            self.stop_tool()
+            return
+        if self.drawing or not (targets := self._copy_targets()):
+            action.setChecked(False)
+            return
+        self.surface.commit()
+        self._release(action)
+        self._choose_class(None)
+        self.copy_tool.begin(self._named(targets), targets, self.workspace.pointer)
+
+    def _copy_from(self, source: int) -> None:
+        """Brukeren har klikket på gruppen det skal kopieres fra."""
+        targets = [group.serial for group in self._in_menu if group.serial != source]
+        if not targets:
+            self.workspace.message.emit("Klikk på en annen gruppe enn den som er valgt")
+            return
+        chosen = None
+        if self.copy_some.isChecked():
+            document = self.session.document
+            rows = copyable(document, source, targets, self.session.specification)
+            name = group_name(document.by_serial[source])
+            dialog = CopyDialog(name, self._named(targets), rows, self._copy_choices, self.parent())
+            accepted = dialog.exec()
+            choices = dialog.choices
+            dialog.deleteLater()
+            if not accepted:
+                return  # Verktøyet er fortsatt på, så brukeren kan klikke på en annen.
+            self._copy_choices |= choices
+            chosen = {path for path, on in choices.items() if on}
+        self.stop_tool()
+        self._copy(source, targets, chosen)
+
+    def _copy_again(self) -> None:
+        if not self.session or self._busy():
+            return
+        if not self._copied:
+            self.workspace.message.emit("Ingenting er kopiert ennå. Bruk «Kopier alle egenskaper fra …» først")
+            return
+        if targets := self._copy_targets():
+            self.surface.commit()
+            self._copy(self._copied[0], targets, self._copied[1])
+
+    def _copy(self, source: int, targets: list[int], chosen: set[str] | None) -> None:
+        """Kopier egenskapene i ``chosen``, eller alle, når målet kan ha dem."""
+        before = self.session.document
+        try:
+            rows = copyable(before, source, targets, self.session.specification)
+            paths = [row.path for row in rows if not row.obstacle and (chosen is None or row.path in chosen)]
+            name = group_name(before.by_serial[source])
+            if not paths:
+                self.workspace.message.emit(f"Ingenting å kopiere fra {name} til {self._named(targets)}")
+                return
+            result = self.session.run("kopier", {"fra": source, "til": targets, "egenskap": paths})
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke kopiert. {reason(error)}")
+            return
+        self._copied = source, chosen
+        names = f"{_and(paths) if len(paths) <= 4 else f'{len(paths)} egenskaper'} fra {name}"
+        if self.session.document is before:
+            self.workspace.message.emit(f"{self._named(targets)} har alt samme {names}")
+            return
+        self.workspace.edited.emit(before)
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.workspace.message.emit(". ".join([f"Kopierte {names} til {self._named(targets)}", *findings]))
+
     @property
     def _free_text(self) -> FreeText | None:
         specification = self.session.specification if self.session else None
@@ -829,44 +1039,45 @@ class Editing(Module):
     def _title_of(self, name: str) -> str:
         return self.session.specification.titles.get(name, name.capitalize())
 
-    def _text_of(self, index: int) -> str:
+    def _text_of(self, group: Group) -> str:
         try:
-            return free_text(self.session.document.groups[index], self._free_text.property)
+            return free_text(group, self._free_text.property)
         except SosiError:
             return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
 
     def _show_texts(self) -> None:
-        """Vis friteksten til flatene som er valgt."""
-        definition = self._free_text if self._editing and self.workspace.curve is None else None
+        """Vis friteksten til det som er valgt."""
+        groups = self._in_menu
+        definition = self._free_text if groups else None
         self.surface.optional.show_text(self._title_of(definition.property) if definition else "")
         if definition:
             initials = self.registration.initials.text()
             hint = f"{initials} fritekst" if initials else "Fritekst"
-            self.surface.text.show_texts(tuple(self.workspace.chosen), [self._text_of(i) for i in self.workspace.chosen], hint)
+            self.surface.text.show_texts(tuple(group.serial for group in groups), [self._text_of(group) for group in groups], hint)
 
     def _write_text(self) -> None:
-        """Gå til feltet for fritekst. Er ingen flate valgt, gjelder det den under pekeren."""
+        """Gå til feltet for fritekst. Er ingenting valgt, gjelder det den under pekeren."""
         if not self.session or self._busy():
             return
         if not self._free_text:
             self.workspace.message.emit("Spesifikasjonen for filen har ingen fritekst")
             return
-        if not self.workspace.chosen:
+        if not self._in_menu:
             index = self._object_at(self.workspace.pointer) if self.workspace.pointer else None
             if index is None:
-                self.workspace.message.emit("Velg en flate først, eller pek på den og bruk hurtigtasten")
+                self.workspace.message.emit("Velg en flate, grense eller et punkt først, eller pek på flaten og bruk hurtigtasten")
                 return
             self.workspace.select(index)
             self.show_surface()
-        if self._editing:
-            self.surface.text.setFocus()
-            self.surface.text.end(False)
+        self.surface.text.setFocus()
+        self.surface.text.end(False)
 
     def _change_text(self, text: str) -> None:
-        """Skriv friteksten på flatene som er valgt, med initialene foran."""
+        """Skriv friteksten på det som er valgt, med initialene foran."""
         field = self.surface.text
         text = with_initials(text, self.registration.initials.text(), field.old)
-        serials = [self.session.document.groups[index].serial for index in self.workspace.chosen]
+        groups = self._in_menu
+        serials = [group.serial for group in groups]
         before = self.session.document
         try:
             self.session.run("streng", {"objekt": serials, "tekst": text})
@@ -879,9 +1090,8 @@ class Editing(Module):
             return
         self.workspace.edited.emit(before)
         name = self._title_of(self._free_text.property)
-        which = f"flate {serials[0]}" if len(serials) == 1 else f"{len(serials)} flater"
-        if not all(index in self.workspace.layers.areas for index in self.workspace.chosen):
-            which = which.replace("flate ", "punkt ").replace("flater", "punkt")
+        which = _which(groups)
+        which = which[0].lower() + which[1:]
         self.workspace.message.emit(f"{name} på {which}: {text}" if text else f"{name} på {which} er fjernet")
 
     # Klassene
@@ -1031,6 +1241,14 @@ def _detail(group: Group, name: str) -> str:
         return detail(group, name)
     except SosiError:
         return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
+
+
+def _which(groups: list[Group]) -> str:
+    """Objektene slik de omtales i en melding."""
+    kind = "Grense" if groups[0].name in CURVES else "Flate" if groups[0].name == "FLATE" else "Punkt"
+    if len(groups) == 1:
+        return f"{kind} {groups[0].serial}"
+    return f"{len(groups)} {'grenser' if kind == 'Grense' else 'flater' if kind == 'Flate' else 'punkt'}"
 
 
 def _and(texts: Iterable[str]) -> str:

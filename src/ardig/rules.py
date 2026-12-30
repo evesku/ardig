@@ -68,9 +68,10 @@ class FreeText:
     """En egenskap brukeren kan skrive hva som helst i, og som ikke trenger å finnes."""
 
     property: str
-    object_type: str
     after: str
     """Egenskapen den settes inn etter når den mangler."""
+    object_type: str = ""
+    """Den eneste objekttypen som kan ha den. Uten kan alle grupper ha den."""
 
 
 @dataclass(frozen=True)
@@ -223,10 +224,10 @@ def _worklist(data: Any) -> WorklistDefinition | None:
 def _free_text(data: Any) -> FreeText | None:
     if data is None:
         return None
-    fields = _fields(data, "fritekst", {"egenskap", "objekttype", "etter"})
+    fields = _fields(data, "fritekst", {"egenskap", "etter"}, {"objekttype"})
     if not all(isinstance(value, str) for value in fields.values()):
         raise SpecError("fritekst: egenskap, objekttype og etter må være navn")
-    return FreeText(fields["egenskap"].upper(), fields["objekttype"], fields["etter"].upper())
+    return FreeText(fields["egenskap"].upper(), fields["etter"].upper(), fields.get("objekttype", ""))
 
 
 def _by_type(data: Any, where: str) -> dict[str, tuple[str, ...]]:
@@ -527,6 +528,11 @@ BUILT_IN_RULE_TYPES: dict[str, RuleFactory] = {
     "lovlige_kombinasjoner": AllowedCombinations.from_yaml,
     "minsteareal": MinimumArea.from_yaml,
 }
+
+
+def coded(code: str, name: str | None) -> str:
+    """Koden slik den står i filen, med navnet bak, som «23 (Innmarksbeite)». Bare koden når den ikke har noe navn."""
+    return f"{code} ({name})" if name and name != code else code
 
 
 def object_value(group: Group, name: str) -> str | None:
