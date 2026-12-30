@@ -128,16 +128,19 @@ def run_tool(
     kontrolleres og angres samlet.
     """
     values_to_set = registration_values(specification, photo_date, registration or {})
-    after, messages, registered, places = document, [], [], []
+    after, messages, registered, places, later = document, [], [], [], []
     for step in (values, *more):
         result = sketch_tool(registry, name, after, step, specification, values_to_set)
         after = result.document
         messages += result.messages
         registered += result.registered
         places += result.places
+        later += [result.then] if result.then else []
     if values_to_set:
         drawn = specification.redrawn if specification else {}
         after = register_changes(document, after, registered, values_to_set, drawn)
+    for change in later:
+        after = change(after)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)

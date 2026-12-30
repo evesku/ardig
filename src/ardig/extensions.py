@@ -60,6 +60,8 @@ class ToolResult:
     """Serienumrene til objektene som er tegnet eller vurdert på nytt. De får fotodatoen."""
     places: tuple[tuple[str, tuple[int, int]], ...] = ()
     """Det som må rettes på steder uten en flate å vise til: meldingen, og nord og øst i filens heltall."""
+    then: Callable[[Document], Document] | None = None
+    """En endring som gjøres etter at de nye delene har fått fotodato og andre verdier."""
 
 
 @dataclass(frozen=True)

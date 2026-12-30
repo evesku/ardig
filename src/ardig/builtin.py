@@ -18,11 +18,11 @@ from .loose import add_boundary, add_point, delete_objects, move_area_point
 from .merge import merge_surfaces
 from .properties import free_text, set_free_text, set_properties
 from .redraw import redraw_boundary
-from .repair import Step, apply_steps, parse_step
+from .repair import NODE, Step, apply_steps, parse_step
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import split_surface
-from .topology import move_point
+from .topology import CURVES, move_point
 
 
 def number(text: str) -> Decimal:
@@ -254,7 +254,8 @@ def register(registry: Registry) -> None:
 
 
 def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> ToolResult:
-    result = move_point(document, kurve, punkt - 1, document.from_world(*til))
+    to = document.from_world(*til)
+    result = move_point(document, kurve, punkt - 1, to)
     messages = [
         f"Flyttet på kurver: {_list(result.curves)}",
         f"Berørte flater: {_list(result.surfaces)}",
@@ -263,7 +264,21 @@ def move(document: Document, kurve: int, punkt: int, til: list[Decimal]) -> Tool
         messages.append(f"Punktobjekter på gammel plass, ikke flyttet: {_list(result.points_left)}")
     if result.area_extended:
         messages.append("OMRÅDE i filhodet er utvidet")
-    return ToolResult(result.document, tuple(messages), result.curves)
+    knit = None
+    others = (document.groups[i] for i in document.groups_at(to))
+    if any(curve.name in CURVES and curve.serial not in result.curves for curve in others):
+        # Grensene får et felles knutepunkt, så de som går gjennom punktet deles der.
+        def knit(moved: Document) -> Document:
+            return apply_steps(moved, [Step(NODE, to)])
+
+        try:
+            knit(result.document)
+        except SosiError as error:
+            messages.append(f"Ikke delt i knutepunktet. {error}")
+            knit = None
+        else:
+            messages.append("Knyttet til nabogrensen")
+    return ToolResult(result.document, tuple(messages), result.curves, then=knit)
 
 
 def edit(
