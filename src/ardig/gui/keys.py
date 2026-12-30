@@ -24,6 +24,24 @@ def key_text(action: QAction) -> str:
     return action.shortcut().toString(QKeySequence.SequenceFormat.NativeText).replace("Return", "Enter")
 
 
+def pressed(event) -> QKeySequence | None:
+    """Kombinasjonen som er trykket, eller None når det bare er en tast som Ctrl eller Shift."""
+    key, modifiers = event.key(), Qt.KeyboardModifier
+    if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
+        return None
+    held = [m for m in (modifiers.ControlModifier, modifiers.AltModifier, modifiers.MetaModifier) if event.modifiers() & m]
+    # Shift er alt med i tegn som «!» og «?», men ikke i bokstaver og taster som F5.
+    text = event.text()
+    if event.modifiers() & modifiers.ShiftModifier and (held or not text.isprintable() or not text.strip() or text.isalpha()):
+        held.append(modifiers.ShiftModifier)
+    return QKeySequence(sum((_number(m) for m in held), key))
+
+
+def _number(modifier) -> int:
+    """Qt 6 har egne typer for tastene, Qt 5 bruker tall."""
+    return modifier.value if hasattr(modifier, "value") else int(modifier)
+
+
 def show_keys(window: QWidget, actions: Iterable[QAction]) -> dict[QToolButton, ButtonKey]:
     """Vis tasten på alle knappene i vinduet som har en av funksjonene.
 

@@ -23,6 +23,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
+from ..keys import pressed
 from ..theme import Theme, icon
 
 SETTING = "ardig/hurtigtaster"
@@ -99,19 +100,6 @@ class KeyEdit(QKeySequenceEdit):
 
     def keyReleaseEvent(self, event) -> None:
         pass
-
-
-def pressed(event) -> QKeySequence | None:
-    """Kombinasjonen som er trykket, eller None når det bare er en tast som Ctrl eller Shift."""
-    key, modifiers = event.key(), Qt.KeyboardModifier
-    if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
-        return None
-    held = [m for m in (modifiers.ControlModifier, modifiers.AltModifier, modifiers.MetaModifier) if event.modifiers() & m]
-    # Shift er alt med i tegn som «!» og «?», men ikke i bokstaver og taster som F5.
-    text = event.text()
-    if event.modifiers() & modifiers.ShiftModifier and (held or not text.isprintable() or not text.strip() or text.isalpha()):
-        held.append(modifiers.ShiftModifier)
-    return QKeySequence(sum((_number(m) for m in held), key))
 
 
 class FindField(QLineEdit):
@@ -295,11 +283,6 @@ class ShortcutDialog(QDialog):
         self.problem.setVisible(bool(problems))
         self.save_button.setEnabled(not problems)
         return not problems
-
-
-def _number(modifier) -> int:
-    """Qt 6 har egne typer for tastene, Qt 5 bruker tall."""
-    return modifier.value if hasattr(modifier, "value") else int(modifier)
 
 
 def _load() -> dict[str, str]:

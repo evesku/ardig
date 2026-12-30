@@ -318,15 +318,14 @@ class LayerBox(QFrame):
         layout.addWidget(self._text)
         self.hide()
 
-    def show_rows(self, rows: Iterable[tuple[str, bool]], key: str) -> None:
-        """Navnet på hvert lag, og om det er på. ``key`` er tasten som avslutter."""
+    def show_rows(self, rows: Iterable[tuple[str, bool]]) -> None:
+        """Navnet på hvert lag, og om det er på."""
         lines = []
         for number, (name, on) in enumerate(rows, 1):
             short = escape(name if len(name) <= LONGEST else f"{name[:LONGEST - 1]}…")
             name = f"<b>{short}</b>" if on else short
             lines.append(f"<tr><td><b>{number}</b>&nbsp;&nbsp;</td><td>{'●' if on else '○'}&nbsp;&nbsp;</td><td>{name}</td></tr>")
-        end = f"{escape(key)} eller Esc" if key else "Esc"
-        self._text.setText(f"<b>Slå kartlag av og på</b><table>{''.join(lines)}</table>{end} avslutter")
+        self._text.setText(f"<b>Slå kartlag av og på</b><table>{''.join(lines)}</table>")
         self.show()
         self.place()
 
@@ -337,6 +336,37 @@ class LayerBox(QFrame):
     def place(self) -> None:
         self.adjustSize()
         self.move(self.parentWidget().width() - self.width() - ROOM, ROOM)
+
+
+class LayerSign(QFrame):
+    """Merket øverst midt i kartet som sier at talltastene gjelder kartlagene."""
+
+    def __init__(self, canvas):
+        super().__init__(canvas)
+        self.setObjectName("layersign")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._text = QLabel()
+        self._text.setTextFormat(Qt.TextFormat.RichText)
+        self._text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 6, 16, 7)
+        layout.addWidget(self._text)
+        self.hide()
+
+    def show_key(self, key: str) -> None:
+        """``key`` er tasten som slår modusen på."""
+        name = f"{escape(key)}-modus" if key else "Kartlagmodus"
+        self._text.setText(f"<b>{name}: 1–9 slår kartlag av og på</b><br>Andre taster og klikk avslutter")
+        self.show()
+        self.place()
+
+    @property
+    def text(self) -> str:
+        return self._text.text()
+
+    def place(self) -> None:
+        self.adjustSize()
+        self.move(max(0, (self.parentWidget().width() - self.width()) // 2), ROOM)
 
 
 class SupportBox(QFrame):

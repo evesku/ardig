@@ -342,7 +342,8 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     before = window.workspace.session.document
     click(window, 6600050, 100030)
     press(window, key.Key_X)
-    assert window.visualisation.layer_box.isVisible() and "<b>b</b>" in window.visualisation.layer_box.text and "X eller Esc" in window.visualisation.layer_box.text
+    assert window.visualisation.layer_box.isVisible() and "<b>b</b>" in window.visualisation.layer_box.text
+    assert window.visualisation.layer_sign.isVisible() and "X-modus" in window.visualisation.layer_sign.text
     press(window, key.Key_1)
     assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window.visualisation.layer_box.text
     press(window, key.Key_1, key.Key_2)
@@ -362,13 +363,41 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     assert "ikke noe kartlag 9" in window.statusBar().currentMessage()
 
     # Er støttelagene skjult, henter tallet dem fram i stedet for å slå av noe som ikke synes.
-    press(window, key.Key_L, key.Key_1)
+    press(window, key.Key_X, key.Key_L, key.Key_X, key.Key_1)
     assert [layer.name() for layer in panel.layers] == ["a"]
 
     press(window, key.Key_Escape)
     assert not window.visualisation.layer_box.isVisible() and window.workspace.chosen
     press(window, key.Key_4)
     assert window.editing.class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
+
+
+def test_another_key_or_a_click_ends_the_layer_keys(window):
+    from qgis.PyQt.QtWidgets import QToolButton
+
+    part, key = window.visualisation, Qt.Key
+    window.canvas.setFocus()
+    click(window, 6600050, 100030)
+    press(window, key.Key_X)
+    press(window, key.Key_Shift)
+    assert part.pick_layers.isChecked()
+    # Tasten virker som vanlig: H skjuler filen.
+    press(window, key.Key_H)
+    assert not part.pick_layers.isChecked() and not part.background.file_shown
+    assert not part.layer_sign.isVisible() and not part.layer_box.isVisible()
+    press(window, key.Key_H, key.Key_X)
+
+    click(window, 6600050, 100030)
+    assert not part.pick_layers.isChecked() and window.workspace.chosen
+    assert window.editing.class_actions[1].isEnabled() and not part.layer_actions[0].isEnabled()
+
+    # Knappen til modusen slår den av, og ikke av og på igjen.
+    button = QToolButton(window)
+    button.setDefaultAction(part.pick_layers)
+    button.show()
+    press(window, key.Key_X)
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert not part.pick_layers.isChecked()
 
 
 def test_layer_keys_are_off_when_a_file_is_opened(window):
