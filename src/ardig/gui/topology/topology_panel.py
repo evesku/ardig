@@ -25,7 +25,23 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ...evaluation import FAILURES, affected_groups
-from ...faults import CROSSING, GAP, KINDS, MISSING_NODE, OVERLAP, OVERSHOOT, SLIVER, TOLERANCE, Fault, Fix, Kind, find_faults
+from ...faults import (
+    CLOSE,
+    CROSSING,
+    GAP,
+    KINDS,
+    MISSING_NODE,
+    NEARBY,
+    OVERLAP,
+    OVERSHOOT,
+    SLIVER,
+    SPIKE,
+    TOLERANCE,
+    Fault,
+    Fix,
+    Kind,
+    find_faults,
+)
 from ...repair import NODE, PIECE, Step, apply_steps, workable
 from ...session import Session
 from ...sosi import Document, SosiError
@@ -35,12 +51,13 @@ from ..common import ALLOWED, REJECTED, reason
 from ..keys import FieldKey, KeyLine
 
 SETTING = "ardig/topologi_toleranse"
+NEARBY_SETTING = "ardig/topologi_tett"
 HEIGHT = 90
 WAIT = 400
 """Millisekunder fra en retting til feilene letes opp på nytt, så brukeren først kommer videre til den neste."""
 NEAR, FAR = 150, 2000
 """Fjerneste målestokk for de små feilene, og for de andre."""
-DETAILS = {GAP, OVERSHOOT, CROSSING, MISSING_NODE, SLIVER, OVERLAP}
+DETAILS = {GAP, OVERSHOOT, CROSSING, MISSING_NODE, SLIVER, OVERLAP, SPIKE, CLOSE}
 ENTRY = Qt.ItemDataRole.UserRole
 
 
@@ -108,6 +125,26 @@ class TopologyPanel(QWidget):
         top.addWidget(limit)
         top.addWidget(self.tolerance)
 
+        self.nearby = QDoubleSpinBox()
+        self.nearby.setLocale(QLocale(QLocale.Language.NorwegianBokmal))
+        self.nearby.setRange(0, 5)
+        self.nearby.setDecimals(2)
+        self.nearby.setSingleStep(0.05)
+        self.nearby.setSuffix(" m")
+        self.nearby.setValue(QgsSettings().value(NEARBY_SETTING, float(NEARBY), type=float))
+        self.nearby.setKeyboardTracking(False)
+        self.nearby.setAccessibleName("Tette punkt under")
+        self.nearby.setToolTip("Punkt på en grense som er nærmere hverandre enn dette, meldes")
+        self.nearby.valueChanged.connect(self._nearby_changed)
+        self.nearby.setMinimumWidth(70)
+        close = QLabel("Tette punkt under")
+        close.setObjectName("muted")
+        second = QHBoxLayout()
+        second.setSpacing(6)
+        second.addStretch(1)
+        second.addWidget(close)
+        second.addWidget(self.nearby)
+
         self.status = QLabel()
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
@@ -140,6 +177,7 @@ class TopologyPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addLayout(top)
+        layout.addLayout(second)
         layout.addLayout(steps)
         # Rettingen står over listen, så den alltid synes.
         layout.addWidget(self.details)
@@ -205,7 +243,8 @@ class TopologyPanel(QWidget):
             return False
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
-            self.faults = find_faults(self._session.document, Decimal(str(self.tolerance.value())))
+            limits = Decimal(str(self.tolerance.value())), Decimal(str(self.nearby.value()))
+            self.faults = find_faults(self._session.document, *limits)
         except SosiError as error:
             self.faults = None
             self.message.emit(f"Topologien kan ikke kontrolleres. {reason(error)}")
@@ -231,6 +270,16 @@ class TopologyPanel(QWidget):
         QgsSettings().setValue(SETTING, value)
         if self.faults is not None:
             self.find()
+
+    def _nearby_changed(self, value: float) -> None:
+        QgsSettings().setValue(NEARBY_SETTING, value)
+        if self.faults is not None:
+            self.find()
+
+    def recheck(self) -> None:
+        """Filen er endret av et verktøy her, så let opp feilene på nytt om litt."""
+        if self.faults is not None:
+            self._timer.start()
 
     def _safe(self, kind: Kind) -> list[Fix]:
         return [fault.safe for fault in self.faults or () if fault.kind is kind and fault.safe]

@@ -20,7 +20,8 @@ MODULES = {
         gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.properties_panel
         gui.editing.quick_classes gui.editing.redraw_tool gui.editing.registration_panel gui.editing.split_tool
         gui.editing.surface_panel""",
-    "topologi": """gui.topology.__init__ gui.topology.module gui.topology.topology_panel""",
+    "topologi": """gui.topology.__init__ gui.topology.join_tool gui.topology.module
+        gui.topology.topology_panel""",
     "kontroll": """gui.control.__init__ gui.control.module gui.control.remarks_panel""",
     "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.approved_layers gui.workflow.module
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",

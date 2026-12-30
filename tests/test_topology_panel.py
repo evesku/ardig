@@ -7,7 +7,7 @@ pytest.importorskip("qgis.gui")
 from loose_data import FRAME, curve, document, point  # noqa: E402
 from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from test_gui import areas, message  # noqa: E402
+from test_gui import areas, click, message  # noqa: E402
 
 from ardig import faults as f  # noqa: E402
 
@@ -155,3 +155,19 @@ def test_new_file_starts_without_the_old_faults(window, panel, tmp_path):
     assert panel.faults is None and panel._rings.numberOfVertices() == 0 and not panel._steps
     press(window, Qt.Key.Key_J)
     assert message(window) == "Ingen feil i topologien"
+
+
+def test_loose_ends_are_joined_by_pointing(window, tmp_path):
+    path = tmp_path / "ender.sos"
+    document(curve(1, (0, 0), (5000, 4950)), curve(2, (5000, 5030), (10000, 10000))).write(path)
+    assert window.open(path)
+    window.canvas.refresh()
+    module = window.topology
+    module.join.trigger()
+    assert window.canvas.mapTool() is module.join_tool and module.join.isChecked()
+    click(window, 6600050, 100049.9)
+    curves = [group.coordinates for group in window.workspace.session.document.groups if group.name == "KURVE"]
+    assert curves[0][-1] == curves[1][0] and window.workspace.session.can_undo
+    assert message(window).startswith("Knyttet sammen 2 ender")
+    window.editing.stop_tool()
+    assert not module.join.isChecked()

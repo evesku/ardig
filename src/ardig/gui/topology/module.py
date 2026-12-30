@@ -15,6 +15,7 @@ from qgis.PyQt.QtCore import QObject
 from ...evaluation import ToolRun
 from ..module import Module, Page
 from ..workspace import Workspace
+from .join_tool import JoinTool
 from .topology_panel import TopologyPanel
 
 
@@ -24,6 +25,7 @@ class Topology(Module):
 
     def __init__(self, workspace: Workspace, parent: QObject):
         super().__init__(workspace, parent)
+        self.join_tool: JoinTool | None = None
         self._add_functions()
 
         self.panel = TopologyPanel(self.canvas, *self._actions)
@@ -32,6 +34,7 @@ class Topology(Module):
         self.panel.message.connect(workspace.message)
         self.panel.changed.connect(self._show_fault_count)
         workspace.faults_wanted.connect(self._check_topology)
+        workspace.tool_changed.connect(lambda: self.join.setChecked(False))
 
         self.pages.append(Page("topologi", "Topologi", self.panel, status="–"))
 
@@ -77,27 +80,56 @@ class Topology(Module):
             default="U",
             repeats=False,
         )
+        self.join = add(
+            "Knytt sammen ender",
+            self._join_changed,
+            "Klikk i kartet, så møtes de løse endene som er nær nok",
+            key="knytt_ender",
+            default="Shift+H",
+            checkable=True,
+            mode=True,
+        )
         self._actions = (self.check, self.next_fault, self.previous_fault, self.fix_fault, self.other_fix)
 
     # Modulen
 
     def open(self, saved: Mapping[str, Any]) -> None:
         self.panel.open(self.session)
+        self.join_tool = JoinTool(self.canvas, self.session, self.panel.tolerance.value)
+        self.join_tool.joined.connect(self._after_join)
+        self.join_tool.message.connect(self.workspace.message)
+        self.join_tool.left.connect(self.workspace.stop_tool)
 
     def update(self, changed: set[int]) -> None:
         self.panel.update_document()
 
     def close(self) -> None:
         self.panel.close_document()
+        self.canvas.unsetMapTool(self.join_tool)
+        self.join_tool.dispose()
+        self.join_tool = None
+        self.join.setChecked(False)
 
     def refresh(self, hidden: bool) -> None:
         # Ingen skal endre noe de ikke ser.
-        for action in self._actions:
+        for action in (*self._actions, self.join):
             action.setEnabled(self.session is not None and not hidden)
         self.panel.setEnabled(not hidden)
         self.panel.show_marks(not hidden)
 
     # Feilene
+
+    def _join_changed(self) -> None:
+        if not self.join.isChecked():
+            self.workspace.stop_tool()
+            return
+        self.workspace.tools.release_tools()
+        self.join.setChecked(True)  # Å slippe de andre verktøyene slo av dette også.
+        self.join_tool.start()
+
+    def _after_join(self, result: ToolRun) -> None:
+        self._after_repair(result)
+        self.panel.recheck()
 
     def _check_topology(self) -> None:
         if self.session:
