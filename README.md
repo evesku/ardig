@@ -76,6 +76,11 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 «Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
 
+Du kan også ta ett område om gangen:
+
+- **«Dann flate» (Shift+F)** danner bare flaten du klikker i, av punktet der. Bare grensene rundt området deles, og flaten blir valgt, så hurtigklassene gjelder den. Kan den ikke dannes, får du vite hvorfor, og ingenting endres.
+- **«Flate til punkt»** gjør den valgte flaten, eller den under pekeren, om til punktet sitt igjen. Den har ingen hurtigtast før du velger en selv.
+
 Er alle flatene dannet, heter funksjonen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
 
 Symbolene ved punktene er tegn i skriften ARsymboler. Den kommer [fra NIBIO](src/ardig/gui/fonts/LESMEG.md) og følger med ARDig.
@@ -133,7 +138,7 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil. Under datoen står forslag fra Norge i bilder: de nyeste flybildene som dekker midten av kartet, høyst fem i bakgrunnskartet og fem andre. Du kan fortsatt velge hvilken som helst dato i kalenderen. Listen hentes bare mens «Registrering» er åpen, og krever ingen innlogging. Et prosjekt har bare én dato i listen, og noen gamle har trolig bare årstall.
 
-Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å åpne den. Da ligger funksjonene som en verktøylinje over kartet, med hurtigtasten under navnet på hver av dem. Et nytt klikk lukker den. **Alt+1** til **Alt+7** gjør det samme fra tastaturet, og tasten står ved hver modul. Flere moduler kan være åpne samtidig, med hver sin linje, og ARDig husker hvilke til neste gang. Hurtigtastene virker enten modulen er åpen eller lukket. Høyreklikk på en modul for å få funksjonene og panelene i den som en meny. En strek til venstre viser at modulen er åpen. Modulen er framhevet mens et verktøy fra den er på.
+Alle funksjonene ligger i raden til venstre, samlet i åtte moduler: Filer, Redigering, Topologi, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å åpne den. Da ligger funksjonene som en verktøylinje over kartet, med hurtigtasten under navnet på hver av dem. Et nytt klikk lukker den. **Alt+1** til **Alt+8** gjør det samme fra tastaturet, og tasten står ved hver modul. Flere moduler kan være åpne samtidig, med hver sin linje, og ARDig husker hvilke til neste gang. Hurtigtastene virker enten modulen er åpen eller lukket. Høyreklikk på en modul for å få funksjonene og panelene i den som en meny. En strek til venstre viser at modulen er åpen. Modulen er framhevet mens et verktøy fra den er på.
 
 Nederst til høyre står navnet på filen, om den er endret, og et kryss som lukker den. I hjørnet av kartet er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
 
@@ -143,7 +148,7 @@ Panelene ligger på begge sider av kartet, og du kan ordne dem som du vil:
 - **Flytte:** Dra i overskriften. Et felt viser hvor panelet havner. Slipp det over eller under et annet panel, midt på det for å få det som fane, eller langs en kant av kartet. Esc avbryter.
 - **Endre størrelse:** Dra i streken mellom panelene, eller mellom panelene og kartet.
 - **Vise og skjule:** Krysset skjuler panelet. «Paneler» i modulen «Innstillinger» viser hvilke som er framme, og henter dem tilbake. **Ctrl+Tab** skjuler alle, og viser dem igjen.
-- **Uten å dra:** De tre prikkene i overskriften har de samme valgene. Der kan panelet også bli et eget vindu.
+- **Uten å dra:** De tre prikkene i overskriften har de samme valgene. Ingen paneler kan løsnes til egne vinduer.
 
 Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» henter det første tilbake.
 
@@ -228,7 +233,7 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 
 ### Flybilder fra andre år
 
-«Sammenlign» viser et flybilde fra et annet år til venstre for kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
+«Sammenlign» viser et flybilde fra et annet år, fra starten til venstre for kartet, på samme sted og i samme målestokk. Grensene er gule, og et kors viser hvor pekeren er i kartet. Du tegner bare i kartet, men kan dra og zoome i begge. Bildene er prosjektene i Norge i bilder, med samme innlogging som bakgrunnskartet:
 
 - **W** viser og skjuler bildet, **Q** går til et eldre og **E** til et nyere. Du kan også velge fra listen over bildet.
 - Listen har prosjektene som dekker midten av kartet, med fotodato, uten satellittbilder og infrarøde bilder. Først vises bildet før det nyeste. Dekker ikke bildet du valgte stedet du går til, vises det som er nærmest i tid.
@@ -242,13 +247,15 @@ Det trengs ingen konto eller nøkkel. Google får koordinaten til stedet. Bilden
 
 ### Kartet i 3D
 
-Knappen «3D» på linjen for visning viser kartet i 3D til venstre. **Ctrl+3** gjør det samme. Flybildet, flatene og grensene ligger over terrenget slik de vises i kartet, og endringer du gjør, kommer med. Det er det samme stedet i begge, og et kors viser hvor pekeren er i den andre. Signaturer, arealtall og fritekster vises bare i kartet.
+Knappen «3D» på linjen for visning viser kartet i 3D, fra starten til venstre. **Ctrl+3** gjør det samme. Flybildet, flatene og grensene ligger over terrenget slik de vises i kartet, og endringer du gjør, kommer med. Det er det samme stedet i begge, og et kors viser hvor pekeren er i den andre. Signaturer, arealtall og fritekster vises bare i kartet.
 
 - **Dra** for å flytte, og rull for å zoome. **Høyreklikk og dra** for å snu og vippe. Pilen øverst til høyre ser mot nord igjen.
 - **Klikk** på en flate eller en grense for å velge den. Du endrer klassen og egenskapene som ellers, men tegner bare i kartet.
 - **«Terreng»** er bakken, og **«Overflate»** har også trær og bygninger. «Høyde ×2» og de andre valgene overdriver høydene.
 
-Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. De hentes for stedet du ser på, og på nytt når du har flyttet deg et stykke. Er området større enn 800 meter, blir det lengre enn én meter mellom høydene. Filen må oppgi EUREF89 UTM 32, 33 eller 35. Skjermkortet må ha OpenGL 2.1. 3D og «Sammenlign» kan være oppe samtidig. Da ligger flybildet øverst og 3D under, og du kan dra i streken mellom dem.
+Høydene kommer fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. De hentes for stedet du ser på, og på nytt når du har flyttet deg et stykke. Er området større enn 800 meter, blir det lengre enn én meter mellom høydene. Filen må oppgi EUREF89 UTM 32, 33 eller 35. Skjermkortet må ha OpenGL 2.1. 3D og «Sammenlign» kan være oppe samtidig. Fra starten ligger flybildet øverst og 3D under, og du kan dra i streken mellom dem.
+
+Kartet, flybildene og 3D kan bytte plass. Når mer enn én av dem er oppe, har hver en overskrift. Dra den over på en annen visning, så bytter de to plass. De tre prikkene i overskriften har det samme valget. Plassene og størrelsene står stille, og ARDig husker hvem som lå hvor. «Standardoppsett» under «Paneler» legger kartet til høyre igjen.
 
 ### Lagring
 
@@ -300,7 +307,8 @@ Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og pan
 | --- | --- | --- |
 | Filer | Åpne, lagre, sikkerhetskopi og fremdrift | [gui/files](src/ardig/gui/files) |
 | Redigering | Tegneverktøy, egenskaper, hurtigklasser og registrering | [gui/editing](src/ardig/gui/editing) |
-| Kontroll | Merknader og topologi | [gui/control](src/ardig/gui/control) |
+| Topologi | Flatedanning, og feil i geometrien og flatene | [gui/topology](src/ardig/gui/topology) |
+| Kontroll | Merknader på egenskaper og verdier | [gui/control](src/ardig/gui/control) |
 | Arbeidsflyt | Søk, arbeidsliste og skanning | [gui/workflow](src/ardig/gui/workflow) |
 | Visning | Hvordan filen vises, tegnforklaring og zoom | [gui/view](src/ardig/gui/view) |
 | Visualisering | Kartlag, flybilder, 3D og Street View | [gui/visualisation](src/ardig/gui/visualisation) |

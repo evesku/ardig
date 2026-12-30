@@ -141,3 +141,27 @@ class PointTool(SurfaceTool):
             self.message.emit(f"{self.REFUSED}. {reason(error)}")
         else:
             self.finished.emit(result)
+
+
+class FormTool(LineTool):
+    """Hvert klikk danner flaten rundt stedet. Resten av grensene og punktene står som de er."""
+
+    HELP = "Klikk på et punkt, eller inne i området, for å danne flaten. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ingen flate dannet"
+
+    def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
+        return point, False
+
+    def add(self, point: QgsPointXY) -> None:
+        # Signaturen står ved siden av punktet, og kan ligge over grensen til et annet område.
+        millimetre = self.canvas().mapUnitsPerPixel() * self.canvas().mapSettings().outputDpi() / 25.4
+        index = self._layers.area_point_at(point, millimetre)
+        if index is not None:
+            n, e = self._session.document.to_world(self._session.document.groups[index].coordinates[0])
+            point = QgsPointXY(float(e), float(n))
+        try:
+            result = self._session.run("dann-flate", {"sted": line_values([point])})
+        except FAILURES as error:
+            self.message.emit(f"{self.REFUSED}. {reason(error)}")
+        else:
+            self.finished.emit(result)

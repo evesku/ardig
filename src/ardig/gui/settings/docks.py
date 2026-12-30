@@ -1,7 +1,7 @@
-"""Panelene rundt kartet. Hvert av dem kan minimeres, flyttes, legges som fane, løsnes og skjules.
+"""Panelene rundt kartet. Hvert av dem kan minimeres, flyttes, legges som fane, skjules.
 
-Panelene flyttes med egen kode og ikke med den i Qt. Der må panelet først bli et eget vindu,
-og på Wayland får ikke programmet vite hvor det vinduet er, så det kan ikke festes igjen.
+Ingen paneler kan løsnes til egne vinduer. Derfor flyttes de med egen kode og ikke med den i Qt,
+der panelet først må bli et eget vindu.
 """
 
 from __future__ import annotations
@@ -13,22 +13,18 @@ from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
-    QApplication,
     QDockWidget,
     QFrame,
-    QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMenu,
     QScrollArea,
     QTabBar,
     QTabWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-from ..common import ElidedLabel
+from ..header import HEADER, LEAST_WIDTH, Header
 
 STATE, MINIMISED = "ardig/paneler", "ardig/paneler_minimert"
 VERSION = 1
@@ -36,116 +32,12 @@ VERSION = 1
 LEFT, RIGHT = Qt.DockWidgetArea.LeftDockWidgetArea, Qt.DockWidgetArea.RightDockWidgetArea
 TOP, BOTTOM = Qt.DockWidgetArea.TopDockWidgetArea, Qt.DockWidgetArea.BottomDockWidgetArea
 AREAS = {LEFT: "til venstre", RIGHT: "til høyre", BOTTOM: "nederst", TOP: "øverst"}
-LEAST_WIDTH = 270
 LEAST = 60
 """Høyden innholdet i et panel kan krympe til før vinduet må bli høyere."""
-HEADER = 30
 UNLIMITED = 16777215
 """Den største størrelsen Qt tillater, altså ingen grense."""
 Place = tuple[object, "Panel | None", str]
 """Siden av vinduet, panelet det slippes på, og om det skal «over», «under» eller som «fane»."""
-
-
-class Header(QWidget):
-    """Linjen øverst i et panel. Et klikk minimerer panelet, og et drag flytter det."""
-
-    def __init__(self, panel: Panel, panels: Panels):
-        super().__init__()
-        self.setObjectName("panelheader")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setFixedHeight(HEADER)
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self._panel, self._panels = panel, panels
-        self._pressed: QPoint | None = None
-        self._dragging = False
-        name = QLabel(panel.name)
-        name.setObjectName("heading")
-        self.summary = ElidedLabel()
-        self.summary.setObjectName("muted")
-        self.fold = self._button("Minimer", panel.toggle)
-        self.menu = self._button("Flytt eller skjul", self._open_menu)
-        self.close_button = self._button("Skjul panelet", panel.hide)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(6, 0, 6, 0)
-        row.setSpacing(2)
-        row.addWidget(self.fold)
-        row.addWidget(name)
-        row.addSpacing(6)
-        row.addWidget(self.summary, 1)
-        row.addWidget(self.menu)
-        row.addWidget(self.close_button)
-        for label in (name, self.summary):
-            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-
-    def sizeHint(self) -> QSize:
-        return QSize(LEAST_WIDTH, HEADER)  # Qt spør om denne, og ikke om den faste høyden.
-
-    def minimumSizeHint(self) -> QSize:
-        return self.sizeHint()
-
-    def _button(self, text: str, call: Callable[[], None]) -> QToolButton:
-        button = QToolButton()
-        button.setIconSize(QSize(16, 16))
-        button.setFixedSize(22, 22)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setCursor(Qt.CursorShape.ArrowCursor)
-        button.setToolTip(text)
-        button.setAccessibleName(f"{text}: {self._panel.name}")
-        button.clicked.connect(lambda: call())
-        return button
-
-    def _open_menu(self) -> None:
-        self._panels.move_menu(self._panel).popup(self.menu.mapToGlobal(QPoint(0, self.menu.height())))
-
-    def contextMenuEvent(self, event) -> None:
-        self._panels.move_menu(self._panel).popup(event.globalPos())
-
-    def mousePressEvent(self, event) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._pressed, self._dragging = event.pos(), False
-
-    def mouseMoveEvent(self, event) -> None:
-        if self._pressed is None:
-            return
-        if not self._dragging:
-            if (event.pos() - self._pressed).manhattanLength() < QApplication.startDragDistance():
-                return
-            if self._panel.isFloating():
-                self._pressed = None
-                self._panel.windowHandle().startSystemMove()
-                return
-            self._dragging = True
-            # Esc avbryter, og skal ikke nå verktøyet i kartet.
-            self.grabKeyboard()
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
-        self._panels.drag(self._panel, self.mapTo(self._panels.window, event.pos()))
-
-    def mouseReleaseEvent(self, event) -> None:
-        if event.button() != Qt.MouseButton.LeftButton or self._pressed is None:
-            return
-        if self._dragging:
-            place = self._panels.drag(self._panel, self.mapTo(self._panels.window, event.pos()))
-            self._stop()
-            if place:
-                self._panels.move(self._panel, *place)
-        else:
-            self._pressed = None
-            self._panel.toggle()
-
-    def keyPressEvent(self, event) -> None:
-        if event.key() == Qt.Key.Key_Escape:
-            self._stop()
-
-    def hideEvent(self, event) -> None:
-        super().hideEvent(event)
-        if self._dragging:
-            self._stop()
-
-    def _stop(self) -> None:
-        self.releaseKeyboard()
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-        self._pressed, self._dragging = None, False
-        self._panels.end_drag()
 
 
 class Body(QScrollArea):
@@ -174,6 +66,9 @@ class Panel(QDockWidget):
         self.key, self.name, self.content = key, name, content
         self._panels = panels
         self._status = ""
+        # Uten dette løsner Qt panelet ved et dobbeltklikk på overskriften.
+        features = QDockWidget.DockWidgetFeature
+        self.setFeatures(features.DockWidgetClosable | features.DockWidgetMovable)
         self.minimised = False
         self._height = 0
         """Høyden før panelet ble minimert."""
@@ -188,7 +83,6 @@ class Panel(QDockWidget):
         self.setWidget(side)
         self.header = Header(self, panels)
         self.setTitleBarWidget(self.header)
-        self.topLevelChanged.connect(lambda _on: self._show_title())
 
     def set_status(self, text: str, active: bool = False) -> None:
         """Hva som gjelder eller gjenstår. Det står i overskriften og på fanen."""
@@ -217,7 +111,7 @@ class Panel(QDockWidget):
         return HEADER + body.minimumSizeHint().height()
 
     def _show_title(self) -> None:
-        tabbed = not self.isFloating() and self._panels.tab_status(self)
+        tabbed = self._panels.tab_status(self)
         self.setWindowTitle(f"{self.name}\n{self._status}" if tabbed else self.name)
 
     def toggle(self) -> None:
@@ -259,6 +153,7 @@ class Panels(QObject):
         self._sizes: dict[Panel, tuple[int, int]] = {}
         self._later: Callable[[], None] | None = None
         """Det som venter til vinduet vises, for før det virker ikke størrelsene."""
+        self.also_reset: list[Callable[[], None]] = []
         self._put_away: list[Panel] = []
         """Panelene som ble skjult samlet, og som skal fram igjen samlet."""
         options = QMainWindow.DockOption
@@ -343,6 +238,10 @@ class Panels(QObject):
         if state is None or not self.window.restoreState(state, VERSION):
             return
         self._later = None
+        # Et oppsett fra før kan ha paneler som var egne vinduer.
+        for panel in self.all.values():
+            if panel.isFloating():
+                panel.setFloating(False)
         for key in _names(settings.value(MINIMISED, "[]")):
             if key in self.all:
                 self.all[key].set_minimised(True)
@@ -353,12 +252,17 @@ class Panels(QObject):
         settings.setValue(STATE, self.window.saveState(VERSION))
         settings.setValue(MINIMISED, json.dumps([key for key, panel in self.all.items() if panel.minimised]))
 
+    def standard(self) -> None:
+        """«Standardoppsett» i menyen. Det gjelder også det som ligger i midten, mellom panelene."""
+        self.reset()
+        for also in self.also_reset:
+            also()
+
     def reset(self) -> None:
         """Vis alle panelene på plassene de har fra starten."""
         self._put_away = []
         for panel in self.all.values():
             panel.set_minimised(False)
-            panel.setFloating(False)
             self.window.removeDockWidget(panel)
         for area, groups in self._default.items():
             self._lay_out(area, groups)
@@ -391,7 +295,7 @@ class Panels(QObject):
         """Panelene som vises på en side, ovenfra og ned eller fra venstre. Hver liste er faner på samme plass."""
         found, seen = [], set()
         for panel in self.all.values():
-            if panel in seen or not panel.shown or panel.isFloating() or self.window.dockWidgetArea(panel) != area:
+            if panel in seen or not panel.shown or self.window.dockWidgetArea(panel) != area:
                 continue
             group = self.group(panel)
             seen.update(group)
@@ -401,10 +305,11 @@ class Panels(QObject):
 
     def group(self, panel: Panel) -> list[Panel]:
         """Panelet og fanene på samme plass, i rekkefølgen de ble lagt til."""
-        if panel.isFloating():
-            return [panel]
         others = self.window.tabifiedDockWidgets(panel)
         return [p for p in self.all.values() if p is panel or (p in others and p.shown)]
+
+    def drop(self, panel: Panel, place: Place) -> None:
+        self.move(panel, *place)
 
     def move(self, panel: Panel, area: object, target: Panel | None = None, where: str = "under") -> None:
         """Flytt panelet til en side av vinduet, eller over, under eller som fane på ``target``."""
@@ -412,7 +317,6 @@ class Panels(QObject):
         old = [p for p in self.group(panel) if p is not panel]
         panel.set_minimised(False)
         panel.show()
-        panel.setFloating(False)
         groups = [[p for p in group if p is not panel] for group in self.groups(area)]
         groups = [group for group in groups if group]
         fronts = [p for p in self.all.values() if p.shown and p is not panel and not p.visibleRegion().isEmpty()]
@@ -453,14 +357,6 @@ class Panels(QObject):
                 panel.show()
             group[0].raise_()
 
-    def float(self, panel: Panel) -> None:
-        """Gjør panelet til et eget vindu, for eksempel til en skjerm nummer to."""
-        size = panel.size()
-        panel.set_minimised(False)
-        panel.show()
-        panel.setFloating(True)
-        panel.resize(max(size.width(), LEAST_WIDTH), max(size.height(), 240))
-
     def minimise(self, panel: Panel, on: bool) -> None:
         group = self.group(panel)
         for other in group:
@@ -468,7 +364,7 @@ class Panels(QObject):
         # Ellers regner Qt ut de nye grensene for høyden først etter at vi har bedt om en.
         self.window.layout().invalidate()
         self.window.layout().activate()
-        if not on and panel._height > HEADER and not panel.isFloating():
+        if not on and panel._height > HEADER:
             self._give_height(panel, panel._height)
 
     def _give_height(self, panel: Panel, height: int) -> None:
@@ -529,21 +425,20 @@ class Panels(QObject):
             action.setChecked(panel.shown)
             action.triggered.connect(lambda on, panel=panel: self.show(panel) if on else panel.hide())
         menu.addSeparator()
-        menu.addAction("Standardoppsett", self.reset)
+        menu.addAction("Standardoppsett", self.standard)
 
     def move_menu(self, panel: Panel) -> QMenu:
         menu = QMenu(self.window)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        area = None if panel.isFloating() else self.window.dockWidgetArea(panel)
+        area = self.window.dockWidgetArea(panel)
         for side, text in AREAS.items():
             menu.addAction(f"Fest {text}", lambda side=side: self.move(panel, side)).setEnabled(side != area or len(self.groups(side)) > 1)
         tabs = menu.addMenu("Legg som fane på")
         for other in self.all.values():
-            if other.shown and not other.isFloating() and other not in self.group(panel):
+            if other.shown and other not in self.group(panel):
                 where = self.window.dockWidgetArea(other)
                 tabs.addAction(other.name, lambda other=other, where=where: self.move(panel, where, other, "fane"))
         tabs.setEnabled(bool(tabs.actions()))
-        menu.addAction("Eget vindu", lambda: self.float(panel)).setEnabled(not panel.isFloating())
         menu.addSeparator()
         menu.addAction("Åpne" if panel.minimised else "Minimer", panel.toggle)
         menu.addAction("Skjul", panel.hide)

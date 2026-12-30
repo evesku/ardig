@@ -157,7 +157,8 @@ def test_older_images_and_3d_can_be_shown_together(window, relief, application, 
     window.visualisation.compare_action.trigger()
     application.processEvents()
     assert compare.isVisible() and relief.isVisible()
-    assert compare.geometry().bottom() < relief.geometry().top()
+    above, below = window.visualisation.maps.box("compare"), window.visualisation.maps.box("relief")
+    assert above.geometry().bottom() < below.geometry().top()
     assert abs(compare.height() - relief.height()) < 20 and abs(window.canvas.width() - width) < 3
     move(relief.view, relief.view.position_of(window.canvas.extent().center()), Qt.MouseButton.NoButton)
     assert compare.view._pointer.distance(window.canvas.extent().center()) < 3  # en piksel dekker nesten 2 m
@@ -166,7 +167,7 @@ def test_older_images_and_3d_can_be_shown_together(window, relief, application, 
     assert compare.isVisible() and not relief.isVisible() and abs(window.canvas.width() - width) < 3
     window.visualisation.compare_action.trigger()
     application.processEvents()
-    assert not window.visualisation.beside.isVisible() and window.canvas.width() > 1.9 * width
+    assert not window.visualisation.maps.column.isVisible() and window.canvas.width() > 1.9 * width
 
 
 def test_closing_the_file_closes_3d(window, relief):
