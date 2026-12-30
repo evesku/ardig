@@ -20,6 +20,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..extensions import load_registry
+from ..session import Session
 from ..sosi import Document
 from .control.module import Control
 from .editing.module import Editing
@@ -31,7 +32,8 @@ from .settings.docks import LEFT, RIGHT
 from .settings.module import Settings, chosen_theme
 from .settings.module_bar import ModuleBar
 from .theme import Theme, apply, icon, stylesheet
-from .view.layers import reference_system
+from .vertices import VertexFinder
+from .view.layers import DocumentLayers, reference_system
 from .view.module import View
 from .visualisation.module import Visualisation
 from .workflow.module import Workflow
@@ -102,6 +104,7 @@ class Window(QMainWindow):
         self.editing.properties.add_form(self.settings.extensions.form)
         self.settings.extensions.opened.connect(self.editing.properties.show_form)
         self.settings.extensions.close()
+        self.visualisation.background.file_chosen.connect(self.digitise)
 
         self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
@@ -168,7 +171,33 @@ class Window(QMainWindow):
         found = self.files.read(path, content)
         if not found:
             return False
-        session, layers, finder = found
+        self._show_document(*found)
+        return True
+
+    @_without_cleanup()
+    def digitise(self, path: Path) -> bool:
+        """Gjør et støttelag til filen det digitaliseres i. Den som var åpen, blir støttelag i stedet."""
+        self.workspace.leaving.emit()
+        if not self.workspace.ready_to_move():
+            return False
+        if not self.files.is_current(path) and not self.files.may_discard():
+            return False
+        # Brukeren kan ha lagret endringene i nettopp denne filen.
+        if self.files.is_current(path):
+            self.statusBar().showMessage(f"Du digitaliserer allerede i {path.name}")
+            return False
+        found = self.files.read(path)
+        if not found:
+            return False
+        before = self.files.path
+        self.visualisation.background.swap_file(path, before)
+        self._show_document(*found, stay=True)
+        self.files.resume()
+        self.statusBar().showMessage(f"Digitaliserer i {path.name}. {before.name} er støttelag")
+        return True
+
+    def _show_document(self, session: Session, layers: DocumentLayers, finder: VertexFinder, stay: bool = False) -> None:
+        """Bytt til denne filen. Med ``stay`` blir kartet på samme sted når filen har noe der."""
         self._close_document()
         self.workspace.open(session, layers, finder)
         self._redrawing.follow(layers.all)
@@ -177,7 +206,8 @@ class Window(QMainWindow):
         saved = self.files.progress()
         for module in self.modules:
             module.open(saved)
-        self.view.zoom_to_all()
+        if not stay or not self.canvas.extent().intersects(layers.curves.extent()):
+            self.view.zoom_to_all()
         self._refresh()
 
         text = f"{layers.surfaces.featureCount()} flater, {len(session.problems)} feil"
@@ -194,7 +224,6 @@ class Window(QMainWindow):
         # Uten dette kan Pythons minneopprydding gi rykk når et punkt dras.
         gc.collect()
         gc.freeze()
-        return True
 
     def close_file(self) -> bool:
         """Lukk filen, og vis vinduet slik det er før en fil åpnes. False betyr at brukeren avbrøt."""
