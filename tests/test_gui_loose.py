@@ -349,3 +349,11 @@ def test_a_point_that_gets_an_area_type_gets_a_sign(mixed):
     assert features(layers.others) == [] and layers.points.featureCount() == 2
     mixed.editing.undo()
     assert len(features(layers.others)) == 1 and layers.points.featureCount() == 1
+
+
+def test_text_is_copied_from_a_point_without_an_area_type(mixed):
+    click(mixed, 6600020, 100100)
+    mixed.editing.copy.trigger()
+    click(mixed, 6600050, 100150)
+    assert mixed.workspace.session.document.by_serial[2].values("STRENG") == ["hei"]
+    assert features(mixed.workspace.layers.curve_texts) == [(2, "hei", 6600050, 100100)]

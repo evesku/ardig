@@ -724,7 +724,7 @@ class Editing(Module):
 
     def _at(self, point: QgsPointXY) -> tuple[int | None, int | None]:
         """Gruppenummeret til flaten eller punktet på dette stedet, eller serienummeret til grensen."""
-        index, curve = self._object_at(point), None
+        index, curve = self._object_at(point, others=True), None
         if index is None or index in self.workspace.layers.areas:
             curve = self._boundary_at(point)
             if curve is None and index is None:
