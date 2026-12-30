@@ -1,7 +1,7 @@
 """Kopier egenskaper fra en gruppe til andre, også mellom punkt, kurver og flater.
 
-Verdiene kopieres slik de står i filen. En egenskap som mangler settes inn der
-spesifikasjonen har den for målet, eller når begge gruppene er av samme objekttype.
+Verdiene kopieres slik de står i filen, og egenskaper som mangler på målet settes inn.
+Unntaket er dem spesifikasjonen bare har for andre objekttyper, som ARTYPE på en grense.
 """
 
 from __future__ import annotations
@@ -138,6 +138,15 @@ def _usual(specification: Specification | None, group: Group) -> tuple[str, ...]
     return (*(rule.properties if rule else ()), *required_properties(specification, group))
 
 
+def _known(specification: Specification | None, group: Group) -> set[str]:
+    """Egenskapene spesifikasjonen har for objekttypen."""
+    names = {*_usual(specification, group), *optional_properties(specification, group)}
+    text = specification.free_text if specification else None
+    if text and object_value(group, "OBJTYPE") == text.object_type:
+        names.add(text.property)
+    return names
+
+
 def _obstacle(
     source: Group, path: str, rows: list[list[Token]], target: Group, specification: Specification | None
 ) -> str:
@@ -153,15 +162,12 @@ def _obstacle(
         return "ligger for dypt"
     codes = specification.codes.get(leaf(path)) if specification else None
     value = " ".join(unquote(token.text) for token in rows[0])
-    known = path in (*_usual(specification, target), *optional_properties(specification, target))
+    known = path in _known(specification, target)
     if codes and known and value not in codes:
         return "koden er ikke i kodelisten"
-    kind = object_value(target, "OBJTYPE")
-    text = specification.free_text if specification else None
-    known |= text is not None and (path, kind) == (text.property, text.object_type)
     old = _properties(target)
-    if path not in old and not known and (kind is None or kind != object_value(source, "OBJTYPE")):
-        return f"finnes ikke på {kind or f'.{target.name}'}"
+    if path not in old and not known and path in _known(specification, source):
+        return f"finnes ikke på {object_value(target, 'OBJTYPE') or f'.{target.name}'}"
     if len(old.get(path, ())) > 1:
         return "står flere ganger på målet"
     if any(name.startswith(f"{path}.") for name in old) or below and top in old:

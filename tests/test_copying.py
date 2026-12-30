@@ -89,11 +89,16 @@ def test_what_would_make_the_file_wrong_is_refused():
             copy(old, source, targets, name)
 
 
-def test_without_a_specification_only_what_both_can_have():
+def test_what_the_specification_does_not_know_can_be_copied_to_any_group():
+    old = document(FRAME, SOURCE)
+    assert '..REGISTRERINGSVERSJON "FKB 5.0"' in copy(old, 3, [1], "REGISTRERINGSVERSJON").by_serial[1].text
+
+
+def test_without_a_specification():
     old = Document(document(FRAME, SOURCE, point(4, 2, 2)).text.replace("\n", "\r\n"))
     new = copy_properties(old, 3, [4], ["OPPHAV"], None)
     assert "..OPPHAV nibio\r\n" in new.by_serial[4].text
-    assert {row.obstacle for row in copyable(old, 3, [1], None) if row.path == "OPPHAV"} == {"finnes ikke på ArealressursGrense"}
+    assert [row.path for row in copyable(old, 3, [1], None) if row.obstacle] == ["OBJTYPE"]
 
 
 def test_the_tool_only_sets_what_is_copied():
