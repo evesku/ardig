@@ -71,7 +71,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 - **Endre klassen:** Klikk på et punkt for å velge det. Panelet, hurtigklassene, arbeidslisten og skanningen virker som for flater.
 - **Flytte:** Klikk på punktet eller grensen først, og dra etterpå i punktet, eller i et punkt på grensen.
 - **«Ny grense» (G)** tegner en grense. Grensene den møter, deles der. «Tegn om» virker også.
-- **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V.
+- **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V. Signaturen til klassen står ved siden av pekeren, og klassen er framhevet blant hurtigklassene, så du ser hva du setter før du klikker. Verktøyet begynner med klassen du brukte sist.
 - **Delete** sletter grensen eller punktet du har klikket på.
 
 «Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
@@ -133,7 +133,7 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å se funksjonene, hurtigtastene og panelene i den. **Alt+1** til **Alt+7** åpner dem fra tastaturet, og tasten står ved hver modul. Velg en funksjon med piltastene og Enter, eller trykk tasten til en annen modul for å bytte. Modulen er framhevet mens et verktøy fra den er på.
+Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å se funksjonene, hurtigtastene og panelene i den. **Alt+1** til **Alt+7** åpner dem fra tastaturet, og tasten står ved hver modul. Velg en funksjon med piltastene og Enter, eller trykk tasten til en annen modul for å bytte. Hurtigtastene virker også mens en meny er åpen: **G** starter funksjonen og lukker menyen. Modulen er framhevet mens et verktøy fra den er på.
 
 Nederst til høyre står navnet på filen, om den er endret, og et kryss som lukker den. I hjørnet av kartet er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
 

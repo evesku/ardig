@@ -89,7 +89,7 @@ class Editing(Module):
         self.quick.chosen.connect(lambda number: self.use_quick_class(number, pointing=False))
         self.quick.add_keys(KeyLine((self.fetch_class, "Hent"), (self.repeat_class, "Gjenta")))
         self.class_label = QLabel()
-        """Klassen de neste nye flatene får, til linjen nederst i vinduet."""
+        """Klassen de neste nye flatene eller punktene får, til linjen nederst i vinduet."""
         self.pages += [
             Page("egenskaper", "Egenskaper", self.properties),
             Page("hurtigklasser", "Hurtigklasser", self.quick),
@@ -99,6 +99,7 @@ class Editing(Module):
         workspace.chosen_changed.connect(self._chosen_changed)
         workspace.curve_changed.connect(self._show_details)
         workspace.description_outdated.connect(self.show_surface)
+        workspace.pointer_left.connect(self._pointer_left)
         workspace.photo_date_chosen.connect(self.use_photo_date)
 
     def _add_functions(self) -> None:
@@ -419,6 +420,7 @@ class Editing(Module):
         for action in self.drawing_actions:
             if action is not used:
                 action.setChecked(False)
+        self._show_class()
 
     def click(self, place: QgsPointXY, adding: bool) -> bool:
         if self.canvas.mapTool() is not self.move_tool or self.drawing:
@@ -635,9 +637,14 @@ class Editing(Module):
         self._drawn = None
         self.workspace.select(None)
         self.point_tool.start()
+        self.point_tool.point_at(self.workspace.pointer)
         # Det neste punktet har ofte samme klasse som det forrige.
         if self._last_class and not self.new_class:
             self._choose_class(self._last_class)
+
+    def _pointer_left(self) -> None:
+        if self.point_tool:
+            self.point_tool.point_at(None)
 
     def _after_loose(self, result: ToolRun) -> None:
         self.workspace.edited.emit(self.session.previous)
@@ -1074,7 +1081,9 @@ class Editing(Module):
             self.workspace.message.emit("Klassen kan ikke brukes i denne filen")
             return
         if self._choosing_class:
-            self._choose_class(None if values == self.new_class else values)
+            # Et punkt må ha en klasse, så der slår ikke samme tast den av.
+            off = values == self.new_class and not self.new_point.isChecked()
+            self._choose_class(None if off else values)
             return
         indexes = self.workspace.chosen
         if not indexes and pointing and self.workspace.pointer:
@@ -1113,7 +1122,8 @@ class Editing(Module):
             return
         self.new_class = values
         name = self.quick.name(values) if values else ""
-        self.class_label.setText(f"Nye flater blir: {name}" if values else "")
+        self._show_class()
+        self.quick.mark(values)
         for tool in (self.split_tool, self.island_tool, self.point_tool):
             if tool:
                 tool.new_class = dict(zip(self.quick.rule.properties, values)) if values else None
@@ -1121,12 +1131,18 @@ class Editing(Module):
         self._last_class = values or self._last_class
         if not any(tool and tool.drawing for tool in (self.split_tool, self.island_tool)):
             self.workspace.message.emit(
-                f"{'Nye punkt' if self.new_point.isChecked() else 'Nye flater'} blir {name}. Samme tast en gang til slår det av"
+                f"Nye punkt blir {name}. Klikk i området punktet gjelder"
+                if values and self.new_point.isChecked()
+                else f"Nye flater blir {name}. Samme tast en gang til slår det av"
                 if values
                 else "Velg klassen til punktet, med 1 til 9, C eller V"
                 if self.new_point.isChecked()
                 else "Nye flater får samme klasse som flaten de kommer fra"
             )
+
+    def _show_class(self) -> None:
+        which = "Nye punkt" if self.new_point.isChecked() else "Nye flater"
+        self.class_label.setText(f"{which} blir: {self.quick.name(self.new_class)}" if self.new_class else "")
 
     def _busy(self) -> bool:
         """Om et verktøy er i bruk, så flatene ikke bør endres nå."""
@@ -1157,6 +1173,8 @@ class Editing(Module):
         if self.session:
             self.session.photo_date = self.registration.date
             self.session.registration = self.registration.values
+            if self.point_tool:
+                self.point_tool.refresh()
             if self.workspace.chosen:
                 self._show_texts()
 

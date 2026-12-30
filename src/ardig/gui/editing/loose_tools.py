@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
-from qgis.core import QgsPointXY
+from qgis.core import Qgis, QgsPointXY, QgsRenderContext
+from qgis.gui import QgsMapCanvas, QgsMapCanvasItem
+from qgis.PyQt.QtCore import QPointF, QRectF, Qt
+from qgis.PyQt.QtGui import QColor, QPainter
 
+from ... import fysak
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
+from ...session import Session
 from ..common import reason
+from ..vertices import VertexFinder
+from ..view.layers import DocumentLayers
+from ..view.style import FYSAK_CANVAS, point_symbol, sign_places
 from .line_tool import LineTool, SurfaceTool, line_values
+
+
+LARGER = 1.5
+"""Hvor mye større signaturen ved pekeren er enn den i kartet."""
+ASIDE = 14
+"""Avstanden fra pekeren til signaturen, i piksler. Trådkorset skal ikke dekke den."""
 
 
 class BoundaryTool(LineTool):
@@ -21,11 +35,97 @@ class BoundaryTool(LineTool):
         return self._session.run("ny-grense", {"linje": line_values(line)})
 
 
+class PointerSign(QgsMapCanvasItem):
+    """Signaturen ved siden av pekeren. Den har samme bunn som FYSAK, så fargene synes på alle flybilder."""
+
+    def __init__(self, canvas: QgsMapCanvas):
+        super().__init__(canvas)
+        self._canvas = canvas
+        self.place: QgsPointXY | None = None
+        self._signs: tuple[fysak.Sign, ...] = ()
+        self.hide()
+
+    def show_at(self, place: QgsPointXY | None, signs: tuple[fysak.Sign, ...]) -> None:
+        """Flytt signaturen hit. Uten et sted eller en signatur er den skjult."""
+        if signs != self._signs:
+            self.prepareGeometryChange()
+            self._signs = signs
+            self.update()
+        self.place = place
+        self.updatePosition()
+        self.setVisible(place is not None and bool(signs))
+
+    def updatePosition(self) -> None:
+        if self.place is not None:
+            self.setPos(self.toCanvasCoordinates(self.place))
+
+    def _millimetre(self) -> float:
+        return self._canvas.mapSettings().outputDpi() / 25.4 * LARGER
+
+    def _plate(self) -> QRectF:
+        """Bunnen signaturen står på, til høyre for trådkorset."""
+        unit, half = self._millimetre(), max(sign.size for sign in self._signs) / 2 + 0.5
+        return QRectF(ASIDE, -half * unit, (sign_places(self._signs)[-1] + 2 * half) * unit, 2 * half * unit)
+
+    def boundingRect(self) -> QRectF:
+        return self._plate().adjusted(-1, -1, 1, 1) if self._signs else QRectF()
+
+    def paint(self, painter, _option=None, _widget=None) -> None:
+        if not self._signs:
+            return
+        plate = self._plate()
+        context = QgsRenderContext.fromMapSettings(self._canvas.mapSettings())
+        context.setPainter(painter)
+        context.setFlag(Qgis.RenderContextFlag.Antialiasing, True)
+        symbol = point_symbol(self._signs)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(FYSAK_CANVAS))
+        painter.drawRoundedRect(plate, 4, 4)
+        painter.translate(plate.left() + plate.height() / 2, 0)
+        painter.scale(LARGER, LARGER)
+        symbol.startRender(context)
+        symbol.renderPoint(QPointF(0, 0), None, context)
+        symbol.stopRender(context)
+        painter.restore()
+
+
 class PointTool(SurfaceTool):
     """Hvert klikk setter et punkt med klassen som er valgt."""
 
     HELP = "Klikk i området punktet gjelder. 1 til 9, C og V velger klassen. Esc avslutter"
     REFUSED = "Ikke noe nytt punkt"
+
+    def __init__(self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers):
+        super().__init__(canvas, session, finder, layers)
+        self._sign = PointerSign(canvas)
+        """Signaturen til klassen som er valgt, ved siden av pekeren."""
+
+    @property
+    def signs(self) -> tuple[fysak.Sign, ...]:
+        """Signaturen det neste punktet får. Den er tom når ingen klasse er valgt."""
+        if not self.new_class:
+            return ()
+        specification = self._session.specification
+        fixed = specification.new_point if specification else {}
+        return fysak.signs_for({**fixed, **self._session.registration, **self.new_class})
+
+    def point_at(self, place: QgsPointXY | None) -> None:
+        """Vis signaturen her, eller skjul den når pekeren er utenfor kartet."""
+        self._pointer = place
+        self.refresh()
+
+    def refresh(self) -> None:
+        self._sign.show_at(self._pointer if self.isActive() else None, self.signs)
+
+    def cancel(self) -> None:
+        super().cancel()
+        self._sign.show_at(None, ())
+
+    def dispose(self) -> None:
+        self.canvas().scene().removeItem(self._sign)
+        super().dispose()
 
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         return point, False
