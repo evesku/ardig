@@ -326,3 +326,13 @@ def test_loose_ends_are_joined_where_the_user_points():
     assert joined.by_serial[1].coordinates[-1] == (0, 4960) and (0, 4960) in [
         curve.coordinates[0] for curve in joined.groups if curve.name == "KURVE"
     ]
+
+
+def test_everything_that_is_given_is_fixed_at_once():
+    # En glippe som først må lukkes før knutepunktet kan lages, og en løs ende der brukeren må velge.
+    doc = document(FRAME, curve(2, (0, 10000), (9960, 10000)), curve(3, (0, 5000), (3000, 5000)), *HALVES)
+    steps, count = f.fix_all(doc)
+    after = apply_steps(doc, steps)
+    assert count >= 2 and not [fault for fault in find_faults(after) if fault.safe]
+    assert f.LOOSE in kinds(after) and f.GAP not in kinds(after)
+    assert f.fix_all(after) == ([], 0)

@@ -16,7 +16,7 @@ from decimal import Decimal
 from math import acos, degrees, dist
 
 from .form import _areas, _cuts, _Finder, _inside, _size
-from .repair import DELETE, DOUBLE, END, INSIDE, LEGAL, LOOSEN, NODE, PIECE, REPEATS, SNAP, Step
+from .repair import DELETE, DOUBLE, END, INSIDE, LEGAL, LOOSEN, NODE, PIECE, REPEATS, SNAP, Step, apply_steps, workable
 from .sosi import Document, Group, SosiError, unquote
 from .split import _Cut, _cycles, _double_area, _Editor, _interior_point, _joined, _Part, _properties, _without_repeats
 from .topology import CURVES, LEGAL_END, NE, _Ring, _touch, check_surface, is_area_point, ring_coordinates
@@ -95,6 +95,32 @@ def find_faults(
     faults = _Search(document, Decimal(str(tolerance)), Decimal(str(nearby))).run()
     order = {kind: number for number, kind in enumerate(KINDS)}
     return sorted(faults, key=lambda fault: (order[fault.kind], -fault.ne[0], fault.ne[1]))
+
+
+ROUNDS = 10
+"""Så mange ganger ``fix_all`` leter opp feilene på nytt."""
+
+
+def fix_all(
+    document: Document, tolerance: Decimal | float = TOLERANCE, nearby: Decimal | float = NEARBY
+) -> tuple[list[Step], int]:
+    """Stegene som retter alle feilene der rettingen er gitt, og hvor mange rettinger det er.
+
+    En retting kan gjøre at en ny feil kan rettes, så feilene letes opp på nytt til ingen flere kan
+    rettes. Feil der brukeren må velge, står igjen.
+    """
+    steps: list[Step] = []
+    count = 0
+    for _ in range(ROUNDS):
+        fixes = [fault.safe.steps for fault in find_faults(document, tolerance, nearby) if fault.safe]
+        found = workable(document, fixes)
+        if not found:
+            break
+        round_steps = [step for fix in found for step in fix]
+        document = apply_steps(document, round_steps)
+        steps += round_steps
+        count += len(found)
+    return steps, count
 
 
 class _Search:

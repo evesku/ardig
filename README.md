@@ -94,8 +94,9 @@ Panelet «Topologi» finner feilene som hindrer at flatene kan dannes, og feil i
 - **O** leter gjennom filen. Hver feil får en rød ring i kartet, og listen viser dem samlet etter slag, i den rekkefølgen de bør rettes.
 - **J** går til den neste feilen, og **Shift+J** til den forrige. Kartet viser rettingen før den er gjort: det nye i blått, og det som forsvinner i rødt og stiplet.
 - **Y** utfører rettingen og går videre til den neste. Er det flere måter å rette på, bytter **U** mellom dem.
+- **«Rett alt» (Shift+Y)** retter alle feilene der rettingen er gitt, også dem som først kan rettes etter en annen. Feil der du må velge, står igjen.
 - **Klikk på en overskrift** i listen for å se alle av samme slag i kartet, og rette dem samlet. Det gjelder bare feil der rettingen er gitt.
-- **Ctrl+Z** angrer en retting, eller alle som ble rettet samlet, i ett steg.
+- **Ctrl+Z** angrer en retting, eller alle som ble rettet samlet eller med «Rett alt», i ett steg.
 
 | Feil | Retting | Samlet |
 | --- | --- | --- |

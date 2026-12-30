@@ -41,6 +41,7 @@ from ...faults import (
     Fix,
     Kind,
     find_faults,
+    fix_all,
 )
 from ...repair import NODE, PIECE, Step, apply_steps, workable
 from ...session import Session
@@ -70,7 +71,7 @@ class TopologyPanel(QWidget):
     changed = pyqtSignal()
     """Listen er en annen enn før."""
 
-    def __init__(self, canvas: QgsMapCanvas, check: QAction, following: QAction, previous: QAction, fix: QAction, other: QAction):
+    def __init__(self, canvas: QgsMapCanvas, check: QAction, following: QAction, previous: QAction, fix: QAction, other: QAction, everything: QAction):
         super().__init__()
         self._session: Session | None = None
         self._canvas = canvas
@@ -172,6 +173,10 @@ class TopologyPanel(QWidget):
         self.fix_button.clicked.connect(fix.trigger)
         self.fix_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._keys = KeyLine((other, "Annet valg"))
+        self.all_button = QPushButton("Rett alt")
+        self.all_button.clicked.connect(everything.trigger)
+        self.all_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.all_button.setToolTip(everything.toolTip())
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -184,12 +189,14 @@ class TopologyPanel(QWidget):
         layout.addLayout(self._options)
         layout.addWidget(self._keys)
         layout.addWidget(self.fix_button)
+        layout.addWidget(self.all_button)
         layout.addWidget(self.list, 1)
         self._bottom = QHBoxLayout()
         layout.addLayout(self._bottom)
         layout.addStretch()
         FieldKey(self.check_button, check)
         FieldKey(self.fix_button, fix)
+        FieldKey(self.all_button, everything)
         self._fill()
 
     def _band(self, geometry, color, width: int, style=Qt.PenStyle.SolidLine) -> QgsRubberBand:
@@ -368,6 +375,30 @@ class TopologyPanel(QWidget):
         self.message.emit(f"Rettet: {chosen.message}")
         self._timer.start()
 
+    def repair_all(self) -> None:
+        """Utfør alle rettingene som er gitt, i ett steg som kan angres."""
+        if not self._session:
+            return
+        self.setCursor(Qt.CursorShape.WaitCursor)
+        try:
+            limits = Decimal(str(self.tolerance.value())), Decimal(str(self.nearby.value()))
+            steps, count = fix_all(self._session.document, *limits)
+            result = self._session.run("rett-topologi", {"retting": steps}) if steps else None
+        except FAILURES as error:
+            self.message.emit(f"Ikke rettet. {reason(error)}")
+            return
+        finally:
+            self.unsetCursor()
+        if result:
+            self.repaired.emit(result)
+        self._chosen = None
+        if not self.find():
+            return
+        text = f"Rettet {count} feil. Ctrl+Z angrer alt" if count else "Ingen feil kan rettes uten at du velger"
+        if self.faults:
+            text += f". {len(self.faults)} gjenstår, og må rettes én om gangen"
+        self.message.emit(text)
+
     def _preview(self, steps: list[Step]) -> None:
         """Vis hva stegene gjør: det nye i blått, og det som forsvinner i rødt."""
         self._steps = steps
@@ -435,6 +466,7 @@ class TopologyPanel(QWidget):
         for fault in faults:
             self._rings.addPoint(self._map_point(fault.ne))
         self._show_choices()
+        self.all_button.setVisible(any(fault.safe for fault in faults))
         self._show_status()
         self.changed.emit()
 

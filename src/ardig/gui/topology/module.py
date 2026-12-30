@@ -80,6 +80,14 @@ class Topology(Module):
             default="U",
             repeats=False,
         )
+        self.fix_everything = add(
+            "Rett alt",
+            self._repair_all,
+            "Rett alle feilene der rettingen er gitt. De andre står igjen, og Ctrl+Z angrer alt",
+            key="rett_alle_topologifeil",
+            default="Shift+Y",
+            repeats=False,
+        )
         self.join = add(
             "Knytt sammen ender",
             self._join_changed,
@@ -89,7 +97,7 @@ class Topology(Module):
             checkable=True,
             mode=True,
         )
-        self._actions = (self.check, self.next_fault, self.previous_fault, self.fix_fault, self.other_fix)
+        self._actions = (self.check, self.next_fault, self.previous_fault, self.fix_fault, self.other_fix, self.fix_everything)
 
     # Modulen
 
@@ -118,6 +126,11 @@ class Topology(Module):
         self.panel.show_marks(not hidden)
 
     # Feilene
+
+    def _repair_all(self) -> None:
+        if self.session and self.workspace.ready_to_move():
+            self.workspace.pages.show_page(self.panel)
+            self.panel.repair_all()
 
     def _join_changed(self) -> None:
         if not self.join.isChecked():
