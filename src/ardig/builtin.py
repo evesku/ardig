@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
+from .copying import copy_properties
 from .extensions import Parameter, Registry, Tool, ToolResult
 from .details import add_property, edit_properties, set_details
 from .form import dissolve_surfaces, form_surfaces
@@ -153,6 +154,19 @@ def register(registry: Registry) -> None:
             uses_specification=True,
         )
     )
+    registry.add_tool(
+        Tool(
+            "kopier",
+            "kopier egenskaper fra en gruppe til andre, også mellom punkt, kurver og flater",
+            copy,
+            (
+                Parameter("fra", int, "serienummeret til gruppen det kopieres fra"),
+                Parameter("til", int, "serienumrene til gruppene som får verdiene", count=None),
+                Parameter("egenskap", str, "navnene på egenskapene", count=None, labels=("NAVN",)),
+            ),
+            uses_specification=True,
+        )
+    )
     registry.add_tool(Tool("dann-flater", "dann flater av grenser og punkt med egenskaper", form))
     registry.add_tool(Tool("fjern-flater", "gjør flatene om til punkt med de samme egenskapene", dissolve))
     registry.add_tool(
@@ -248,6 +262,13 @@ def write_details(
     if not specification or not specification.required:
         raise SosiError("Krever en spesifikasjon med påkrevde egenskaper")
     return ToolResult(set_details(document, objekt, _values(sett), specification))
+
+
+def copy(
+    document: Document, fra: int, til: list[int], egenskap: list[str], specification: Specification | None
+) -> ToolResult:
+    """Verdiene blir som på kilden, så objektene får ikke fotodatoen i tillegg."""
+    return ToolResult(copy_properties(document, fra, til, egenskap, specification))
 
 
 def write_properties(document: Document, objekt: list[int], sett: list[str]) -> ToolResult:
