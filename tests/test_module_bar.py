@@ -10,7 +10,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QToolBar  # noqa: E402
 
-from ardig.gui.keys import key_text  # noqa: E402
+from ardig.gui.keys import ROW_UNDER, key_text  # noqa: E402
 from ardig.gui.settings.docks import STATE, VERSION  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 
@@ -131,6 +131,8 @@ def test_every_tool_and_its_key_fits(window, application, width):
             action = button.defaultAction()
             key = next(child for child in button.children() if child.objectName() == "key")
             assert key.text() == key_text(action) and button.rect().contains(key.geometry()), action.text()
+            # Tasten står under navnet, så den ikke leses som en egen funksjon.
+            assert key.y() >= (button.height() - ROW_UNDER) - 2, action.text()
 
 
 def test_open_modules_are_remembered_in_the_order_of_the_bar(window):
