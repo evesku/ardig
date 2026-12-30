@@ -1,4 +1,4 @@
-"""Hurtigtastene, dempet ved siden av funksjonene de hører til.
+"""Hurtigtastene, dempet ved funksjonene de hører til.
 
 Alle knapper med en funksjon fra ``Shortcuts`` får tasten sin av ``show_keys``. Tasten følger det brukeren velger.
 """
@@ -15,6 +15,8 @@ SIDE, TOP, UNDER = 8, 3, 15
 """Luft rundt ikonet når tasten står under det."""
 RIGHT, GAP = 10, 2
 """Luft til høyre for tasten, og mellom den og teksten på knappen."""
+LEFT, ROW_TOP, ROW_UNDER, BESIDE = 6, 3, 14, 4
+"""Luft på knappene i verktøylinjene over kartet, der tasten står under navnet, og mellom ikonet og navnet."""
 
 
 def key_text(action: QAction) -> str:
@@ -63,7 +65,7 @@ class KeyLabel(QLabel):
 
 
 class ButtonKey(KeyLabel):
-    """Til høyre for teksten på knappen, eller under ikonet når knappen er uten tekst."""
+    """Under navnet i verktøylinjene over kartet, og under ikonet når knappen er uten tekst. Ellers til høyre."""
 
     def __init__(self, button: QToolButton, action: QAction):
         super().__init__(button, action)
@@ -77,7 +79,14 @@ class ButtonKey(KeyLabel):
         if not isinstance(button, QToolButton):
             return
         width = self.sizeHint().width() if self.text() else 0
-        if button.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonIconOnly:
+        if self._under_name():
+            # Knappene får plass under navnet også uten tast, så navnene står på linje.
+            right = max(RIGHT, width - button.fontMetrics().horizontalAdvance(button.text()))
+            style = (
+                f"QToolButton {{ padding: {ROW_TOP}px {right}px {ROW_UNDER}px {LEFT}px; }}"
+                f" QToolButton:focus {{ padding: {ROW_TOP - 1}px {right - 1}px {ROW_UNDER - 1}px {LEFT - 1}px; }}"
+            )
+        elif button.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonIconOnly:
             right = RIGHT + (width + GAP if width else 0)
             style = f"QToolButton {{ padding-right: {right}px; }} QToolButton:focus {{ padding-right: {right - 1}px; }}"
         elif not width and button.parentWidget().objectName() == "mapbuttons":
@@ -93,9 +102,15 @@ class ButtonKey(KeyLabel):
             button.setStyleSheet(style)
         self._place()
 
+    def _under_name(self) -> bool:
+        return self.parentWidget().parentWidget().objectName() == "toolrow"
+
     def _place(self) -> None:
         button, size = self.parentWidget(), self.sizeHint()
-        if button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly:
+        if self._under_name():
+            icon = 0 if button.icon().isNull() else button.iconSize().width() + BESIDE
+            place = LEFT + icon, button.height() - size.height() - 1
+        elif button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly:
             place = (button.width() - size.width()) // 2, button.height() - size.height() - 2
         else:
             place = button.width() - size.width() - RIGHT, (button.height() - size.height()) // 2

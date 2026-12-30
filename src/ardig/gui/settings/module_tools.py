@@ -9,7 +9,7 @@ from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
-from ..keys import ButtonKey
+from ..keys import ROW_UNDER, ButtonKey
 from ..module import Module
 
 OPEN = "ardig/apne_moduler"
@@ -84,6 +84,7 @@ class ToolRow(QWidget):
         flow.setContentsMargins(10, 3, 6, 4)
         name = QLabel(module.name)
         name.setObjectName("rowname")
+        name.setContentsMargins(0, 0, 0, ROW_UNDER - 3)  # På linje med navnene på knappene.
         flow.addWidget(name)
         self.buttons: list[QToolButton] = []
         self._keys = []  # Uten dette slutter tastene å følge med.
