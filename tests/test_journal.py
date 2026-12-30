@@ -186,6 +186,7 @@ def test_a_large_log_keeps_the_start_and_the_end(log):
         "https://kart.no/wms?token=hemmelig&LAYERS=a",
         "url=https%3A//kart.no?gkt%3Dhemmelig&crs=EPSG:25832",
         "http-header:X=Bearer hemmelig",
+        "crs=EPSG:25832&url=x&http-header:X-Esri-Authorization=Bearer%20hemmelig",
         "https://bruker:hemmelig@kart.no",
     ],
 )

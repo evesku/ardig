@@ -18,7 +18,7 @@ pytest.importorskip("qgis.gui")
 
 from conftest import FILE, delete_now  # noqa: E402
 from map_server import NIB_COLOR, PASSWORD, USER, WMS_COLOR, WMTS_COLOR  # noqa: E402
-from qgis.core import QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
+from qgis.core import Qgis, QgsApplication, QgsPointXY, QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QDate, QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent, QWheelEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
@@ -80,6 +80,11 @@ def test_map_tries_fewer_places_for_area_labels_when_zoomed_out(window):
         window.canvas.zoomScale(scale)
         engine = window.canvas.mapSettings().labelingEngineSettings()
         assert engine.maximumPolygonCandidatesPerCmSquared() == expected
+
+
+def test_half_fetched_maps_are_not_shown(window):
+    """QGIS 3.44 kan krasje når WMS-leseren tegner flisene den har, mens resten hentes."""
+    assert not window.canvas.mapSettings().testFlag(Qgis.MapSettingsFlag.RenderPartialOutput)
 
 
 def test_shows_every_surface_and_curve(window):
