@@ -124,9 +124,9 @@ def test_explains_what_is_wrong(finder, text, reason):
 
 
 def test_shows_how_the_query_was_understood(finder):
-    assert finder.parse("myr eller skog under 2 daa").text == "(Myr eller Skog) og areal < 2 daa"
-    assert finder.parse("artype=21,22").text == "Arealtype Fulldyrka jord eller Overflatedyrka jord"
-    assert finder.parse("ikke (skog eller punkt)").text == "ikke (Skog eller punkter)"
+    assert finder.parse("myr eller skog under 2 daa").text == "(60 (Myr) eller 30 (Skog)) og areal < 2 daa"
+    assert finder.parse("artype=21,22").text == "Arealtype 21 (Fulldyrka jord) eller 22 (Overflatedyrka jord)"
+    assert finder.parse("ikke (skog eller punkt)").text == "ikke (30 (Skog) eller punkter)"
 
 
 @pytest.mark.parametrize(
@@ -143,6 +143,14 @@ def test_shows_how_the_query_was_understood(finder):
 def test_suggests_the_next_word(finder, text, start, first):
     place, options = finder.suggest(text)
     assert (place, options[0]) == (start, first)
+
+
+def test_suggestions_show_the_code(finder):
+    assert finder.shown("Fulldyrka jord") == "21 (Fulldyrka jord)"
+    assert finder.shown("Fullt ut synlig", "synbarhet ") == "0 (Fullt ut synlig)"
+    assert finder.shown("Ferskvann", "") == "81 (Ferskvann)" and finder.shown("areal") == "areal"
+    assert finder.shown("Jordbruksarealer") == "Jordbruksarealer"  # flere koder
+    assert finder.shown("Lav", "bonitet ") == "12 (Lav)"
 
 
 def test_nothing_is_suggested_after_a_whole_condition(finder):

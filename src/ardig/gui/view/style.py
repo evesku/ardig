@@ -36,6 +36,7 @@ from qgis.PyQt.QtCore import QPointF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontDatabase
 
 from ... import fysak
+from ...rules import coded
 
 SIGN_FONT = Path(__file__).parent.parent / "fonts" / "ARsymboler.ttf"
 
@@ -155,7 +156,7 @@ def surface_symbol(area_type: str) -> QgsFillSymbol:
 
 def surface_renderer(area_types: set[str]) -> QgsCategorizedSymbolRenderer:
     categories = [
-        QgsRendererCategory(code, surface_symbol(code), label)
+        QgsRendererCategory(code, surface_symbol(code), coded(code, label))
         for code, (label, _) in AREA_TYPES.items()
         if code in area_types
     ]

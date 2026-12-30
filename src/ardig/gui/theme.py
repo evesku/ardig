@@ -227,8 +227,6 @@ def stylesheet(t: Theme) -> str:
     #side #fold, #side #fold:checked {{ background: transparent; padding: 0; }}
     #side #fold:hover, #side #fold:focus {{ background: {t.hover}; border: 0; }}
     #optional {{ color: {t.text}; font-size: 8.5pt; font-weight: 600; border-top: 1px solid {t.line}; }}
-    #side #add {{ background: transparent; border: 0; padding: 0; color: {t.muted}; }}
-    #side #add:hover, #side #add:focus {{ color: {t.accent}; }}
     #active {{ color: {t.accent}; font-weight: 600; }}
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}

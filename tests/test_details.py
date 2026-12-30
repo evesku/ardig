@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from loose_data import FRAME, curve, document, point
 
-from ardig.details import detail, set_details, shown
+from ardig.details import add_property, detail, edit_properties, other_properties, set_details, shown
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
 from ardig.rules import SpecError, load_specification, parse_specification
@@ -112,3 +112,77 @@ def test_specification_is_checked(value):
     text = "navn: T\nversjon: 1\nregler:\n  - {id: R, type: lovlige_kombinasjoner, objekttype: X, egenskaper: [A], lovlige: [[1]]}\n"
     with pytest.raises(SpecError, match="paakrevd"):
         parse_specification(f"{text}paakrevd: {value}\n")
+
+
+def test_nothing_in_the_file_is_left_out():
+    extra = (
+        "..IDENT\n...LOKALID a-1\n...NAVNEROM b\n..LTEMA 4011\n..OPPHAV jm\n..INFORMASJON en\n..INFORMASJON to\n"
+        "..SYNBARHET 0\n..KVALITET dig 200\n..NOE\n"
+    )
+    group = document(FRAME, curve(2, (0, 10000), (10000, 10000), extra=extra)).by_serial[2]
+    found = other_properties(group, ["OPPHAV", "INFORMASJON", "OBJTYPE"])
+    assert found == {
+        "IDENT.LOKALID": "a-1",
+        "IDENT.NAVNEROM": "b",
+        "LTEMA": "4011",
+        "INFORMASJON": "en",  # menyen kan ikke vise en som står flere ganger
+        "INFORMASJON#2": "to",
+        "SYNBARHET": "0",
+        "KVALITET": "dig 200",
+        "NOE": "",
+    }
+    assert other_properties(group, [])["OPPHAV"] == "jm"
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_everything_in_the_file_can_be_edited(eol):
+    extra = (
+        "..IDENT\n...LOKALID a-1\n..INFORMASJON en\n..INFORMASJON to ! merknad\n..KVALITET dig 200\n..NOE\n"
+    )
+    old = Document(document(FRAME, curve(2, (0, 10000), (10000, 10000), extra=extra)).text.replace("\n", eol))
+
+    def edited(**values):
+        new = edit_properties(old, [2], {name.replace("__", "#").replace("_", "."): text for name, text in values.items()})
+        assert Document(new.text).text == new.text and new.by_serial[1] == old.by_serial[1]
+        assert new.by_serial[2].coordinates == old.by_serial[2].coordinates
+        return new.by_serial[2].text.replace("\r\n", "\n")
+
+    before = old.by_serial[2].text.replace("\r\n", "\n")
+    assert edited(OBJTYPE="KantUtsnitt") == before.replace("ArealressursGrense", "KantUtsnitt")
+    assert edited(IDENT_LOKALID="b 2") == before.replace("a-1", '"b 2"')
+    assert edited(INFORMASJON__2="tre") == before.replace("to !", "tre !")
+    assert edited(KVALITET="fot 10 0") == before.replace("dig 200", "fot 10 0")
+    assert edited(NOE="x") == before.replace("..NOE", "..NOE x")
+    assert edited(INFORMASJON="") == before.replace("..INFORMASJON en\n", "")
+    assert edited(IDENT_LOKALID="") == before.replace("..IDENT\n...LOKALID a-1\n", "")
+    assert edit_properties(old, [2], {"KVALITET": "dig 200"}) is old
+    for values, problem in (({"OBJTYPE": " "}, "kan ikke være tom"), ({"REF": "1"}, "Ingen av"), ({"NØ": "1"}, "Ingen av")):
+        with pytest.raises(SosiError, match=problem):
+            edit_properties(old, [2], values)
+    with pytest.raises(SosiError, match="linjeskift"):
+        edit_properties(old, [2], {"NOE": "a\n.SLUTT"})
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_a_property_with_any_name_can_be_added(eol):
+    old = Document(document(FRAME, LINE, point(3, 5, 5)).text.replace("\n", eol))
+    new = add_property(old, [2, 3], "..min-egen", "to ord")
+    for serial in (2, 3):
+        assert f'..MIN-EGEN "to ord"{eol}..NØ' in new.by_serial[serial].text
+        assert new.by_serial[serial].coordinates == old.by_serial[serial].coordinates
+    assert Document(new.text).text == new.text and new.by_serial[1] == old.by_serial[1]
+    under = add_property(old, [2], "KVALITET.SYNBARHET", "1")
+    assert f"...NØYAKTIGHET 200{eol}...SYNBARHET 1{eol}..OPPHAV" in under.text
+    assert f"..IDENT{eol}...LOKALID a{eol}..NØ" in add_property(old, [2], "IDENT.LOKALID", "a").text
+    for name, value, problem in (
+        ("", "1", "Skriv navnet"),
+        ("A", " ", "Skriv en verdi"),
+        ("to ord", "1", "kan ikke være navn"),
+        ("A.B.C", "1", "kan ikke være navn"),
+        ("nø", "1", "geometrien"),
+        ("REF", "1", "geometrien"),
+        ("opphav", "1", "finnes fra før"),
+        ("A", "a\n.SLUTT", "linjeskift"),
+    ):
+        with pytest.raises(SosiError, match=problem):
+            add_property(old, [2], name, value)

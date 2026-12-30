@@ -1,5 +1,6 @@
 """Fritekst på flatene, til kontrollen."""
 
+from dataclasses import replace
 from importlib.resources import files
 
 import pytest
@@ -51,8 +52,9 @@ def test_text_is_placed_before_the_references_without_the_class():
 
 def test_text_is_refused_where_it_does_not_belong():
     original = document(FRAME, point(3, 5, 5))
+    assert "..STRENG tekst\n..NØ" in write(original, "tekst", 1).by_serial[1].text  # også på en kurve
     with pytest.raises(SosiError, match="Bare ArealressursFlate"):
-        write(original, "tekst", 1)
+        set_free_text(original, [1], replace(DEFINITION, object_type="ArealressursFlate"), "tekst")
     with pytest.raises(SosiError, match="finnes ikke"):
         write(original, "tekst", 99)
     with pytest.raises(SosiError, match="linjeskift"):
