@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from qgis.core import QgsSettings
-from qgis.PyQt.QtCore import pyqtSignal
-from qgis.PyQt.QtWidgets import QFileDialog, QMainWindow, QMenu, QMessageBox
+from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
+from qgis.PyQt.QtGui import QDesktopServices
+from qgis.PyQt.QtWidgets import QFileDialog, QInputDialog, QMainWindow, QMenu, QMessageBox, QPlainTextEdit
 
 from ...extensions import ExtensionError, Registry
+from .. import journal
 from ..module import Module
 from ..theme import DARK, LIGHT, Theme, icon
 from ..workspace import Workspace
@@ -37,6 +39,8 @@ class Settings(Module):
         self.theme = chosen_theme()
         self.shortcuts = Shortcuts()
         self.panels = Panels(window)
+        self.note: QInputDialog | None = None
+        """Vinduet for et notat til loggen, når det er åpent."""
         self._add_functions()
         self._panels_menu.addAction(self.toggle_panels)
         self.extensions = ExtensionTools(self.canvas, registry, self.shortcuts, window)
@@ -66,6 +70,17 @@ class Settings(Module):
             repeats=False,
             listed=False,  # Den står øverst under «Paneler».
         )
+
+        self.function(
+            "Noter en feil eller mangel",
+            self._take_note,
+            "Skriv hva som er feil eller mangler. Det havner i loggen, sammen med det du nettopp gjorde",
+            icon="edit",
+            key="notat",
+            default="F12",
+            repeats=False,
+        )
+        self.function("Vis loggene", self._show_logs, "Åpne mappen med loggene fra hver gang ARDig har vært i bruk")
 
     def load(self, extensions: Iterable[Path]) -> list[str]:
         """Last pluginene. Funksjonene i ARDig må ha fått tastene sine først. Svaret er feilene."""
@@ -103,6 +118,45 @@ class Settings(Module):
         self.theme = LIGHT if self.theme is DARK else DARK
         QgsSettings().setValue(THEME, self.theme.name)
         self.theme_changed.emit(self.theme)
+
+    # Loggen
+
+    def _take_note(self) -> None:
+        def save(text: str) -> None:
+            if journal.write(f"NOTAT {text}"):
+                self.workspace.message.emit("Notatet står i loggen")
+            else:
+                self.error("Notatet ble ikke lagret", f"Loggen kan ikke skrives i {journal.folder()}.")
+
+        self._ask("Noter en feil eller mangel", "Hva er feil, eller hva mangler?", save)
+
+    def ask_about_crash(self, log: Path) -> None:
+        """ARDig krasjet sist. Det brukeren husker, kan være det som mangler for å finne feilen."""
+
+        def save(text: str) -> None:
+            if not journal.add_note(log, text):
+                self.error("Notatet ble ikke lagret", f"Loggen {log} kan ikke skrives.")
+
+        self._ask("ARDig krasjet sist", "Loggen er tatt vare på. Hva gjorde du rett før?", save)
+
+    def _ask(self, title: str, question: str, save: Callable[[str], None]) -> None:
+        """Be om en tekst. ``save`` får den hvis brukeren skriver noe."""
+        dialog = self.note = QInputDialog(self.parent())
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowTitle(title)
+        dialog.setLabelText(question)
+        dialog.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput)
+        dialog.findChild(QPlainTextEdit).setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        dialog.resize(440, 240)
+        dialog.setOkButtonText("Lagre")
+        dialog.setCancelButtonText("Avbryt")
+        dialog.textValueSelected.connect(lambda text: save(text.strip()) if text.strip() else None)
+        dialog.open()
+
+    def _show_logs(self) -> None:
+        folder = journal.folder()
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            self.error("Mappen kunne ikke åpnes", f"Loggene ligger i {folder}.")
 
     # Pluginer
 

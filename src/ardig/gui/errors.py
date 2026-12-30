@@ -5,40 +5,16 @@ Uten dette avslutter PyQt hele programmet når en funksjon feiler.
 
 from __future__ import annotations
 
-import os
 import sys
 import traceback
-from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 
-from qgis.core import Qgis
-from qgis.PyQt.QtCore import QObject, QStandardPaths, Qt, QTimer
+from qgis.PyQt.QtCore import QObject, Qt, QTimer
 from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from .files.backup import BackupKeeper
-
-LARGEST = 1_000_000
-"""Når loggen er større enn dette, begynner den på nytt. Den forrige beholdes."""
-
-
-def log_file() -> Path:
-    data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
-    return Path(data) / "ardig" / "logg" / "feil.log"
-
-
-def write_log(text: str) -> Path | None:
-    """Legg teksten til i loggen. None når det ikke går."""
-    file = log_file()
-    try:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        if file.exists() and file.stat().st_size > LARGEST:
-            os.replace(file, file.with_name(f"{file.name}.1"))
-        with file.open("a", encoding="utf-8", errors="backslashreplace") as log:
-            log.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}, QGIS {Qgis.version()}, {sys.platform}\n{text}\n")
-    except OSError:
-        return None
-    return file
+from .journal import write
 
 
 class ErrorCatcher(QObject):
@@ -76,13 +52,15 @@ class ErrorCatcher(QObject):
         frames = traceback.extract_tb(trace)
         place = f"{kind.__name__} {[(frame.filename, frame.lineno) for frame in frames]}"
         if place in self._seen:
+            write(f"Den samme feilen igjen: {error!r}")
             self._backup.again()  # Feilen kan ha stanset det som ellers sier fra om endringen.
             self._window.statusBar().showMessage("Den samme feilen kom igjen. Den står i loggen")
             return
         self._seen.add(place)
         text = "".join(traceback.format_exception(kind, error, trace))
-        sys.__excepthook__(kind, error, trace)
-        log = write_log(text)
+        log = write(f"UVENTET FEIL\n{text}")
+        if not log:
+            sys.__excepthook__(kind, error, trace)
         rescued = self._backup.write()
         # Feilen kan ha kommet mens Qt tegner, og da kan ikke et vindu åpnes.
         QTimer.singleShot(0, lambda: self._show(text, log, rescued))

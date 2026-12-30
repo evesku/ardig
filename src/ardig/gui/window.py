@@ -27,6 +27,7 @@ from ..sosi import Document
 from .control.module import Control
 from .editing.module import Editing
 from .files.module import Files
+from .journal import write
 from .keys import show_keys
 from .module import Function, Module
 from .redrawing import Redrawing
@@ -147,7 +148,7 @@ class Window(QMainWindow):
         self.statusBar().showMessage(START)
 
     @property
-    def _functions(self) -> list[Function]:
+    def functions(self) -> list[Function]:
         return [function for module in self.modules for function in module.functions]
 
     def _place_module_bar(self) -> None:
@@ -159,7 +160,7 @@ class Window(QMainWindow):
     # Tastene og panelene
 
     def _add_shortcuts(self) -> None:
-        for function in (*self.module_bar.functions, *self._functions):
+        for function in (*self.module_bar.functions, *self.functions):
             self.addAction(function.action)
             function.action.setIconVisibleInMenu(False)
             if function.key:
@@ -211,6 +212,7 @@ class Window(QMainWindow):
     def _show_document(self, session: Session, layers: DocumentLayers, finder: VertexFinder, stay: bool = False) -> None:
         """Bytt til denne filen. Med ``stay`` blir kartet på samme sted når filen har noe der."""
         self._close_document()
+        write(f"Åpner {session.path.name}, {len(session.document.groups)} grupper, {len(session.problems)} feil")
         self.workspace.open(session, layers, finder)
         self._redrawing.follow(layers.all)
         QgsProject.instance().addMapLayers(layers.all, False)
@@ -311,7 +313,7 @@ class Window(QMainWindow):
     def _set_theme(self, theme: Theme) -> None:
         apply(QApplication.instance(), theme)
         self.setStyleSheet(stylesheet(theme))
-        for function in self._functions:
+        for function in self.functions:
             if function.icon:
                 action = function.action
                 action.setIcon(icon(function.icon, theme))
@@ -335,11 +337,13 @@ class Window(QMainWindow):
         return menu
 
     def closeEvent(self, event) -> None:
+        write("Vinduet blir bedt om å lukke seg")
         self.workspace.leaving.emit()
         if self.files.may_discard():
             self.files.backup.remove()
             self.settings.panels.save()
             event.accept()
+            write("Vinduet lukkes")
         else:
             event.ignore()
 

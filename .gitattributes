@@ -3,3 +3,6 @@
 
 # Windows krever CRLF i kommandofiler, også i en nedlastet ZIP.
 *.bat -text
+
+# Git setter inn hvilken commit en ZIP er laget fra, så den kan stå i loggen.
+src/ardig/gui/commit.txt export-subst

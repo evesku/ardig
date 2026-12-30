@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -39,19 +40,33 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("AA_EnableHighDpiScaling", "AA_UseHighDpiPixmaps"):
         if hasattr(Qt, name):
             QgsApplication.setAttribute(getattr(Qt, name))
+    from . import journal
+
+    # Ellers sender Qt meldingene til systemloggen når ARDig ikke er startet fra en terminal.
+    os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")
+    os.environ.setdefault("QT_MESSAGE_PATTERN", "%{time HH:mm:ss} Qt %{type}: %{message}")
+    if log := journal.start():
+        print(f"Loggen er i {log.file}", flush=True)
+        log.capture()
     application = QgsApplication([], True)
     application.initQgis()
+    if log:
+        log.watch()
     from .errors import ErrorCatcher
+    from .trail import Trail
     from .window import Window
 
     window = Window(args.plugin)
     window.show()
     errors = ErrorCatcher(window, window.files.backup)
     errors.install()
+    Trail(window)
 
     def begin() -> None:
         if not window.offer_backups() and args.fil:
             window.open(args.fil)
+        if crashed := journal.crashed():
+            window.settings.ask_about_crash(crashed)
 
     # Først når programmet er i gang blir en feil her meldt som de andre.
     QTimer.singleShot(0, begin)
@@ -61,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     window.dispose()
     sip.delete(window)
     application.exitQgis()
+    journal.finish()
     return code
 
 

@@ -11,7 +11,7 @@ pytest.importorskip("qgis.gui")
 
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox  # noqa: E402
 
-from ardig.gui import errors  # noqa: E402
+from ardig.gui import errors, journal  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
 
 ROOT = Path(__file__).parent.parent
@@ -26,10 +26,9 @@ def edit(window, **values) -> None:
 
 
 @pytest.fixture
-def log(tmp_path, monkeypatch) -> Path:
-    file = tmp_path / "logg" / "feil.log"
-    monkeypatch.setattr(errors, "log_file", lambda: file)
-    return file
+def log(tmp_path) -> Path:
+    yield journal.start(tmp_path / "logg").file
+    journal.finish()
 
 
 @pytest.fixture
@@ -82,20 +81,14 @@ def test_later_changes_are_also_kept_when_the_error_repeats(window, catcher, bac
     assert copy.read_bytes() == session.document.to_bytes()
 
 
-def test_an_error_without_a_log_or_backup_is_still_shown(window, log, application):
-    log.parent.write_text("ikke en mappe")
+def test_an_error_without_a_log_or_backup_is_still_shown(window, tmp_path, application):
+    (tmp_path / "logg").write_text("ikke en mappe")
+    assert journal.start(tmp_path / "logg") is None
     catcher = errors.ErrorCatcher(window, window.files.backup)
     fail(catcher)
     application.processEvents()
     assert "kunne ikke skrives" in catcher.box.informativeText()
     catcher.box.close()
-
-
-def test_a_large_log_starts_again(log):
-    log.parent.mkdir()
-    log.write_text("x" * (errors.LARGEST + 1))
-    assert errors.write_log("ny") == log
-    assert log.stat().st_size < 1000 and log.with_name("feil.log.1").exists()
 
 
 def test_the_program_survives_an_error(tmp_path):
@@ -107,10 +100,10 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, {str(ROOT / "src")!r})
 from qgis.PyQt.QtCore import QTimer
-from ardig.gui import errors, window
+from ardig.gui import journal, window
 from ardig.gui.files import backup, progress
 folder = Path({str(tmp_path)!r})
-errors.log_file = lambda: folder / "feil.log"
+journal.folder = lambda: folder / "logg"
 backup.backup_folder = lambda: folder / "kopier"
 progress.progress_folder = lambda: folder / "fremdrift"
 
@@ -131,7 +124,7 @@ main([{str(FILE)!r}])
     done = subprocess.run([sys.executable, str(script)], env=environment, capture_output=True, timeout=120)
     assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
     assert "fortsatt i gang" in done.stdout.decode("utf-8")
-    assert "prøvefeil" in (tmp_path / "feil.log").read_text("utf-8")
+    assert "prøvefeil" in next((tmp_path / "logg").glob("*.log")).read_text("utf-8")
 
 
 @pytest.fixture
