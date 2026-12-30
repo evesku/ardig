@@ -300,6 +300,8 @@ def centered_sign_renderer(
     return QgsCategorizedSymbolRenderer(f"""if({visible}, "stil" || ' ' || {way}, NULL)""", categories)
 
 
+TEXT_EDGE = 0.8
+"""Bredden på den hvite kanten rundt fritekst og informasjon, i millimeter."""
 TEXT_SHOWN = 'max("samlet", "alene") >= @map_scale'
 
 
@@ -336,7 +338,7 @@ def text_labeling() -> QgsVectorLayerSimpleLabeling:
     note = fysak.NOTES["streng"]
     buffer = QgsTextBufferSettings()
     buffer.setEnabled(True)
-    buffer.setSize(0.8)
+    buffer.setSize(TEXT_EDGE)
     buffer.setColor(QColor(*fysak.WHITE))
     text = QgsTextFormat()
     text.setSize(note.height)
@@ -461,12 +463,14 @@ def note_labeling(notes: Mapping[str, fysak.Note] = fysak.NOTES) -> QgsRuleBased
         text.setSize(note.height)
         text.setSizeUnit(Qgis.RenderUnit.Millimeters)
         text.setColor(QColor(*note.color))
-        if name == "streng" or min(note.color) > 128:
-            # Lyse tekster må ha en mørk kant for å synes på de lyse flatene, og friteksten en lys over flybildet.
+        written = name in ("streng", "informasjon")
+        if written or min(note.color) > 128:
+            # Lyse tekster må ha en mørk kant for å synes på de lyse flatene, og det brukeren har skrevet en lys
+            # over flybildet.
             buffer = QgsTextBufferSettings()
             buffer.setEnabled(True)
-            buffer.setSize(0.5)
-            buffer.setColor(QColor(*fysak.WHITE) if name == "streng" else QColor(60, 60, 60))
+            buffer.setSize(TEXT_EDGE if name == "informasjon" else 0.5)
+            buffer.setColor(QColor(*fysak.WHITE) if written else QColor(60, 60, 60))
             text.setBuffer(buffer)
         settings = QgsPalLayerSettings()
         settings.fieldName = name

@@ -357,3 +357,11 @@ def test_text_is_copied_from_a_point_without_an_area_type(mixed):
     click(mixed, 6600050, 100150)
     assert mixed.workspace.session.document.by_serial[2].values("STRENG") == ["hei"]
     assert features(mixed.workspace.layers.curve_texts) == [(2, "hei", 6600050, 100100)]
+
+
+def test_information_is_as_readable_as_the_free_text(loose):
+    rules = loose.workspace.layers.points.labeling().rootRule().children()
+    formats = {r.settings().fieldName: r.settings().format() for r in rules}
+    information, text = formats["informasjon"], formats["streng"]
+    assert information.size() == text.size()
+    assert information.buffer().enabled() and information.buffer().color() == text.buffer().color()
