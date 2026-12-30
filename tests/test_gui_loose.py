@@ -6,13 +6,15 @@ pytest.importorskip("qgis.gui")
 
 from conftest import FILE  # noqa: E402
 from loose_data import FRAME, curve, document, point  # noqa: E402
-from qgis.PyQt.QtCore import Qt  # noqa: E402
+from qgis.core import QgsApplication  # noqa: E402
+from qgis.PyQt.QtCore import QEvent, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QFont, QFontInfo, QRawFont  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from test_gui import areas, choices, click, draw, message, move_mouse, move_point, right_click, shown  # noqa: E402
+from test_gui import areas, choices, click, draw, message, move_mouse, move_point, pixel, right_click, shown  # noqa: E402
 
 from ardig import fysak  # noqa: E402
 from ardig.form import dissolve_surfaces  # noqa: E402
+from ardig.gui.editing.quick_classes import MARKED, NUMBER  # noqa: E402
 from ardig.gui.view import style  # noqa: E402
 from ardig.gui.view.panels import mark_swatch  # noqa: E402
 from ardig.sosi import Document  # noqa: E402
@@ -115,6 +117,60 @@ def test_new_point_needs_a_class_and_can_be_deleted(loose):
     assert set(points(loose)) == {3}
     loose.editing.delete.trigger()
     assert message(loose).startswith("Velg en grense eller et punkt først")
+
+
+def sign_colors(window, n, e) -> set[str]:
+    """Fargene i kartet rundt dette stedet, uten bakgrunnen."""
+    image, middle = window.canvas.grab().toImage(), pixel(window, n, e)
+    near = (image.pixelColor(middle.x() + x, middle.y() + y).name() for x in range(10, 80) for y in range(-12, 12))
+    return {color for color in near if color in ("#ffff00", "#ff0080")}
+
+
+def marked(window) -> list[int]:
+    items = window.editing.quick.list
+    return [items.item(row).data(NUMBER) for row in range(items.count()) if items.item(row).data(MARKED)]
+
+
+def test_sign_of_the_chosen_class_follows_the_pointer(loose):
+    editing, key = loose.editing, Qt.Key
+    sign = editing.point_tool._sign
+    move_mouse(loose, (6600050, 100150))
+    editing.new_point.trigger()
+    assert not sign.isVisible() and marked(loose) == []
+    # Signaturen kommer med tasten, uten at musen må flyttes.
+    QTest.keyClick(loose.canvas, key.Key_1)
+    assert sign_colors(loose, 6600050, 100150) == {"#ffff00"} and [s.text for s in editing.point_tool.signs] == ["=", "j"]
+    assert marked(loose) == [1] and editing.class_label.text().startswith("Nye punkt blir: 21, 98, 98, 44 (Fulldyrka jord")
+    # Samme tast en gang til beholder klassen, for et punkt må ha en.
+    QTest.keyClick(loose.canvas, key.Key_1)
+    assert marked(loose) == [1] and sign.isVisible()
+    QTest.keyClick(loose.canvas, key.Key_9)
+    assert sign_colors(loose, 6600050, 100150) == {"#ff0080"} and marked(loose) == [9]
+    move_mouse(loose, (6600030, 100130))
+    place = sign.place
+    assert (place.x(), place.y()) == (pytest.approx(100130, abs=1), pytest.approx(6600030, abs=1))
+    # Punktet får signaturen som ble vist.
+    shown_signs = editing.point_tool.signs
+    click(loose, 6600030, 100130)
+    assert fysak.point_signs(loose.workspace.session.document.by_serial[4]) == shown_signs and sign.isVisible()
+    QgsApplication.sendEvent(loose.canvas, QEvent(QEvent.Type.Leave))
+    assert not sign.isVisible()
+    move_mouse(loose, (6600040, 100140))
+    assert sign.isVisible()
+    QTest.keyClick(loose.canvas, key.Key_Escape)
+    assert not sign.isVisible() and marked(loose) == [] and editing.class_label.text() == ""
+    # Neste gang begynner verktøyet med den samme klassen.
+    editing.new_point.trigger()
+    assert sign.isVisible() and marked(loose) == [9]
+
+
+def test_uncertain_classification_is_seen_in_the_sign(loose):
+    move_mouse(loose, (6600050, 100150))
+    loose.editing.new_point.trigger()
+    QTest.keyClick(loose.canvas, Qt.Key.Key_1)
+    tool = loose.editing.point_tool
+    loose.workspace.session.registration = {"KLASSIFISERINGSMETODE": "uAnnen"}
+    assert {sign.color for sign in tool.signs} == {fysak.ORANGE}
 
 
 def test_new_boundary_is_drawn_and_deleted(loose):

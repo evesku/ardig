@@ -1336,8 +1336,10 @@ def test_broken_backup_is_kept(window, backups, monkeypatch):
 
 
 def test_backup_survives_a_crash(application, backups):
+    # På Windows rydder os._exit opp i bibliotekene, og kan bli stående mens kartet tegnes. Det gjør ikke et krasj.
     script = f"""
-import os, sys
+import faulthandler, os, signal, sys
+faulthandler.dump_traceback_later(45)  # viser hvor det står, hvis det henger
 sys.path[:0] = {[str(FILE.parents[1]), str(FILE.parents[2] / "src")]!r}
 from pathlib import Path
 import test_gui
@@ -1351,7 +1353,7 @@ window.open(test_gui.FILE)
 window.workspace.select(window.workspace.layers.surface_at(test_gui.QgsPointXY(100030, 6600050)))
 window.editing.change_properties([{{"ARTYPE": "22"}}])
 window.files.backup.write()
-os._exit(1)
+os.kill(os.getpid(), signal.SIGTERM)
 """
     subprocess.run([sys.executable, "-c", script], env={**os.environ, "QT_QPA_PLATFORM": "offscreen"}, timeout=60)
     (found,) = backup.abandoned()

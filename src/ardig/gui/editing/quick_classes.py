@@ -40,6 +40,8 @@ SMALL = QSize(14, 14)
 NUMBER = Qt.ItemDataRole.UserRole
 PARTS = NUMBER + 1
 """Tasten, kodene og navnet, som tegnes hver for seg."""
+MARKED = PARTS + 1
+"""Om de neste nye flatene eller punktene får klassen."""
 ROW = 19
 """Høyden på en linje i listen. Ni av dem skal få plass over fanene."""
 
@@ -91,6 +93,8 @@ class ClassDelegate(QStyledItemDelegate):
         key, codes, name = index.data(PARTS)
         icon = QIcon(option.icon)
         option.text, option.icon = "", QIcon()
+        if index.data(MARKED):
+            option.state |= QStyle.StateFlag.State_Selected
         style, metrics = option.widget.style(), option.fontMetrics
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, option, painter, option.widget)
         room = option.rect.adjusted(4, 0, -4, 0)
@@ -127,6 +131,7 @@ class QuickClasses(QWidget):
         self.rule: AllowedCombinations | None = None
         self._codes: Mapping[str, Mapping[str, str]] = {}
         self._name = ""
+        self._marked: Class | None = None
         self.classes: dict[int, Class] = {}
         self._header = QHBoxLayout()
         self._header.setSpacing(2)
@@ -180,6 +185,16 @@ class QuickClasses(QWidget):
         """Kodene med navnene bak."""
         return coded(class_codes(self.rule, values), class_name(self.rule, self._codes, values))
 
+    def mark(self, values: Class | None) -> None:
+        """Framhev klassen de neste nye flatene eller punktene får."""
+        self._marked = values
+        self._show_marked()
+
+    def _show_marked(self) -> None:
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            item.setData(MARKED, self._marked is not None and self.classes[item.data(NUMBER)] == self._marked)
+
     def show_keys(self, keys: Mapping[int, str]) -> None:
         """Tastene som hører til numrene, slik de skal stå i listen."""
         self._keys = dict(keys)
@@ -219,6 +234,7 @@ class QuickClasses(QWidget):
             item.setToolTip(self.name(values))
             item.setData(NUMBER, number)
             self.list.addItem(item)
+        self._show_marked()
         self.list.setVisible(bool(self.classes))
         self._empty.setVisible(not self.classes)
 
