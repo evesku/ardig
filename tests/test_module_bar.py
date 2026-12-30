@@ -120,6 +120,27 @@ def test_a_function_is_chosen_from_the_keyboard(window):
     assert not menu.isVisible() and window.canvas.mapTool() is window.editing.split_tool
 
 
+def test_shortcuts_work_while_a_menu_is_open(window):
+    menu, settings = window.module_bar.buttons["Redigering"].menu(), window.module_bar.buttons["Innstillinger"].menu()
+    split, plain = window.editing.split, window.view.plain
+    window.module_bar.functions[1].action.trigger()
+    assert menu.isVisible()
+    undo = window.editing.undo_action.shortcut()
+    assert not window.editing.undo_action.isEnabled()
+    QTest.keySequence(menu, undo)
+    assert menu.isVisible()  # Det er ingenting å angre.
+    QTest.keySequence(menu, split.shortcut())
+    assert not menu.isVisible() and window.canvas.mapTool() is window.editing.split_tool
+    # Tasten til en funksjon fra en annen modul, i en undermeny.
+    window.module_bar.functions[6].action.trigger()
+    inner = window.settings.panels_action.menu()
+    settings.setActiveAction(window.settings.panels_action)
+    inner.popup(settings.pos())
+    before = plain.isChecked()
+    QTest.keySequence(inner, plain.shortcut())
+    assert not settings.isVisible() and not inner.isVisible() and plain.isChecked() != before
+
+
 def test_module_keys_can_be_changed(window, application):
     shortcuts = window.settings.shortcuts
     shortcuts.save(shortcuts.current() | {"modul_filer": "F10", "modul_visning": "Ctrl+Alt+Shift+F11"})

@@ -120,7 +120,7 @@ De vanligste tastene ligger til venstre på tastaturet: T tegner om, D deler, F 
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil.
 
-Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å se funksjonene, hurtigtastene og panelene i den. **Alt+1** til **Alt+7** åpner dem fra tastaturet, og tasten står ved hver modul. Velg en funksjon med piltastene og Enter, eller trykk tasten til en annen modul for å bytte. Modulen er framhevet mens et verktøy fra den er på.
+Alle funksjonene ligger i raden til venstre, samlet i sju moduler: Filer, Redigering, Kontroll, Arbeidsflyt, Visning, Visualisering og Innstillinger. Klikk på en modul for å se funksjonene, hurtigtastene og panelene i den. **Alt+1** til **Alt+7** åpner dem fra tastaturet, og tasten står ved hver modul. Velg en funksjon med piltastene og Enter, eller trykk tasten til en annen modul for å bytte. Hurtigtastene virker også mens en meny er åpen: **G** starter funksjonen og lukker menyen. Modulen er framhevet mens et verktøy fra den er på.
 
 Nederst til høyre står navnet på filen, om den er endret, og et kryss som lukker den. I hjørnet av kartet er det bare zoom. **Page Up** zoomer inn og **Page Down** zoomer ut, i tillegg til Ctrl++ og Ctrl+-.
 
