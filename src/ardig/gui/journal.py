@@ -30,6 +30,7 @@ END = "== Slutt: "
 CRASHES = (
     "Fatal Python error",
     "Windows fatal exception",
+    " Qt fatal: ",  # På Windows stanser Qt programmet uten at Python får skrive noe.
     "The Wayland connection experienced a fatal error",
 )
 """Det Python og Qt skriver når programmet ikke kan fortsette."""

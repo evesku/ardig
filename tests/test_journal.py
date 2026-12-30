@@ -69,8 +69,10 @@ raise SystemExit(main([{str(FILE)!r}]))
 def test_a_crash_leaves_the_place_in_the_code(tmp_path, action):
     code, text = run(tmp_path, action)
     assert code != 0
-    assert "Åpner to_flater.sos" in text and "in act" in text
-    assert any(sign in text for sign in journal.CRASHES)
+    assert "Åpner to_flater.sos" in text, text
+    # Stanser Qt programmet på Windows, får Python ikke skrevet hvor i koden det sto.
+    assert "in act" in text or ("qFatal" in action and sys.platform == "win32"), text
+    assert any(sign in text for sign in journal.CRASHES), text
     assert ("stans fra Qt" in text) == ("qFatal" in action)
     assert journal.END not in text
     # Neste gang står det hvordan det gikk, og brukeren blir spurt én gang.
@@ -102,6 +104,7 @@ def test_a_hang_leaves_the_place_in_the_code(tmp_path):
         ("Timeout (0:00:20)!\nThread 1 (most recent call first):\n", "hang"),
         ("Timeout (0:00:20)!\nThread 1 (most recent call first):\n10 ARDig svarer igjen etter 25 sekunder\n", "ukjent"),
         ("Fatal Python error: Aborted\n", "krasjet"),
+        ("10:00:00 Qt fatal: noe gikk galt\n", "krasjet"),
         ("The Wayland connection experienced a fatal error: Protocol error\n", "krasjet"),
         ("The Wayland connection broke. Did the Wayland compositor die?\n", "ukjent"),
     ],
@@ -116,16 +119,14 @@ def test_the_verdict_on_a_log_without_an_end(tmp_path, text, verdict):
 
 
 def test_another_ardig_in_use_is_left_alone(tmp_path):
-    first = journal.Journal(tmp_path)
-    text = first.file.read_text("utf-8")
-    first.file = first.file.rename(tmp_path / "2026-01-01 10.00.00 1.log")
-    lock = journal._lock(first.file)
+    other = tmp_path / "2026-01-01 10.00.00 1.log"
+    other.write_text("start\n", "utf-8")
+    lock = journal._lock(other)
     assert lock.tryLock(0)
-    second = journal.Journal(tmp_path)
-    assert first.file.read_text("utf-8") == text
+    new = journal.Journal(tmp_path)
+    assert other.read_text("utf-8") == "start\n" and new.crashed is None
     lock.unlock()
-    first.finish()
-    second.finish()
+    new.finish()
 
 
 def test_only_the_newest_logs_are_kept(tmp_path):
