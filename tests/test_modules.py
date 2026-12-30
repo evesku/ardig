@@ -10,7 +10,7 @@ MODULES = {
     "kjerne": """__init__ builtin cli copying details evaluation extensions faults form island loose merge newparts properties
         redraw repair rules session sosi split topology""",
     # Det flere moduler i vinduet deler.
-    "felles": "gui.__init__ gui.common gui.journal gui.keys gui.theme gui.vertices",
+    "felles": "gui.__init__ gui.common gui.header gui.journal gui.keys gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
@@ -24,8 +24,9 @@ MODULES = {
     "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.approved_layers gui.workflow.module
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
     "visning": """gui.view.__init__ gui.view.module""",
-    "visualisering": """gui.visualisation.__init__ gui.visualisation.background gui.visualisation.compare_panel
-        gui.visualisation.heights gui.visualisation.layer_mode gui.visualisation.module gui.visualisation.nib
+    "visualisering": """gui.visualisation.__init__ gui.visualisation.arrange gui.visualisation.background
+        gui.visualisation.compare_panel gui.visualisation.heights gui.visualisation.layer_mode gui.visualisation.module
+        gui.visualisation.nib
         gui.visualisation.photo_dates gui.visualisation.projects
         gui.visualisation.relief_panel gui.visualisation.scene gui.visualisation.street_view
         gui.visualisation.support""",
