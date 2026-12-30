@@ -185,12 +185,20 @@ def stylesheet(t: Theme) -> str:
     #modulebutton::menu-indicator {{ image: none; }}
     #moduler {{ border-bottom: 0; padding: 4px 2px; border-right: 1px solid {t.line}; }}
     #modulebutton {{ padding: 6px 0; }}
+    #modulebutton, #modulebutton:checked {{ background: transparent; color: {t.text}; border-left: 3px solid transparent; border-radius: 0; }}
+    #modulebutton:checked {{ color: {t.accent}; border-left-color: {t.accent}; }}
+    #modulebutton:hover {{ background: {t.hover}; }}
     #modulebutton[active="true"] {{ background: {t.accent_soft}; color: {t.accent}; }}
     QToolButton {{ font-size: {SIZE}pt; color: {t.text}; border: 0; border-radius: 6px; padding: 6px 10px; }}
     QToolButton:hover {{ background: {t.hover}; }}
     QToolButton:pressed, QToolButton:checked {{ background: {t.accent_soft}; color: {t.accent}; }}
     QToolButton:focus {{ border: 1px solid {t.accent}; padding: 5px 9px; }}
     QToolButton:disabled {{ color: {t.disabled}; }}
+
+    #moduletools, #moduletoolrows {{ background: {t.panel}; }}
+    #toolrow {{ background: {t.panel}; border-bottom: 1px solid {t.line}; }}
+    #toolrow QToolButton {{ padding-left: 6px; }}
+    #rowname {{ color: {t.muted}; font-weight: 600; padding-right: 6px; }}
 
     QMainWindow::separator {{ background: {t.line}; width: 4px; height: 4px; }}
     QMainWindow::separator:hover {{ background: {t.accent}; }}

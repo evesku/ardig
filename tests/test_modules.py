@@ -29,8 +29,8 @@ MODULES = {
         gui.visualisation.relief_panel gui.visualisation.scene gui.visualisation.street_view
         gui.visualisation.support""",
     "innstillinger": """gui.settings.__init__ gui.settings.docks gui.settings.extension_tools
-        gui.settings.module gui.settings.module_bar gui.settings.pick_tool gui.settings.shortcuts
-        gui.settings.tool_form""",
+        gui.settings.module gui.settings.module_bar gui.settings.module_tools gui.settings.pick_tool
+        gui.settings.shortcuts gui.settings.tool_form""",
     # Setter modulene sammen, og kan bruke alt.
     "vindu": "gui.__main__ gui.errors gui.redrawing gui.window",
 }
