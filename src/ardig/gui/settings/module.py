@@ -9,7 +9,7 @@ from typing import Any
 from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import Qt, QUrl, pyqtSignal
 from qgis.PyQt.QtGui import QDesktopServices
-from qgis.PyQt.QtWidgets import QFileDialog, QInputDialog, QMainWindow, QMenu, QMessageBox
+from qgis.PyQt.QtWidgets import QFileDialog, QInputDialog, QMainWindow, QMenu, QMessageBox, QPlainTextEdit
 
 from ...extensions import ExtensionError, Registry
 from .. import journal
@@ -146,6 +146,8 @@ class Settings(Module):
         dialog.setWindowTitle(title)
         dialog.setLabelText(question)
         dialog.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput)
+        dialog.findChild(QPlainTextEdit).setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        dialog.resize(440, 240)
         dialog.setOkButtonText("Lagre")
         dialog.setCancelButtonText("Avbryt")
         dialog.textValueSelected.connect(lambda text: save(text.strip()) if text.strip() else None)
