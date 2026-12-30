@@ -7,11 +7,12 @@ from datetime import date
 from functools import partial
 from typing import Any
 
-from qgis.core import QgsPointXY
+from qgis.core import QgsGeometry, QgsPointXY
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QLabel
 
+from ...copying import copyable
 from ...details import detail, leaf, optional_properties, parsed, required_properties
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
@@ -27,6 +28,7 @@ from ..theme import Theme, icon
 from ..view.panels import PROPERTIES
 from ..view.style import AREA_TYPES, area_text
 from ..workspace import Workspace
+from .copy_tool import CopyDialog, CopyTool, group_name
 from .island_tool import IslandTool
 from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, PointTool
@@ -53,6 +55,7 @@ class Editing(Module):
         self.island_tool: IslandTool | None = None
         self.boundary_tool: BoundaryTool | None = None
         self.point_tool: PointTool | None = None
+        self.copy_tool: CopyTool | None = None
         self._editing = False
         """Om egenskapene til det som er valgt, kan endres."""
         self._last_class: Class | None = None
@@ -61,6 +64,10 @@ class Editing(Module):
         """Klassen de neste nye flatene får, valgt før eller mens de tegnes."""
         self._drawn: int | None = None
         """Gruppenummeret til flaten som nettopp ble tegnet, til verktøyet avsluttes."""
+        self._copy_choices: dict[str, bool] = {}
+        """Egenskapene brukeren har slått av eller på når noe ble kopiert."""
+        self._copied: tuple[int, list[str]] | None = None
+        """Gruppen det sist ble kopiert fra, og hvilke egenskaper."""
         self._incomplete = False
         """Om noe måtte rettes før resten av flatene kunne dannes."""
         self._add_functions()
@@ -159,7 +166,33 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
-        self.drawing_actions = (self.split, self.merge, self.redraw, self.island, self.boundary, self.new_point)
+        self.copy = add(
+            "Kopier egenskaper fra …",
+            self._copy_changed,
+            "Gi det som er valgt, egenskaper fra en flate, grense eller et punkt du klikker på",
+            icon="copy",
+            key="kopier_egenskaper",
+            default="Shift+C",
+            checkable=True,
+            mode=True,
+        )
+        self.copy_again = add(
+            "Kopier det samme igjen",
+            self._copy_again,
+            "Gi det som er valgt, de samme egenskapene som sist ble kopiert",
+            key="kopier_igjen",
+            default="Shift+V",
+            repeats=False,
+        )
+        self.drawing_actions = (
+            self.split,
+            self.merge,
+            self.redraw,
+            self.island,
+            self.boundary,
+            self.new_point,
+            self.copy,
+        )
         self.delete = add(
             "Slett",
             self._delete_chosen,
@@ -235,6 +268,8 @@ class Editing(Module):
         self.boundary_tool.finished.connect(self._after_loose)
         self.point_tool = PointTool(self.canvas, session, finder, layers)
         self.point_tool.finished.connect(self._after_point)
+        self.copy_tool = CopyTool(self.canvas, layers, self._group_at)
+        self.copy_tool.picked.connect(self._copy_from)
         for tool in self._drawing_tools:
             tool.message.connect(message)
             tool.left.connect(self.stop_tool)
@@ -242,8 +277,16 @@ class Editing(Module):
 
     @property
     def _drawing_tools(self) -> tuple:
-        """Verktøyene som tegner noe nytt, når en fil er åpen."""
-        tools = (self.split_tool, self.merge_tool, self.redraw_tool, self.island_tool, self.boundary_tool, self.point_tool)
+        """Verktøyene som tar over kartet, når en fil er åpen."""
+        tools = (
+            self.split_tool,
+            self.merge_tool,
+            self.redraw_tool,
+            self.island_tool,
+            self.boundary_tool,
+            self.point_tool,
+            self.copy_tool,
+        )
         return tools if self.move_tool else ()
 
     def close(self) -> None:
@@ -252,7 +295,8 @@ class Editing(Module):
             tool.dispose()
         self.move_tool = None
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
-        self.boundary_tool = self.point_tool = None
+        self.boundary_tool = self.point_tool = self.copy_tool = None
+        self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
         self.show_surface()
@@ -292,6 +336,8 @@ class Editing(Module):
             (self.fetch_class, True),
             (self.repeat_class, True),
             (self.write, True),
+            (self.copy, session is not None),
+            (self.copy_again, session is not None),
             *((action, not self.workspace.layer_keys) for action in self.class_actions.values()),
         ):
             action.setEnabled(on and not hidden)
@@ -649,6 +695,24 @@ class Editing(Module):
         found = self.workspace.layers.area_point_at(point, millimetre)
         return self.workspace.layers.surface_at(point) if found is None else found
 
+    def _at(self, point: QgsPointXY) -> tuple[int | None, int | None]:
+        """Gruppenummeret til flaten eller punktet på dette stedet, eller serienummeret til grensen."""
+        index, curve = self._object_at(point), None
+        if index is None or index in self.workspace.layers.areas:
+            curve = self._boundary_at(point)
+            if curve is None and index is None:
+                curve = self._loose_curve_at(point)
+        return (index, None) if curve is None else (None, curve)
+
+    def _group_at(self, point: QgsPointXY) -> tuple[Group, QgsGeometry] | None:
+        """Gruppen et klikk på dette stedet ville valgt, og formen i kartet."""
+        index, curve = self._at(point)
+        document, layers = self.session.document, self.workspace.layers
+        if curve is not None:
+            near = layers.curves_near(point, REACH * self.canvas.mapUnitsPerPixel())
+            return document.by_serial[curve], near[curve]
+        return None if index is None else (document.groups[index], layers.outline(index))
+
     def _click(self, point: QgsPointXY | None, adding: bool) -> None:
         if point is None and self.workspace.layer_keys:  # Esc
             self.workspace.layer_keys_ended.emit()
@@ -657,12 +721,8 @@ class Editing(Module):
             return
         index = self._object_at(point) if point else None
         if not adding:
-            curve = None
-            if point and (index is None or index in self.workspace.layers.areas):
-                curve = self._boundary_at(point)
-                if curve is None and index is None:
-                    curve = self._loose_curve_at(point)
-            self.workspace.select(index if curve is None else None)
+            index, curve = self._at(point) if point else (None, None)
+            self.workspace.select(index)
             if curve is not None:
                 self.workspace.choose_curve(curve)
                 self.workspace.message.emit(f"Grense {curve} er valgt. Dra i et punkt på den for å flytte det")
@@ -813,6 +873,83 @@ class Editing(Module):
         if len(new) > 3:
             new = [*new[:2], f"{len(new) - 2} merknader til"]
         self.workspace.message.emit(". ".join([f"{which}: {names}" if names else which, *new]))
+
+    # Kopiering
+
+    def _copy_targets(self) -> list[int]:
+        """Serienumrene til det som er valgt. Er ingenting valgt, velges det under pekeren."""
+        if not self._in_menu and self.workspace.pointer:
+            index, curve = self._at(self.workspace.pointer)
+            if curve is not None:
+                self.workspace.choose_curve(curve)
+            elif index is not None:
+                self.workspace.select(index)
+            self.show_surface()
+        if not self._in_menu:
+            self.workspace.message.emit("Velg først det som skal få egenskapene: flater, punkt eller en grense")
+        return [group.serial for group in self._in_menu]
+
+    def _named(self, serials: list[int]) -> str:
+        if len(serials) == 1:
+            return group_name(self.session.document.by_serial[serials[0]])
+        return f"{len(serials)} grupper"
+
+    def _copy_changed(self) -> None:
+        if not self.copy.isChecked():
+            self.stop_tool()
+            return
+        if self.drawing or not (targets := self._copy_targets()):
+            self.copy.setChecked(False)
+            return
+        self.surface.commit()
+        self._release(self.copy)
+        self._choose_class(None)
+        self.copy_tool.begin(self._named(targets), targets, self.workspace.pointer)
+
+    def _copy_from(self, source: int) -> None:
+        """Brukeren har klikket på gruppen det skal kopieres fra, og velger hva som skal med."""
+        targets = [group.serial for group in self._in_menu if group.serial != source]
+        if not targets:
+            self.workspace.message.emit("Klikk på en annen gruppe enn den som er valgt")
+            return
+        document = self.session.document
+        rows = copyable(document, source, targets, self.session.specification)
+        name = group_name(document.by_serial[source])
+        dialog = CopyDialog(name, self._named(targets), rows, self._copy_choices, self.parent())
+        accepted = dialog.exec()
+        choices = dialog.choices
+        dialog.deleteLater()
+        if not accepted:
+            return  # Verktøyet er fortsatt på, så brukeren kan klikke på en annen.
+        self._copy_choices |= choices
+        self.stop_tool()
+        self._copy(source, targets, [path for path, on in choices.items() if on])
+
+    def _copy_again(self) -> None:
+        if not self.session or self._busy():
+            return
+        if not self._copied:
+            self.workspace.message.emit("Ingenting er kopiert ennå. Bruk «Kopier egenskaper fra …» først")
+            return
+        if targets := self._copy_targets():
+            self.surface.commit()
+            self._copy(self._copied[0], targets, self._copied[1])
+
+    def _copy(self, source: int, targets: list[int], paths: list[str]) -> None:
+        before = self.session.document
+        try:
+            result = self.session.run("kopier", {"fra": source, "til": targets, "egenskap": paths})
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke kopiert. {reason(error)}")
+            return
+        self._copied = source, paths
+        names = f"{_and(paths)} fra {group_name(before.by_serial[source])}"
+        if self.session.document is before:
+            self.workspace.message.emit(f"{self._named(targets)} har alt samme {names}")
+            return
+        self.workspace.edited.emit(before)
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.workspace.message.emit(". ".join([f"Kopierte {names} til {self._named(targets)}", *findings]))
 
     @property
     def _free_text(self) -> FreeText | None:
