@@ -171,3 +171,15 @@ def test_loose_ends_are_joined_by_pointing(window, tmp_path):
     assert message(window).startswith("Knyttet sammen 2 ender")
     window.editing.stop_tool()
     assert not module.join.isChecked()
+
+
+def test_everything_given_is_fixed_in_one_step(panel, window):
+    window.topology.check.trigger()
+    before = window.workspace.session.document
+    safe = sum(bool(fault.safe) for fault in panel.faults)
+    assert safe and panel.all_button.isVisible()
+    window.topology.fix_everything.trigger()
+    assert message(window).startswith("Rettet ") and not [fault for fault in panel.faults if fault.safe]
+    assert not panel.all_button.isVisible()
+    window.editing.undo()
+    assert window.workspace.session.document is before
