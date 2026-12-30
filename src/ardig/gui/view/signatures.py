@@ -18,6 +18,7 @@ from qgis.core import (
     QgsAbstractVectorLayerLabeling,
     QgsFeature,
     QgsFeatureRenderer,
+    QgsFeatureRequest,
     QgsGeometry,
     QgsPointXY,
     QgsRectangle,
@@ -27,13 +28,15 @@ from qgis.PyQt.QtGui import QTransform
 
 from ... import fysak
 from ...properties import free_text
-from ...sosi import Document, SosiError
+from ...sosi import Document, Group, SosiError
+from ...topology import CURVES, is_area_point, is_point
 from .style import (
     AREA_SIZE,
     HALF_SIGN,
     Shown,
     area_room,
     centered_sign_renderer,
+    dot_renderer,
     note_labeling,
     obstacle_labeling,
     point_renderer,
@@ -65,6 +68,8 @@ TEXT_FIELDS = (
 """``x`` og ``y`` er stedet teksten er regnet ut fra, og ``ned`` er hvor langt under det den begynner.
 ``mot_ost`` er avstanden til midten av signaturen, når den begynner i stedet.
 """
+LINE_FIELDS = ("streng", "gruppe:integer")
+STRENG = {"streng": fysak.NOTES["streng"]}
 Shape = Callable[[Document, int], "QgsGeometry | None"]
 Area = Callable[[int], str]
 
@@ -78,7 +83,7 @@ class Center(NamedTuple):
 
 
 class _PointLayer:
-    """Et punkt i kartet for hver flate det gjelder. Det regnes ikke ut før det skal vises."""
+    """Et punkt i kartet for hvert objekt det gjelder. Det regnes ikke ut før det skal vises."""
 
     def __init__(self, layer: QgsVectorLayer, count: int):
         self.layer = layer
@@ -102,7 +107,7 @@ class _PointLayer:
             provider.deleteFeatures(old)
         new = {}
         for index in sorted(self._stale):
-            if index < len(document.groups) and document.groups[index].name == "FLATE":
+            if index < len(document.groups) and self._concerns(document.groups[index]):
                 feature = QgsFeature(self.layer.fields())
                 feature["serie"] = document.groups[index].serial
                 if place := self._fill(feature, document, index):
@@ -117,8 +122,11 @@ class _PointLayer:
             self.layer.updateExtents()
             self.layer.triggerRepaint()
 
+    def _concerns(self, group: Group) -> bool:
+        return group.name == "FLATE"
+
     def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
-        """Sett feltene, og gi stedet. Uten et sted blir ikke flaten med."""
+        """Sett feltene, og gi stedet. Uten et sted blir ikke objektet med."""
         raise NotImplementedError
 
     def _filled(self) -> None:
@@ -258,6 +266,58 @@ class SurfaceTexts(_PointLayer):
             feature[f"tekst{ending}"], feature[f"ned{ending}"] = block.text, block.top
         feature["samlet"], feature["alene"] = together.scale, alone.scale
         return place
+
+
+class CurveTexts(_PointLayer):
+    """Fritekstene på grensene, ved midten av hver av dem."""
+
+    def __init__(self, layer: QgsVectorLayer, count: int, shape: Shape):
+        super().__init__(layer, count)
+        self._shape = shape
+        layer.setRenderer(dot_renderer(fysak.MAGENTA))
+        layer.setLabeling(note_labeling(STRENG))
+        layer.setLabelsEnabled(True)
+
+    def _concerns(self, group: Group) -> bool:
+        # Å lese alle grensene på nytt tar tid, og få av dem har en fritekst.
+        return group.name in CURVES and "STRENG" in group.text
+
+    def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
+        text = _text(document, index)
+        line = self._shape(document, index) if text else None
+        middle = line.interpolate(line.length() / 2) if line else None
+        if not middle or middle.isNull():
+            return None
+        feature["streng"] = text
+        return middle.asPoint()
+
+
+class OtherPoints(_PointLayer):
+    """Punktene som ikke hører til en flate, fordi de ikke har noen arealtype."""
+
+    def __init__(self, layer: QgsVectorLayer, count: int):
+        super().__init__(layer, count)
+        layer.setRenderer(dot_renderer((40, 40, 40), 2.6))
+        layer.setLabeling(note_labeling(STRENG))
+
+    def show_with(self, texts: bool) -> None:
+        self.layer.setLabelsEnabled(texts)
+        self.layer.triggerRepaint()
+
+    def _concerns(self, group: Group) -> bool:
+        return is_point(group) and not is_area_point(group)
+
+    def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
+        feature["streng"], feature["gruppe"] = _text(document, index), index
+        return _point(document, index)
+
+    def at(self, place: QgsPointXY, reach: float) -> int | None:
+        """Gruppenummeret til punktet som er nærmest stedet, innenfor avstanden."""
+        area = QgsRectangle(place, place)
+        area.grow(reach)
+        near = {f["gruppe"]: f.geometry().asPoint().distance(place) for f in self.layer.getFeatures(QgsFeatureRequest(area))}
+        near = {index: distance for index, distance in near.items() if distance <= reach}
+        return min(near, key=near.__getitem__, default=None)
 
 
 class Block(NamedTuple):

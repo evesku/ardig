@@ -11,7 +11,7 @@ from qgis.PyQt.QtWidgets import QMessageBox
 
 from ...query import QueryError, Record
 from ...scan import Scan, Tile
-from ...topology import is_area_point
+from ...topology import is_area_point, is_point
 from ...worklist import SavedLists, Worklist
 from ..keys import FieldKey
 from ..module import Module, Page
@@ -323,7 +323,7 @@ class Workflow(Module):
     def _show_object(self, record: Record) -> None:
         """Vis objektet i den målestokken brukeren har, hvis det får plass. En flate blir også valgt."""
         self.workspace.keep_drawing()
-        point = is_area_point(record.group)
+        point = is_point(record.group)
         self.workspace.select(record.index if record.kind == "flater" or point else None)
         if point:
             self.workspace.show_spot(self.workspace.layers.outline(record.index).asPoint())
@@ -430,14 +430,18 @@ class Workflow(Module):
             for record in self.search.hits.records
             if record.kind == "flater" or is_area_point(groups[record.index])
         ]
+        # Punkt uten arealtype har ingen klasse, så sammen med flater ville de sperret for den.
+        indexes = indexes or [record.index for record in self.search.hits.records if is_point(groups[record.index])]
         if not indexes:
-            self.workspace.message.emit("Ingen flater i treffene å velge")
+            self.workspace.message.emit("Ingen flater eller punkt i treffene å velge")
             return
         self.workspace.keep_drawing()
         self.workspace.choose(indexes)
         self.workspace.description_outdated.emit()
         self.workspace.canvas.setFocus()
-        self.workspace.message.emit(f"{len(indexes)} flater er valgt. Hurtigklassene og listene i panelet gjelder alle")
+        flat = any(groups[index].name == "FLATE" for index in indexes)
+        what = "flater" if flat else "punkt"
+        self.workspace.message.emit(f"{len(indexes)} {what} er valgt. Hurtigklassene og listene i panelet gjelder alle")
 
     def _show_hits(self) -> None:
         count = len(self.search.hits)

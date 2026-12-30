@@ -196,7 +196,8 @@ class Visualisation(Module):
         layers = self.workspace.layers
         self.background.open(reference_system(self.session.document), self.session.path.name)
         self.compare.open(layers.curves)
-        flat = [part.layer for part in (layers.signs, layers.places, layers.texts, layers.place_texts)]
+        signs = layers.signs, layers.places, layers.texts, layers.place_texts, layers.curve_texts, layers.others
+        flat = [part.layer for part in signs]
         self.relief.open(layers.curves.crs().authid(), flat)
 
     def close(self) -> None:

@@ -23,7 +23,7 @@ from typing import NamedTuple
 from .properties import group_values
 from .rules import Specification, coded
 from .sosi import Document, Group, SosiError
-from .topology import CURVES, NE, surface_area
+from .topology import CURVES, NE, POINTS, surface_area
 from .worklist import STRIP
 
 KINDS = {
@@ -641,7 +641,7 @@ def _kind(group: Group) -> str:
         return "flater"
     if group.name in CURVES:
         return "grenser"
-    return "punkter" if group.name in ("PUNKT", "SYMBOL") else ""
+    return "punkter" if group.name in POINTS else ""
 
 
 def _area(document: Document, record: Record) -> Decimal | None:

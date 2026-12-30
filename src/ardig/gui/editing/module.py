@@ -20,7 +20,7 @@ from ...merge import neighbours
 from ...properties import free_text, with_initials
 from ...rules import AllowedCombinations, FreeText, Specification, coded, object_value
 from ...sosi import Document, Group, SosiError
-from ...topology import CURVES, surface_area
+from ...topology import CURVES, is_area_point, is_point, surface_area
 from ..common import REACH, reason
 from ..keys import FieldKey, KeyLine
 from ..module import Module, Page
@@ -711,15 +711,20 @@ class Editing(Module):
         loose = {serial: curve for serial, curve in near.items() if serial not in used}
         return min(loose, key=lambda serial: loose[serial].closestSegmentWithContext(point)[0], default=None)
 
-    def _object_at(self, point: QgsPointXY) -> int | None:
-        """Gruppenummeret til punktet med symbolene på dette stedet, eller til flaten."""
+    def _object_at(self, point: QgsPointXY, others: bool = False) -> int | None:
+        """Gruppenummeret til punktet med symbolene på dette stedet, eller til flaten.
+
+        Med ``others`` er også punkt uten arealtype med. De har ingen klasse å hente eller sette.
+        """
         millimetre = self.canvas.mapUnitsPerPixel() * self.canvas.mapSettings().outputDpi() / 25.4
         found = self.workspace.layers.area_point_at(point, millimetre)
+        if found is None and others:
+            found = self.workspace.layers.other_point_at(point, millimetre)
         return self.workspace.layers.surface_at(point) if found is None else found
 
     def _at(self, point: QgsPointXY) -> tuple[int | None, int | None]:
         """Gruppenummeret til flaten eller punktet på dette stedet, eller serienummeret til grensen."""
-        index, curve = self._object_at(point), None
+        index, curve = self._object_at(point, others=True), None
         if index is None or index in self.workspace.layers.areas:
             curve = self._boundary_at(point)
             if curve is None and index is None:
@@ -741,7 +746,7 @@ class Editing(Module):
             return
         if self.workspace.hidden:
             return
-        index = self._object_at(point) if point else None
+        index = self._object_at(point, others=True) if point else None
         if not adding:
             index, curve = self._at(point) if point else (None, None)
             self.workspace.select(index)
@@ -763,13 +768,18 @@ class Editing(Module):
             rule = None
         if rule:
             self.surface.editor.edit(rule, self.session.specification.codes, [values for _, values in found])
-        elif indexes:
+        elif any(not self._is_other(index) for index in indexes):
             which = "flaten" if len(indexes) == 1 else "disse flatene samlet"
-            self.workspace.message.emit(f"Egenskapene til {which} kan ikke endres her")
+            self.workspace.message.emit(f"Klassen til {which} kan ikke endres her")
         if self.workspace.selected is None and self.merge.isChecked():
             self.stop_tool()
         self._editing = rule is not None
         self._show_details()
+
+    def _is_other(self, index: int) -> bool:
+        """Om gruppen er et punkt uten arealtype."""
+        group = self.session.document.groups[index]
+        return is_point(group) and not is_area_point(group)
 
     @property
     def _in_menu(self) -> list[Group]:
@@ -807,11 +817,11 @@ class Editing(Module):
         if self.workspace.curve is not None:
             kind = object_value(self.session.document.by_serial[self.workspace.curve], "ARAVGRTYPE") or ""
             codes = self.session.specification.codes if self.session.specification else {}
-            self.surface.show_boundary(self.workspace.curve, coded(kind, codes.get("ARAVGRTYPE", {}).get(kind)) or "Grense")
+            self.surface.show_object(f"Grense {self.workspace.curve}", coded(kind, codes.get("ARAVGRTYPE", {}).get(kind)) or "Grense")
             return
         index = self.workspace.selected
         if index is None and self.workspace.layers and point:
-            index = self._object_at(point)
+            index = self._object_at(point, others=True)
         if index is None:
             self.surface.clear()
             return
@@ -823,6 +833,10 @@ class Editing(Module):
         text = ("", "")
         if definition := self._free_text:
             text = self._title_of(definition.property), self._text_of(group)
+        if self._is_other(index) and not (self._editing and index == self.workspace.selected):
+            kind = object_value(group, "OBJTYPE") or "Uten objekttype"
+            self.surface.show_object(f"{group.name.capitalize()} {group.serial}", kind, text)
+            return
         self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text, codes)
 
     # Egenskapene
@@ -842,7 +856,9 @@ class Editing(Module):
             editor.edit(specification, names, key, values)
         self._show_texts()
         self._show_others(groups, specification)
-        self.surface.set_editing(self._editing, self.workspace.curve is not None)
+        selected = self.workspace.selected
+        bare = selected is not None and self._is_other(selected) and not self._editing
+        self.surface.set_editing(self._editing, bare or self.workspace.curve is not None)
 
     def _show_others(self, groups: list[Group], specification: Specification | None) -> None:
         """Vis det filen har i tillegg til menyen, så ingen egenskaper på gruppen er skjult."""
@@ -1063,7 +1079,7 @@ class Editing(Module):
             self.workspace.message.emit("Spesifikasjonen for filen har ingen fritekst")
             return
         if not self._in_menu:
-            index = self._object_at(self.workspace.pointer) if self.workspace.pointer else None
+            index = self._object_at(self.workspace.pointer, others=True) if self.workspace.pointer else None
             if index is None:
                 self.workspace.message.emit("Velg en flate, grense eller et punkt først, eller pek på flaten og bruk hurtigtasten")
                 return
