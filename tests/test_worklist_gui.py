@@ -56,7 +56,7 @@ def test_hits_become_the_list(window, farm):  # noqa: F811
     window.workflow.search.search()
     window.workflow.search._main.click()
     panel = window.workflow.worklist_panel
-    assert panel.isVisible() and panel._title.text() == "Skog eller Fulldyrka jord"
+    assert panel.isVisible() and panel._title.text() == "30 (Skog) eller 21 (Fulldyrka jord)"
     assert at(window) == 11 and panel.status.text() == "1 av 2" and recent() == ["skog eller fulldyrka"]
     press(window, KEYS.Key_Space)
     assert at(window) == 13

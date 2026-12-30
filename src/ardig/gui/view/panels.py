@@ -18,6 +18,7 @@ from qgis.PyQt.QtWidgets import (
 
 from ... import fysak
 from ...fysak import Mark, Stroke
+from ...rules import coded
 from ..common import FittedList, named_label
 from .style import AREA_TYPES, FYSAK_CANVAS, PEN_STYLES, surface_symbol
 
@@ -125,7 +126,7 @@ class Legend(FittedList):
             self.addItem(item)
         for code, (label, _) in AREA_TYPES.items():
             if code in area_types:
-                item = QListWidgetItem(label)
+                item = QListWidgetItem(coded(code, label))
                 item.setData(Qt.ItemDataRole.DecorationRole, swatch(code, self.devicePixelRatioF()))
                 self.addItem(item)
 

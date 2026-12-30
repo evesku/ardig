@@ -140,7 +140,7 @@ def test_sign_of_the_chosen_class_follows_the_pointer(loose):
     # Signaturen kommer med tasten, uten at musen må flyttes.
     QTest.keyClick(loose.canvas, key.Key_1)
     assert sign_colors(loose, 6600050, 100150) == {"#ffff00"} and [s.text for s in editing.point_tool.signs] == ["=", "j"]
-    assert marked(loose) == [1] and editing.class_label.text().startswith("Nye punkt blir: Fulldyrka jord")
+    assert marked(loose) == [1] and editing.class_label.text().startswith("Nye punkt blir: 21, 98, 98, 44 (Fulldyrka jord")
     # Samme tast en gang til beholder klassen, for et punkt må ha en.
     QTest.keyClick(loose.canvas, key.Key_1)
     assert marked(loose) == [1] and sign.isVisible()

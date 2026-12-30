@@ -94,6 +94,7 @@ ICONS = {
     "extension": "M4 8.5h4.2a2.3 2.3 0 1 1 4.6 0H17v4.2a2.3 2.3 0 1 1 0 4.6V20H4Z",
     "keyboard": "M4 6h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6Z M6.5 10v.1 M10.2 10v.1 M13.8 10v.1 M17.5 10v.1 M8 14h8",
     "edit": "M4.5 19.5l1-4.2L16 4.8a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.7 18.5Z M14 7l3 3",
+    "copy": "M9 8.5h9.5a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 19v-9A1.5 1.5 0 0 1 9 8.5Z M4 15.5V5a1.5 1.5 0 0 1 1.5-1.5H16",
     "check": "m4.5 12.5 5 5 10-11",
     "back": "M15 5.5 8.5 12l6.5 6.5",
     "skip": "M9 5.5 15.5 12 9 18.5",
@@ -227,8 +228,6 @@ def stylesheet(t: Theme) -> str:
     #side #fold, #side #fold:checked {{ background: transparent; padding: 0; }}
     #side #fold:hover, #side #fold:focus {{ background: {t.hover}; border: 0; }}
     #optional {{ color: {t.text}; font-size: 8.5pt; font-weight: 600; border-top: 1px solid {t.line}; }}
-    #side #add {{ background: transparent; border: 0; padding: 0; color: {t.muted}; }}
-    #side #add:hover, #side #add:focus {{ color: {t.accent}; }}
     #active {{ color: {t.accent}; font-weight: 600; }}
 
     #side QProgressBar {{ background: {t.line}; border: 0; border-radius: 3px; }}

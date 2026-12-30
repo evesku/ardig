@@ -17,11 +17,11 @@ Når et tegneverktøy er på, setter venstre museknapp bare punkter, der du tryk
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
-Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Listene har koden i parentes bak navnet, som «Innmarksbeite (23)». Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
+Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Koden slik den står i filen kommer alltid først, med navnet i parentes, som «23 (Innmarksbeite)». Det gjelder også i søk, tegnforklaring og meldinger. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Egenskaper filen har i tillegg til dem i menyen, som `LTEMA` eller `REGISTRERINGSVERSJON`, står nederst under «Andre egenskaper», for både flater, grenser og punkter. Alle kan endres, også `OBJTYPE` og `LOKALID`. Verdien skrives uten kontroll, og en egenskap fjernes når feltet tømmes. På kommandolinjen heter verktøyet `rediger`. Nederst kan du legge til en egenskap med hvilket som helst navn: skriv navnet, Enter, verdien og Enter. `KVALITET.SYNBARHET` blir en underegenskap. Verktøyet heter `ny-egenskap`. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
 Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
-- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med korte navn og kodene for arealtype, treslag, bonitet og grunnforhold i parentes, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
+- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med kodene for arealtype, treslag, bonitet og grunnforhold, og et kort navn i parentes, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
 - **C** henter klassen fra flaten under pekeren, og gir den til de valgte flatene.
 - **V** gjentar klassen du sist satte eller hentet.
 
@@ -34,7 +34,20 @@ Under klassen står resten av egenskapene FKB-AR5 krever. En påkrevd egenskap u
 
 Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de andre valgene under «Registrering» settes ikke samtidig. `IDENT` og `OPPDATERINGSDATO` er også påkrevd, men dem setter forvaltningsbasen. Hvilke egenskaper som er med, står under `paakrevd` i spesifikasjonen.
 
-Nederst, under «Valgfritt», står fritekst og informasjon. De får aldri rød ramme. «+ Informasjon» legger til en valgfri tekst på flater, punkter og grenser, på høyst 255 tegn. Den lagres i `INFORMASJON` uten initialer foran. Objekter uten tekst får ikke egenskapen, og den tas bort når feltet tømmes. Den står under `valgfri` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
+Nederst, under «Valgfritt», står fritekst og informasjon. De får aldri rød ramme. Flater, grenser og punkter har begge feltene. Informasjonen kan ha høyst 255 tegn, og lagres i `INFORMASJON` uten initialer foran. Objekter uten tekst får ikke egenskapen, og den tas bort når feltet tømmes. Den står under `valgfri` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
+
+«Kopier alle egenskaper fra …» (Ctrl+C) henter egenskaper fra en annen gruppe, også mellom punkt, kurver og flater:
+
+1. Velg det som skal få egenskapene: en grense, eller én eller flere flater eller punkt. Er ingenting valgt, gjelder det under pekeren.
+2. Trykk **Ctrl+C**, og klikk på gruppen du vil kopiere fra. Den blir grønn når du peker på den.
+
+**Ctrl+Shift+C** gjør det samme, men lar deg velge hva som skal med. Listen viser alle egenskapene på gruppen, og hva målet har nå. Alt er krysset av første gang, og valgene dine huskes. **Ctrl+V** kopierer de samme egenskapene fra den samme gruppen til det du velger etterpå. I et tekstfelt kopierer og limer tastene inn tekst som vanlig.
+
+Egenskaper som ikke kan kopieres, blir ikke med, og står dempet med årsaken i listen. Det gjelder for eksempel `IDENT` og `OBJTYPE`, og arealtypen når målet er en grense. Fotodatoen og de andre valgene under «Registrering» settes ikke, for verdiene skal være som på kilden. På kommandolinjen heter verktøyet `kopier`:
+
+```
+ardig-sosi kopier dinfil.sos ny.sos --fra 5 --til 1 3 --egenskap OPPHAV DATAFANGSTDATO --spesifikasjon fkb-ar5
+```
 
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
