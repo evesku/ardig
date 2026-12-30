@@ -153,8 +153,13 @@ class ModuleTools(QScrollArea):
         return QSize(0, self._height)
 
     def minimumSizeHint(self) -> QSize:
-        """Vinduet kan gjøres lavere selv om mange moduler er åpne."""
-        return QSize(0, 0)
+        """Vinduet kan gjøres lavere selv om mange moduler er åpne, men ingen knapp skal bli klippet."""
+        buttons = [button for name in self.opened for button in self.rows[name].buttons]
+        if not buttons:
+            return QSize(0, 0)
+        margins = self.rows[self.opened[0]].layout().contentsMargins()
+        widest = max(button.sizeHint().width() for button in buttons)
+        return QSize(widest + margins.left() + margins.right() + self.verticalScrollBar().sizeHint().width(), 0)
 
     def _fit(self) -> None:
         if not self._area:
@@ -163,7 +168,7 @@ class ModuleTools(QScrollArea):
         height = min(needed, self._area.height() // 2)
         if height != self._height:
             self._height = height
-            self.updateGeometry()
+        self.updateGeometry()
 
     @property
     def opened(self) -> list[str]:
