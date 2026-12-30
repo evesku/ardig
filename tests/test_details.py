@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from loose_data import FRAME, curve, document, point
 
-from ardig.details import detail, edit_properties, other_properties, set_details, shown
+from ardig.details import add_property, detail, edit_properties, other_properties, set_details, shown
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
 from ardig.rules import SpecError, load_specification, parse_specification
@@ -161,3 +161,28 @@ def test_everything_in_the_file_can_be_edited(eol):
             edit_properties(old, [2], values)
     with pytest.raises(SosiError, match="linjeskift"):
         edit_properties(old, [2], {"NOE": "a\n.SLUTT"})
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_a_property_with_any_name_can_be_added(eol):
+    old = Document(document(FRAME, LINE, point(3, 5, 5)).text.replace("\n", eol))
+    new = add_property(old, [2, 3], "..min-egen", "to ord")
+    for serial in (2, 3):
+        assert f'..MIN-EGEN "to ord"{eol}..NØ' in new.by_serial[serial].text
+        assert new.by_serial[serial].coordinates == old.by_serial[serial].coordinates
+    assert Document(new.text).text == new.text and new.by_serial[1] == old.by_serial[1]
+    under = add_property(old, [2], "KVALITET.SYNBARHET", "1")
+    assert f"...NØYAKTIGHET 200{eol}...SYNBARHET 1{eol}..OPPHAV" in under.text
+    assert f"..IDENT{eol}...LOKALID a{eol}..NØ" in add_property(old, [2], "IDENT.LOKALID", "a").text
+    for name, value, problem in (
+        ("", "1", "Skriv navnet"),
+        ("A", " ", "Skriv en verdi"),
+        ("to ord", "1", "kan ikke være navn"),
+        ("A.B.C", "1", "kan ikke være navn"),
+        ("nø", "1", "geometrien"),
+        ("REF", "1", "geometrien"),
+        ("opphav", "1", "finnes fra før"),
+        ("A", "a\n.SLUTT", "linjeskift"),
+    ):
+        with pytest.raises(SosiError, match=problem):
+            add_property(old, [2], name, value)

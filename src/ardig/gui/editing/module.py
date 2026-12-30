@@ -19,7 +19,7 @@ from ...merge import neighbours
 from ...properties import free_text, with_initials
 from ...rules import AllowedCombinations, FreeText, Specification, coded, object_value
 from ...sosi import Document, Group, SosiError
-from ...topology import surface_area
+from ...topology import CURVES, surface_area
 from ..common import REACH, reason
 from ..keys import FieldKey, KeyLine
 from ..module import Module, Page
@@ -73,6 +73,7 @@ class Editing(Module):
             editor.chosen.connect(self._change_detail)
             editor.left.connect(self.canvas.setFocus)
         self.surface.others.chosen.connect(self._change_other)
+        self.surface.others.new.added.connect(self._add_property)
         self.surface.others.left.connect(self.canvas.setFocus)
         FieldKey(self.surface.text, self.write)
         self.registration = RegistrationPanel()
@@ -201,7 +202,7 @@ class Editing(Module):
         self.write = add(
             "Skriv streng",
             self._write_text,
-            "Skriv en fritekst på flaten, til kontrollen",
+            "Skriv en fritekst på flaten, grensen eller punktet, til kontrollen",
             key="streng",
             default="K",
             repeats=False,
@@ -742,7 +743,7 @@ class Editing(Module):
         codes = self.session.specification.codes if self.session.specification else {}
         text = ("", "")
         if definition := self._free_text:
-            text = self._title_of(definition.property), self._text_of(index)
+            text = self._title_of(definition.property), self._text_of(group)
         self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text, codes)
 
     # Egenskapene
@@ -769,7 +770,7 @@ class Editing(Module):
         menu = {*self.surface.details.fields, *self.surface.optional.details.fields}
         if self._editing:
             menu |= self.surface.editor.choices.keys()
-            menu |= {self._free_text.property} if self._free_text else set()
+        menu |= {self._free_text.property} if self._free_text else set()
         which = f" i .{groups[0].name} {groups[0].serial}" if len(groups) == 1 else ""
         self.surface.others.edit(
             f"Andre egenskaper{which}",
@@ -787,6 +788,20 @@ class Editing(Module):
             if name == "OBJTYPE" and specification and value not in specification.required:
                 shown = self.parent().statusBar().currentMessage()
                 self.workspace.message.emit(f"{shown}. {specification.name} har ingen regler for {value}")
+
+    def _add_property(self, name: str, text: str) -> None:
+        """Legg til en egenskap med navnet brukeren har skrevet."""
+        before = self.session.document
+        try:
+            self.session.run("ny-egenskap", {"objekt": [group.serial for group in self._in_menu], "navn": name, "verdi": text})
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke lagt til. {reason(error)}")
+            return
+        self.surface.others.new.clear()
+        new = [group for group in self._in_menu if group is not before.by_serial.get(group.serial)]
+        self.workspace.edited.emit(before)
+        self.canvas.setFocus()
+        self.workspace.message.emit(f"{_which(new)} har fått egenskapen {name.strip().lstrip('.').upper()} {text.strip()}")
 
     def _change_detail(self, name: str, text: str) -> None:
         """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
@@ -813,9 +828,7 @@ class Editing(Module):
             self._show_details()
             return False
         self.workspace.edited.emit(before)
-        kind = "Grense" if self.workspace.curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
-        which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
-        self.workspace.message.emit(f"{which} er endret: {leaf(name).replace('#', ' ').capitalize()} {said or 'er fjernet'}")
+        self.workspace.message.emit(f"{_which(groups)} er endret: {leaf(name).replace('#', ' ').capitalize()} {said or 'er fjernet'}")
         return True
 
     def change_properties(self, values: list[dict[str, str]], indexes: list[int] | None = None) -> None:
@@ -860,44 +873,45 @@ class Editing(Module):
     def _title_of(self, name: str) -> str:
         return self.session.specification.titles.get(name, name.capitalize())
 
-    def _text_of(self, index: int) -> str:
+    def _text_of(self, group: Group) -> str:
         try:
-            return free_text(self.session.document.groups[index], self._free_text.property)
+            return free_text(group, self._free_text.property)
         except SosiError:
             return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
 
     def _show_texts(self) -> None:
-        """Vis friteksten til flatene som er valgt."""
-        definition = self._free_text if self._editing and self.workspace.curve is None else None
+        """Vis friteksten til det som er valgt."""
+        groups = self._in_menu
+        definition = self._free_text if groups else None
         self.surface.optional.show_text(self._title_of(definition.property) if definition else "")
         if definition:
             initials = self.registration.initials.text()
             hint = f"{initials} fritekst" if initials else "Fritekst"
-            self.surface.text.show_texts(tuple(self.workspace.chosen), [self._text_of(i) for i in self.workspace.chosen], hint)
+            self.surface.text.show_texts(tuple(group.serial for group in groups), [self._text_of(group) for group in groups], hint)
 
     def _write_text(self) -> None:
-        """Gå til feltet for fritekst. Er ingen flate valgt, gjelder det den under pekeren."""
+        """Gå til feltet for fritekst. Er ingenting valgt, gjelder det den under pekeren."""
         if not self.session or self._busy():
             return
         if not self._free_text:
             self.workspace.message.emit("Spesifikasjonen for filen har ingen fritekst")
             return
-        if not self.workspace.chosen:
+        if not self._in_menu:
             index = self._object_at(self.workspace.pointer) if self.workspace.pointer else None
             if index is None:
-                self.workspace.message.emit("Velg en flate først, eller pek på den og bruk hurtigtasten")
+                self.workspace.message.emit("Velg en flate, grense eller et punkt først, eller pek på flaten og bruk hurtigtasten")
                 return
             self.workspace.select(index)
             self.show_surface()
-        if self._editing:
-            self.surface.text.setFocus()
-            self.surface.text.end(False)
+        self.surface.text.setFocus()
+        self.surface.text.end(False)
 
     def _change_text(self, text: str) -> None:
-        """Skriv friteksten på flatene som er valgt, med initialene foran."""
+        """Skriv friteksten på det som er valgt, med initialene foran."""
         field = self.surface.text
         text = with_initials(text, self.registration.initials.text(), field.old)
-        serials = [self.session.document.groups[index].serial for index in self.workspace.chosen]
+        groups = self._in_menu
+        serials = [group.serial for group in groups]
         before = self.session.document
         try:
             self.session.run("streng", {"objekt": serials, "tekst": text})
@@ -910,9 +924,8 @@ class Editing(Module):
             return
         self.workspace.edited.emit(before)
         name = self._title_of(self._free_text.property)
-        which = f"flate {serials[0]}" if len(serials) == 1 else f"{len(serials)} flater"
-        if not all(index in self.workspace.layers.areas for index in self.workspace.chosen):
-            which = which.replace("flate ", "punkt ").replace("flater", "punkt")
+        which = _which(groups)
+        which = which[0].lower() + which[1:]
         self.workspace.message.emit(f"{name} på {which}: {text}" if text else f"{name} på {which} er fjernet")
 
     # Klassene
@@ -1051,6 +1064,14 @@ def _detail(group: Group, name: str) -> str:
         return detail(group, name)
     except SosiError:
         return ""  # Står flere ganger. Da sier verktøyet fra når den skal endres.
+
+
+def _which(groups: list[Group]) -> str:
+    """Objektene slik de omtales i en melding."""
+    kind = "Grense" if groups[0].name in CURVES else "Flate" if groups[0].name == "FLATE" else "Punkt"
+    if len(groups) == 1:
+        return f"{kind} {groups[0].serial}"
+    return f"{len(groups)} {'grenser' if kind == 'Grense' else 'flater' if kind == 'Flate' else 'punkt'}"
 
 
 def _and(texts: Iterable[str]) -> str:

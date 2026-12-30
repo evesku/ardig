@@ -13,8 +13,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import partial
 
-from qgis.PyQt.QtCore import Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
+from qgis.PyQt.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from ...details import CODE, DATE, LONGEST, NUMBER, TEXT, kind_of, leaf, shown
 from ...rules import AllowedCombinations, Specification, coded
@@ -28,7 +28,7 @@ DETAIL_TITLES = {
     "VERIFISERINGSDATO": "Verifisert",
     "DATAFANGSTMETODE": "Målemetode",
 }
-DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT = 31, 18, 18
+DETAIL_HEIGHT, HEADING_HEIGHT = 31, 18
 LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
 MISSING, SOME_MISSING, OPTIONAL = "Mangler", "Mangler på noen", "Valgfri"
@@ -196,17 +196,10 @@ class DetailEditor(QWidget):
     chosen = pyqtSignal(str, str)
     """Navnet på egenskapen, og det brukeren valgte eller skrev."""
     left = pyqtSignal()
-    resized = pyqtSignal()
-    """Et felt som var tomt er åpnet eller lukket, så det trengs mer eller mindre plass."""
 
     def __init__(self):
         super().__init__()
         self._shown: tuple[object, tuple[str, ...]] = (None, ())
-        self._key: object = None
-        self._adders: dict[str, tuple[QToolButton, QLabel]] = {}
-        """Knappen for å legge til en valgfri tekst, og ledeteksten til feltet den åpner."""
-        self._opened: set[str] = set()
-        """Valgfrie tekster brukeren har åpnet uten å ha skrevet noe ennå."""
         self.fields: dict[str, Choice | TextField] = {}
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
@@ -220,21 +213,16 @@ class DetailEditor(QWidget):
         """Vis egenskapene. ``values`` har verdiene til hvert objekt, og ``key`` sier hvilke objekter det er."""
         if (specification, names) != self._shown:
             self._build(specification, names)
-        if key != self._key:
-            self._key, self._opened = key, set()
         for column, (name, field) in enumerate(self.fields.items()):
             found = [row[column] for row in values]
             if isinstance(field, TextField):
                 kind = kind_of(specification, name)
                 field.show_texts(key, [shown(kind, value) for value in found], OPTIONAL if kind == TEXT else MISSING)
-                if name in self._adders:
-                    self._unfold(name, any(found) or name in self._opened)
             else:
                 self._show_code(field, set(found))
 
     def _build(self, specification: Specification | None, names: tuple[str, ...]) -> None:
         self._shown = specification, names
-        self._adders, self._opened = {}, set()
         while item := self._grid.takeAt(0):
             item.widget().hide()
             item.widget().deleteLater()
@@ -255,18 +243,10 @@ class DetailEditor(QWidget):
                 field.view().setMinimumWidth(field.view().sizeHintForColumn(0) + 24)
                 field.activated.connect(lambda _index, name=name, field=field: self.chosen.emit(name, field.currentData()))
             else:
-                field.written.connect(partial(self._written, name))
-                field.left.connect(partial(self._leave, name))
+                field.written.connect(partial(self.chosen.emit, name))
+                field.left.connect(self.left)
             if kind == TEXT:
                 field.setMaxLength(LONGEST)
-                add = QToolButton()
-                add.setObjectName("add")
-                add.setText(f"+ {label.text()}")
-                add.setToolTip(f"Legg til {label.text().lower()}")
-                add.setFixedHeight(ADD_HEIGHT)
-                add.clicked.connect(partial(self._add, name))
-                self._adders[name] = add, label
-                self._grid.addWidget(add, row, 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
             self._grid.addWidget(label, row, 0)
             self._grid.addWidget(field, row, 1)
             self.fields[name] = field
@@ -274,33 +254,7 @@ class DetailEditor(QWidget):
     @property
     def room(self) -> int:
         """Høyden feltene trenger."""
-        folded = sum(self.fields[name].isHidden() for name in self._adders)
-        return DETAIL_HEIGHT * (len(self.fields) - folded) + (ADD_HEIGHT + 6) * folded
-
-    def _unfold(self, name: str, on: bool) -> None:
-        """Vis feltet for en valgfri tekst, eller bare knappen som legger den til."""
-        add, label = self._adders[name]
-        add.setVisible(not on)
-        label.setVisible(on)
-        self.fields[name].setVisible(on)
-
-    def _add(self, name: str, _checked: bool = False) -> None:
-        self._opened.add(name)
-        self._unfold(name, True)
-        self.resized.emit()
-        self.fields[name].setFocus()
-
-    def _written(self, name: str, text: str) -> None:
-        self._opened.discard(name)
-        self.chosen.emit(name, text)
-
-    def _leave(self, name: str) -> None:
-        field = self.fields.get(name)
-        if name in self._opened and field and not field.text():
-            self._opened.discard(name)
-            self._unfold(name, False)
-            self.resized.emit()
-        self.left.emit()
+        return DETAIL_HEIGHT * len(self.fields)
 
     def _show_code(self, field: Choice, found: set[str]) -> None:
         field.missing = "" in found
@@ -370,6 +324,56 @@ class OptionalEditor(QWidget):
         self.details.commit()
 
 
+class NewProperty(QWidget):
+    """Navnet og verdien til en egenskap som ikke finnes ennå. Enter legger den til."""
+
+    added = pyqtSignal(str, str)
+    left = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.name, self.value = QLineEdit(), QLineEdit()
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        for field, hint, tip in (
+            (self.name, "Ny egenskap", "Navnet, som LTEMA. Skriv KVALITET.SYNBARHET for en underegenskap"),
+            (self.value, "Verdi", "Verdien. Enter legger til egenskapen"),
+        ):
+            field.setObjectName("compact")
+            field.setPlaceholderText(hint)
+            field.setAccessibleName(f"{hint} på ny egenskap" if field is self.value else hint)
+            field.setToolTip(tip)
+            field.setMinimumWidth(60)
+            field.installEventFilter(self)
+            field.returnPressed.connect(self._enter)
+            layout.addWidget(field, 1)
+
+    def clear(self) -> None:
+        self.name.clear()
+        self.value.clear()
+
+    def commit(self) -> None:
+        """Legg til egenskapen når både navnet og verdien er skrevet."""
+        if self.name.text().strip() and self.value.text().strip():
+            self.added.emit(self.name.text(), self.value.text())
+
+    def _enter(self) -> None:
+        if self.name.hasFocus() and self.name.text().strip() and not self.value.text().strip():
+            self.value.setFocus()
+        elif self.name.text().strip() or self.value.text().strip():
+            self.added.emit(self.name.text(), self.value.text())
+        else:
+            self.left.emit()
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            self.clear()
+            self.left.emit()
+            return True
+        return False
+
+
 class OtherProperties(QWidget):
     """Resten av egenskapene i filen, som sjelden trenger å endres. Alt kan endres, og ingenting er skjult."""
 
@@ -384,7 +388,10 @@ class OtherProperties(QWidget):
         self._heading.setIndent(0)
         self._heading.setFixedHeight(HEADING_HEIGHT)
         self._shown: tuple[object, tuple[str, ...]] = (None, ())
+        self._key: object = ()
         self.fields: dict[str, Choice | TextField] = {}
+        self.new = NewProperty()
+        self.new.left.connect(self.left)
         self._grid = QGridLayout()
         self._grid.setVerticalSpacing(6)
         self._grid.setColumnStretch(1, 1)
@@ -394,10 +401,14 @@ class OtherProperties(QWidget):
         layout.setSpacing(6)
         layout.addWidget(self._heading)
         layout.addLayout(self._grid)
+        layout.addWidget(self.new)
 
     def edit(self, title: str, codes: Mapping[str, Mapping[str, str]], key: object, found: list[dict[str, str]]) -> None:
         """Vis egenskapene til hvert av objektene. ``key`` sier hvilke objekter det er."""
         self._heading.setText(title)
+        if key != self._key:
+            self._key = key
+            self.new.clear()
         names = tuple(dict.fromkeys(name for each in found for name in each))
         if (codes, names) != self._shown:
             self._build(codes, names)
@@ -449,14 +460,16 @@ class OtherProperties(QWidget):
 
     @property
     def used(self) -> bool:
-        return bool(self.fields)
+        """Også uten andre egenskaper, for det kan legges til nye."""
+        return bool(self._key)
 
     @property
     def room(self) -> int:
         """Høyden delen trenger, med luften over."""
-        return HEADING_HEIGHT + 8 + DETAIL_HEIGHT * len(self.fields) if self.fields else 0
+        return HEADING_HEIGHT + 8 + DETAIL_HEIGHT * (len(self.fields) + 1) if self.used else 0
 
     def commit(self) -> None:
         for field in list(self.fields.values()):
             if isinstance(field, TextField):
                 field.commit()
+        self.new.commit()

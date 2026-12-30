@@ -66,7 +66,6 @@ class SurfacePanel(QWidget):
         self.details.hide()
         self.optional = OptionalEditor()
         self.optional.hide()
-        self.optional.details.resized.connect(lambda: self.set_editing(*self._mode))
         self.text = self.optional.text
         self.others = OtherProperties()
         self.others.hide()
@@ -120,7 +119,6 @@ class SurfacePanel(QWidget):
 
     def set_editing(self, on: bool, boundary: bool = False) -> None:
         """Gi plass til feltene så lenge en flate eller grense er valgt."""
-        self._mode = on, boundary
         rows = self.details.room + self.optional.room + self.others.room
         self.setFixedHeight((TITLE_HEIGHT if boundary else EDITOR_HEIGHT if on else HEIGHT) + rows)
 

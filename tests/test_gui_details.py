@@ -129,35 +129,21 @@ def test_boundary_in_the_worklist_shows_its_properties(opened):
     assert len(opened.editing.surface.details.fields) == 7
 
 
-def add_information(window):
-    window.editing.surface.optional.details._adders["INFORMASJON"][0].click()
-    assert field(window, "INFORMASJON").hasFocus()
-
-
 def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, tmp_path):
-    QTest.keyClicks(opened.editing.registration.initials, "eve")
     count = opened.workspace.session.document.text.count("INFORMASJON")
     click(opened, *FOREST)
     box = field(opened, "INFORMASJON")
-    assert not box.isVisible() and "+ Informasjon" == opened.editing.surface.optional.details._adders["INFORMASJON"][0].text()
-    height = opened.editing.surface.height()
-    add_information(opened)
-    assert box.isVisible() and box.placeholderText() == "Valgfri" and opened.editing.surface.height() > height
+    assert box.isVisible() and box.placeholderText() == "Valgfri" and opened.editing.surface.text.isVisible()
     QTest.keyClick(box, Qt.Key.Key_Return)  # Uten tekst blir ingenting skrevet.
-    assert not box.isVisible() and opened.editing.surface.height() == height and not opened.workspace.session.can_undo
     pick(opened, "OPPHAV", "NIBIO")
     assert opened.workspace.session.document.text.count("INFORMASJON") == count
 
-    add_information(opened)
-    QTest.keyClicks(box, "sjekk i felt")
-    QTest.keyClick(box, Qt.Key.Key_Return)
-    assert box.isVisible() and message(opened) == "Flate 6 er endret: Informasjon sjekk i felt"
+    write(opened, "INFORMASJON", "sjekk i felt")
+    assert message(opened) == "Flate 6 er endret: Informasjon sjekk i felt"
     click(opened, *LINE)
-    assert not field(opened, "INFORMASJON").isVisible()
-    assert list(opened.editing.surface.optional.details.fields) == ["INFORMASJON"]
-    add_information(opened)
-    QTest.keyClicks(field(opened, "INFORMASJON"), "bekk")
-    QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
+    QTest.qWait(20)
+    assert field(opened, "INFORMASJON").isVisible()
+    write(opened, "INFORMASJON", "bekk")
     assert opened.files.save_to(tmp_path / "med.sos")
     saved = Document.read(tmp_path / "med.sos")
     assert saved.text.count("INFORMASJON") == count + 2
@@ -168,11 +154,8 @@ def test_information_is_only_on_the_objects_the_user_has_written_it_on(opened, t
     write(opened, "INFORMASJON", "", None)
     QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Backspace)
     QTest.keyClick(field(opened, "INFORMASJON"), Qt.Key.Key_Return)
-    assert message(opened) == "Flate 6 er endret: Informasjon er fjernet"
-    assert not field(opened, "INFORMASJON").isVisible()
-    assert opened.files.save_to(tmp_path / "uten.sos")
-    saved = Document.read(tmp_path / "uten.sos")
-    assert saved.text.count("INFORMASJON") == count + 1 and "INFORMASJON" not in saved.by_serial[6].text
+    assert message(opened) == "Flate 6 er endret: Informasjon er fjernet" and field(opened, "INFORMASJON").isVisible()
+    assert "INFORMASJON" not in opened.workspace.session.document.by_serial[6].text
 
 
 def red(widget):
@@ -196,7 +179,6 @@ def test_only_required_fields_without_a_value_are_red(opened, mode):
         pick(opened, "OPPHAV", "NIBIO")
         write(opened, "DATAFANGSTDATO", "1.6.2020")
         assert [name for name, box in details.fields.items() if red(box)] == ["KLASSIFISERINGSMETODE", "VERIFISERINGSDATO"]
-        add_information(opened)
         assert optional.text.isVisible() and optional.text.text() == ""
         assert not red(optional.text) and not red(field(opened, "INFORMASJON"))
     finally:
@@ -211,7 +193,7 @@ def test_optional_properties_have_a_heading_below_the_required(opened):
     assert heading.isVisible() and heading.text() == "Valgfritt"
     assert required < heading.mapTo(surface, QPoint(0, 0)).y() < surface.text.mapTo(surface, QPoint(0, 0)).y()
     click(opened, *LINE)
-    assert heading.isVisible() and not surface.text.isVisible()
+    assert heading.isVisible() and surface.text.isVisible()
     QTest.keyClick(opened.canvas, Qt.Key.Key_Escape)
     assert not heading.isVisible()
 
@@ -276,3 +258,52 @@ def test_the_rest_of_the_file_is_edited_under_the_menu(window, only_areas):  # n
     assert others.isVisible() and "OBJTYPE" in others.fields
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert not others.isVisible()
+
+
+def add(window, name, value):
+    new = window.editing.surface.others.new
+    new.name.setFocus()
+    QTest.keyClicks(new.name, name)
+    QTest.keyClick(new.name, Qt.Key.Key_Return)
+    assert new.value.hasFocus()
+    QTest.keyClicks(new.value, value)
+    QTest.keyClick(new.value, Qt.Key.Key_Return)
+
+
+def test_properties_with_any_name_can_be_added(opened):
+    others = opened.editing.surface.others
+    click(opened, *LINE)
+    add(opened, "min_egen", "verdi 1")
+    assert values(opened, 3, "MIN_EGEN") == ['"verdi 1"'] and others.fields["MIN_EGEN"].text() == "verdi 1"
+    assert message(opened) == "Grense 3 har fått egenskapen MIN_EGEN verdi 1"
+    assert others.new.name.text() == "" == others.new.value.text() and opened.canvas.hasFocus()
+    add(opened, "min_egen", "2")
+    assert "finnes fra før" in message(opened) and others.new.value.text() == "2"
+    QTest.keyClick(others.new.value, Qt.Key.Key_Escape)
+    assert others.new.name.text() == ""
+
+    click(opened, *FIELD)
+    add(opened, "EN", "1")
+    click(opened, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    add(opened, "EN", "2")  # bare den som mangler den
+    assert values(opened, 5, "EN") == ["1"] and values(opened, 6, "EN") == ["2"]
+    assert message(opened) == "Flate 6 har fått egenskapen EN 2"
+    opened.editing.undo()
+    assert values(opened, 6, "EN") == []
+
+    others.new.name.setText("TO")
+    others.new.value.setText("x")
+    click(opened, *LINE)  # det som er skrevet, går ikke tapt
+    assert values(opened, 5, "TO") == ["x"] == values(opened, 6, "TO") and values(opened, 3, "TO") == []
+    assert others.new.name.text() == ""
+
+
+def test_a_boundary_can_have_a_text(opened):
+    QTest.keyClicks(opened.editing.registration.initials, "eve")
+    click(opened, *LINE)
+    QTest.keyClick(opened.canvas, Qt.Key.Key_K)
+    assert opened.editing.surface.text.hasFocus()
+    QTest.keyClicks(opened.editing.surface.text, "sjekk")
+    QTest.keyClick(opened.editing.surface.text, Qt.Key.Key_Return)
+    assert values(opened, 3, "STRENG") == ['"EVE sjekk"'] and message(opened) == "Streng på grense 3: EVE sjekk"
+    assert "STRENG" not in opened.editing.surface.others.fields

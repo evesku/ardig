@@ -97,6 +97,36 @@ def edit_properties(document: Document, serials: Iterable[int], values: Mapping[
     return result
 
 
+def add_property(document: Document, serials: Iterable[int], name: str, text: str) -> Document:
+    """Sett inn en egenskap objektene ikke har, med et hvilket som helst navn. Dokumentet inn endres aldri.
+
+    ``KVALITET.SYNBARHET`` blir en underegenskap. Objekter som har egenskapen fra før, er urørt.
+    """
+    path, text = name.strip().lstrip(".").upper(), text.strip()
+    if not path:
+        raise SosiError("Skriv navnet på egenskapen")
+    if not re.fullmatch(r"[^\W\d][\w-]*(\.[^\W\d][\w-]*)?", path):
+        raise SosiError(f"«{name.strip()}» kan ikke være navn på en egenskap. Bruk bokstaver, tall, _ og -")
+    if {"REF", "KP", *COORDINATE_NAMES} & set(path.split(".")):
+        raise SosiError(f"{path} hører til geometrien, og kan ikke legges til her")
+    if not text:
+        raise SosiError(f"Skriv en verdi for {path}")
+    wanted = set(serials)
+    if missing := sorted(wanted - document.by_serial.keys()):
+        raise SosiError(f"Objekt {missing[0]} finnes ikke")
+    value = _quoted(document, leaf(path), text)
+    texts = {}
+    for index, group in enumerate(document.groups):
+        if group.serial in wanted:
+            if not _find(group, path)[1]:
+                texts[index] = _with_detail(document, group, path, value, ())
+    if not texts:
+        raise SosiError(f"{path} finnes fra før. Endre verdien i feltet i stedet")
+    result = document.rewrite(texts)
+    _keep_geometry(document, result)
+    return result
+
+
 def _rows(group: Group) -> list[_Row]:
     """Egenskapene til objektet, uten geometrien. En som bare samler andre under seg, er ikke med."""
     path: list[Token] = []
