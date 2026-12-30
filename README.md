@@ -36,6 +36,19 @@ Datoer skrives som 31.12.2026. Hver egenskap endres for seg, og fotodatoen og de
 
 Nederst, under «Valgfritt», står fritekst og informasjon. De får aldri rød ramme. Flater, grenser og punkter har begge feltene. Informasjonen kan ha høyst 255 tegn, og lagres i `INFORMASJON` uten initialer foran. Objekter uten tekst får ikke egenskapen, og den tas bort når feltet tømmes. Den står under `valgfri` i spesifikasjonen. På kommandolinjen heter verktøyet `påkrevd`.
 
+«Kopier alle egenskaper fra …» (Ctrl+C) henter egenskaper fra en annen gruppe, også mellom punkt, kurver og flater:
+
+1. Velg det som skal få egenskapene: en grense, eller én eller flere flater eller punkt. Er ingenting valgt, gjelder det under pekeren.
+2. Trykk **Ctrl+C**, og klikk på gruppen du vil kopiere fra. Den blir grønn når du peker på den.
+
+**Ctrl+Shift+C** gjør det samme, men lar deg velge hva som skal med. Listen viser alle egenskapene på gruppen, og hva målet har nå. Alt er krysset av første gang, og valgene dine huskes. **Ctrl+V** kopierer de samme egenskapene fra den samme gruppen til det du velger etterpå. I et tekstfelt kopierer og limer tastene inn tekst som vanlig.
+
+Egenskaper som ikke kan kopieres, blir ikke med, og står dempet med årsaken i listen. Det gjelder for eksempel `IDENT` og `OBJTYPE`, og arealtypen når målet er en grense. Fotodatoen og de andre valgene under «Registrering» settes ikke, for verdiene skal være som på kilden. På kommandolinjen heter verktøyet `kopier`:
+
+```
+ardig-sosi kopier dinfil.sos ny.sos --fra 5 --til 1 3 --egenskap OPPHAV DATAFANGSTDATO --spesifikasjon fkb-ar5
+```
+
 Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
 «Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.
