@@ -86,6 +86,10 @@ class Workspace(QObject):
     """Talltastene skal ikke lenger gjelde kartlagene."""
     photo_date_chosen = pyqtSignal(object)
     """Datoen til flybildet brukeren vil registrere med."""
+    photo_dates_wanted = pyqtSignal(bool)
+    """Om forslagene til fotodato vises nå, så de må hentes."""
+    photo_dates_found = pyqtSignal(object, str)
+    """Flybildene her som har dato, og hvorfor listen er tom når den er det."""
 
     def __init__(self, canvas: QgsMapCanvas, parent: QObject):
         super().__init__(parent)
