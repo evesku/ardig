@@ -40,7 +40,9 @@ from .signatures import (
     OtherPoints,
     PointSigns,
     SurfaceTexts,
+    note_text,
     sign_key,
+    written,
 )
 from .style import (
     PLAIN,
@@ -286,6 +288,7 @@ class DocumentLayers:
             self._strokes.setdefault(style, strokes)
         elif group.name != "FLATE":
             signs, notes = fysak.point_signs(group), fysak.point_notes(group)
+            notes |= {"streng": note_text(written(group)), "informasjon": ""}
             style = sign_key(signs)
             self._signs.setdefault(style, signs)
         kind = object_value(group, "ARTYPE") or ""
@@ -501,7 +504,8 @@ class DocumentLayers:
 def _layer(
     name: str, geometry: str, names: Iterable[str] = FIELDS, *, document: Document
 ) -> QgsVectorLayer:
-    fields = "".join(f"&field={field if ':' in field else f'{field}:string'}" for field in names)
+    # Tekster med informasjon og farger blir lett lengre enn de 255 tegnene et felt ellers rommer.
+    fields = "".join(f"&field={field if ':' in field else f'{field}:string(0)'}" for field in names)
     layer = QgsVectorLayer(f"{geometry}?field=serie:integer{fields}", name, "memory")
     layer.setCrs(reference_system(document))
     return layer

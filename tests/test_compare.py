@@ -16,6 +16,7 @@ from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from test_gui import move_point, fill_in, message  # noqa: E402
 
+from ardig.extensions import load_registry  # noqa: E402
 from ardig.gui.visualisation import projects  # noqa: E402
 from ardig.gui.visualisation.nib import NibError  # noqa: E402
 from ardig.gui.visualisation.projects import Project, pick, read_error, read_projects  # noqa: E402
@@ -167,12 +168,36 @@ def test_opening_another_file_starts_over(window, panel):
     shows(panel, OLD)
 
 
+def test_suggests_the_dates_that_cover_the_middle_of_the_map(window, server, monkeypatch):
+    monkeypatch.setattr(projects, "PROJECTS_URL", f"{server}/projects")
+    registration = window.editing.registration
+    registration.reset(load_registry()[0].load_specification("fkb-ar5"))
+    box = registration.suggestions
+    window.editing.registration_fold.header.click()
+    until(box.isEnabled, "fikk ingen forslag")
+    assert [box.itemText(row) for row in range(box.count())] == [
+        "I bakgrunnskartet",
+        "15.05.2024  Testbygda 2024",
+        "02.06.2017  Testbygda & omegn 2017",
+        "Andre flybilder",
+        "15.07.1956  Testbygda 1956",
+    ]
+    assert registration.date is None
+    box.activated.emit(2)
+    assert registration.date == date(2017, 6, 2) and box.currentIndex() == -1
+    window.canvas.setCenter(QgsPointXY(300000, window.canvas.extent().center().y()))
+    until(lambda: box.placeholderText() == "Ingen flybilder med dato her")
+    assert not box.isEnabled() and registration.date == date(2017, 6, 2)
+
+
 def test_reads_the_list_of_projects():
     def project(name, taken, kind=9):
         return {"projectName": name, "metadata": {"photoDate": taken, "orthophotoType": kind}}
 
     body = {"projects": [project("Uten", None), project("A", "2020-04-10T00:00:00"), project("IR", "2021-01-01", 7)]}
     assert read_projects(json.dumps(body).encode()) == [Project("A", date(2020, 4, 10)), Project("Uten", None)]
+    body["projects"][1]["metadata"]["inCache"] = True
+    assert read_projects(json.dumps(body).encode())[0] == Project("A", date(2020, 4, 10), None, True)
     for wrong in (b"<html>", b"[]", b'{"projects": null}'):
         with pytest.raises(NibError):
             read_projects(wrong)

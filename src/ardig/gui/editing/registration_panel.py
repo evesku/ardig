@@ -25,6 +25,8 @@ OFF = "Verdiene på det du endrer blir stående."
 ON = "Settes på det du endrer."
 UNKNOWN = "Spesifikasjonen for filen har ingen regler for dette."
 INITIALS = "ardig/initialer"
+SUGGESTED = 5
+"""Flest forslag til fotodato i hver av de to delene av listen, så bare de mest aktuelle står der."""
 TITLES = {"OPPHAV": "Opphav", "KLASSIFISERINGSMETODE": "Metode"}
 
 
@@ -53,6 +55,10 @@ class _Initials(QLineEdit):
 
 class RegistrationPanel(QWidget):
     changed = pyqtSignal()
+    dates_wanted = pyqtSignal(bool)
+    """Om forslagene til fotodato vises nå."""
+    suggested = pyqtSignal(object)
+    """Datoen brukeren valgte blant forslagene."""
 
     def __init__(self):
         super().__init__()
@@ -63,6 +69,13 @@ class RegistrationPanel(QWidget):
         self.edit.setCalendarPopup(True)
         self.edit.setMinimumDate(QDate(1935, 1, 1))
         self.edit.setToolTip("Datafangstdato og verifiseringsdato")
+        self.suggestions = Choice()
+        self.suggestions.setToolTip("Fotodatoene til flybildene i Norge i bilder som dekker midten av kartet")
+        self.suggestions.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.suggestions.setMinimumContentsLength(12)
+        self.suggestions.setSizeAdjustPolicy(Choice.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.suggestions.activated.connect(self._pick)
+        self._supported = False
         self.choices: dict[str, Choice] = {}
         self._grid = QGridLayout()
         self._grid.setVerticalSpacing(6)
@@ -76,6 +89,7 @@ class RegistrationPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addLayout(row)
+        layout.addWidget(self.suggestions)
         layout.addLayout(self._grid)
         layout.addWidget(self._hint)
         self.initials = _Initials()
@@ -88,6 +102,7 @@ class RegistrationPanel(QWidget):
         layout.addWidget(self._initials_row)
         self.use.toggled.connect(self._update)
         self.edit.dateChanged.connect(self._update)
+        self.suggest([], "")
         self.reset(None)
 
     @property
@@ -103,6 +118,42 @@ class RegistrationPanel(QWidget):
             self.edit.setDate(QDate(chosen.year, chosen.month, chosen.day))
             self.use.setChecked(True)
         return self.use.isEnabled()
+
+    def suggest(self, projects: list, status: str) -> None:
+        """Vis disse flybildene som forslag, de i bakgrunnskartet først. ``status`` står der når ingen velges."""
+        box = self.suggestions
+        box.clear()
+        groups = (
+            ("I bakgrunnskartet", [p for p in projects if p.in_mosaic]),
+            ("Andre flybilder", [p for p in projects if not p.in_mosaic]),
+        )
+        for title, found in groups:
+            if not found:
+                continue
+            box.addItem(title, None)
+            box.model().item(box.count() - 1).setEnabled(False)
+            for project in found[:SUGGESTED]:
+                # Uten kjent dag står 1. januar.
+                year = (project.date.month, project.date.day) == (1, 1)
+                note = " (trolig bare årstall)" if year else ""
+                box.addItem(f"{project.date:%d.%m.%Y}{note}  {project.name}", project.date)
+        box.setPlaceholderText(status or "Velg dato fra et flybilde …")
+        box.setEnabled(bool(projects))
+        box.setCurrentIndex(-1)
+
+    def _pick(self, row: int) -> None:
+        chosen = self.suggestions.itemData(row)
+        self.suggestions.setCurrentIndex(-1)  # Datoen står i feltet over.
+        if chosen:
+            self.suggested.emit(chosen)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.dates_wanted.emit(self._dates)
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.dates_wanted.emit(False)
 
     @property
     def values(self) -> dict[str, str]:
@@ -140,6 +191,10 @@ class RegistrationPanel(QWidget):
         self._initials_row.setVisible(bool(specification and specification.free_text))
         self.use.setEnabled(dates)
         self.use.setChecked(False)
+        self._dates = dates
+        self.suggestions.setVisible(dates)
+        if self.isVisible():
+            self.dates_wanted.emit(dates)
         self._update()
 
     def _update(self) -> None:
