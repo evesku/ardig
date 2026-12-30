@@ -14,6 +14,7 @@ from ...rules import Specification
 from ...session import Session, same_file
 from ...sosi import Document, SosiError
 from ...topology import is_area_point
+from ..journal import write
 from ..module import Module
 from ..vertices import VertexFinder
 from ..view.layers import DocumentLayers
@@ -185,6 +186,8 @@ class Files(Module):
             buttons.Save | buttons.Discard | buttons.Cancel,
             buttons.Save,
         )
+        names = {buttons.Save: "lagre", buttons.Discard: "ikke lagre"}
+        write(f"Spurte om endringene skal lagres. Svaret var {names.get(answer, 'avbryt')}")
         if answer == buttons.Save:
             return self.save()
         return answer == buttons.Discard

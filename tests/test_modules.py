@@ -10,7 +10,7 @@ MODULES = {
     "kjerne": """__init__ builtin cli details evaluation extensions faults form island loose merge newparts properties
         redraw repair rules session sosi split topology""",
     # Det flere moduler i vinduet deler.
-    "felles": "gui.__init__ gui.common gui.keys gui.theme gui.vertices",
+    "felles": "gui.__init__ gui.common gui.journal gui.keys gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
@@ -32,7 +32,7 @@ MODULES = {
         gui.settings.module gui.settings.module_bar gui.settings.pick_tool gui.settings.shortcuts
         gui.settings.tool_form""",
     # Setter modulene sammen, og kan bruke alt.
-    "vindu": "gui.__main__ gui.errors gui.redrawing gui.window",
+    "vindu": "gui.__main__ gui.errors gui.redrawing gui.trail gui.window",
 }
 OWNER = {file: module for module, files in MODULES.items() for file in files.split()}
 SHARED = {

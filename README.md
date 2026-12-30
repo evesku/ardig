@@ -241,7 +241,19 @@ Krysset ved siden av filnavnet (**Ctrl+W**) lukker filen uten å avslutte ARDig.
 
 Endringer som ikke er lagret, blir kopiert til en egen mappe noen sekunder etter hver endring: `~/.local/share/ardig/sikkerhetskopier` på Linux, og `%LOCALAPPDATA%\ardig\sikkerhetskopier` på Windows. Krasjer programmet, spør ARDig neste gang om du vil hente dem fram. Kopien slettes når du lagrer, angrer alt eller lukker uten å lagre.
 
-Går noe galt i en funksjon, tar ARDig kopien med en gang, viser en melding og fortsetter. Feilen skrives i `logg/feil.log`, i mappen ved siden av sikkerhetskopiene.
+Går noe galt i en funksjon, tar ARDig kopien med en gang, viser en melding og fortsetter. Feilen skrives i loggen.
+
+### Loggen
+
+ARDig lager en ny logg hver gang programmet starter, i mappen `logg` ved siden av sikkerhetskopiene. «Vis loggene» i modulen «Innstillinger» åpner mappen. De siste 30 beholdes. Loggen har:
+
+- **Hva du gjorde:** funksjoner, verktøy, klikk i kartet, hva som ble valgt og endret, og meldingene ARDig ga.
+- **Hva som gikk galt:** feil i ARDig, advarsler fra QGIS og Qt, og hvor i koden programmet sto når det krasjet eller hang i mer enn 20 sekunder.
+- **Hvordan det sluttet:** siste linje sier om ARDig ble avsluttet riktig, krasjet eller ble stanset utenfra. Linjen for en ARDig som ble borte, skrives neste gang programmet starter.
+
+**F12** noterer en feil eller mangel mens du jobber, og notatet står rett etter det du nettopp gjorde. Har ARDig krasjet, spør det neste gang hva du gjorde rett før.
+
+Loggen blir på maskinen din. Den har filnavn, nummeret på objekter og teksten i meldingene, men ikke koordinater fra klikkene. Passord og token i adresser blir fjernet fra det ARDig og QGIS skriver. Se likevel gjennom den før du deler den.
 
 ## Kommandolinjen
 
