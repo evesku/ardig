@@ -10,7 +10,7 @@ MODULES = {
     "kjerne": """__init__ builtin cli copying details evaluation extensions faults form island loose merge newparts properties
         redraw repair rules session sosi split topology""",
     # Det flere moduler i vinduet deler.
-    "felles": "gui.__init__ gui.common gui.journal gui.keys gui.theme gui.vertices",
+    "felles": "gui.__init__ gui.common gui.journal gui.keys gui.native gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.

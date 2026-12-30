@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Ellers sender Qt meldingene til systemloggen når ARDig ikke er startet fra en terminal.
     os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")
-    os.environ.setdefault("QT_MESSAGE_PATTERN", "%{time HH:mm:ss} Qt %{type}: %{message}")
+    os.environ.setdefault("QT_MESSAGE_PATTERN", "%{time HH:mm:ss.zzz} Qt %{type}: [%{category}, tråd %{threadid}] %{message}")
     if log := journal.start():
         print(f"Loggen er i {log.file}", flush=True)
         log.capture()
