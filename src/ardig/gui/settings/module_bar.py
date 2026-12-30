@@ -12,6 +12,7 @@ from qgis.PyQt.QtWidgets import QMenu, QSizePolicy, QToolBar, QToolButton, QWidg
 from ..keys import KeyLabel
 from ..module import Function, Module
 from ..theme import Theme, icon
+from .module_tools import ModuleTools
 from .shortcuts import pressed
 
 
@@ -45,16 +46,18 @@ class CornerKey(KeyLabel):
 
 
 class ModuleBar(QToolBar):
-    """Et klikk på en modul viser funksjonene og panelene i den. Funksjonene er de samme som i knappene ellers."""
+    """Et klikk på en modul åpner eller lukker verktøylinjen dens over kartet. Et høyreklikk viser det samme som en meny."""
 
-    def __init__(self, modules: Iterable[Module], show_page: Callable[[QWidget], None]):
+    def __init__(self, modules: Iterable[Module], show_page: Callable[[QWidget], None], tools: ModuleTools):
         super().__init__("Moduler")
+        self._tools = tools
+        self.menus: dict[str, QMenu] = {}
         self.buttons: dict[str, QToolButton] = {}
         self.setObjectName("moduler")  # Navnet i oppsettet som huskes.
         self.setMovable(False)
         self._icons: dict[str, str] = {}
         self.functions: list[Function] = []
-        """Hurtigtastene som åpner modulene."""
+        """Hurtigtastene som åpner og lukker modulene."""
         for number, module in enumerate(modules, 1):
             button = QToolButton()
             button.setObjectName("modulebutton")
@@ -63,15 +66,17 @@ class ModuleBar(QToolBar):
             button.setIconSize(QSize(22, 22))
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            button.setMenu(self._menu(module, show_page, button))
-            for menu in (button.menu(), *(function.action.menu() for function in module.functions)):
+            button.setCheckable(True)
+            button.clicked.connect(partial(self._toggle, module.name))
+            self.menus[module.name] = self._menu(module, show_page, button)
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.customContextMenuRequested.connect(partial(self._open_menu, module.name))
+            for menu in (self.menus[module.name], *(function.action.menu() for function in module.functions)):
                 if menu:
                     menu.installEventFilter(self)
-            button.menu().aboutToHide.connect(partial(button.setDown, False))
             self.addWidget(button)
-            action = QAction(f"Åpne modulen {module.name}", self, triggered=partial(self._open, button))
-            action.setToolTip(f"Funksjonene og panelene i {module.name}")
+            action = QAction(f"Åpne eller lukk modulen {module.name}", self, triggered=partial(self._toggle, module.name))
+            action.setToolTip(f"Vis eller skjul funksjonene i {module.name} over kartet")
             action.setAutoRepeat(False)
             action.changed.connect(partial(self._show_tip, button, action))
             self.functions.append(Function(action, key=f"modul_{module.name.lower()}", default=f"Alt+{number}"))
@@ -81,6 +86,7 @@ class ModuleBar(QToolBar):
             modes = [function.action for function in module.functions if function.mode]
             for action in modes:
                 action.toggled.connect(partial(self._show_active, button, modes))
+        tools.changed.connect(lambda name, on: self.buttons[name].setChecked(on))
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -110,21 +116,17 @@ class ModuleBar(QToolBar):
             menu.addAction(page.name, partial(show_page, page.content))
         return menu
 
-    def _open(self, button: QToolButton, _checked: bool = False) -> None:
-        """Vis menyen fra tastaturet, med den første funksjonen som kan brukes, valgt. Er den åpen, lukkes den."""
-        menu, was_open = button.menu(), button.menu().isVisible()
+    def _toggle(self, name: str, _checked: bool = False) -> None:
         self._close_menus()
-        if was_open:
-            return
-        button.setDown(True)
-        menu.popup(button.mapToGlobal(QPoint(button.width(), 0)))
-        first = next((action for action in menu.actions() if action.isEnabled() and action.isVisible()), None)
-        if first:
-            menu.setActiveAction(first)
+        self._tools.toggle(name)
+
+    def _open_menu(self, name: str, _place: QPoint) -> None:
+        button = self.buttons[name]
+        self.menus[name].popup(button.mapToGlobal(QPoint(button.width(), 0)))
 
     def _close_menus(self) -> None:
-        for button in self.buttons.values():
-            button.menu().close()
+        for menu in self.menus.values():
+            menu.close()
 
     @staticmethod
     def _show_tip(button: QToolButton, action: QAction) -> None:
@@ -149,8 +151,7 @@ class ModuleBar(QToolBar):
         # En tast som ikke kan brukes nå, gjør ingenting. Ellers leter Qt etter bokstaven i menyen.
         action = next((action for action in found if action.isEnabled()), None)
         if action and not event.isAutoRepeat():
-            if all(action is not function.action for function in self.functions):
-                self._close_menus()
+            self._close_menus()
             action.trigger()
         return True
 

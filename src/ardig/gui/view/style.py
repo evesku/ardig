@@ -322,6 +322,15 @@ def text_renderer(shown: Shown, at_point: bool) -> QgsCategorizedSymbolRenderer:
     return QgsCategorizedSymbolRenderer(f"if({TEXT_SHOWN} or {signed}, 'tekst', 'prikk')", categories)
 
 
+def dot_renderer(color: tuple[int, int, int], size: float = 1.8) -> QgsSingleSymbolRenderer:
+    """En prikk med hvit kant."""
+    dot = QgsSimpleMarkerSymbolLayer(Qgis.MarkerShape.Circle, size)
+    dot.setColor(QColor(*color))
+    dot.setStrokeColor(QColor(*fysak.WHITE))
+    dot.setStrokeWidth(0.3)
+    return QgsSingleSymbolRenderer(QgsMarkerSymbol([dot]))
+
+
 def text_labeling() -> QgsVectorLayerSimpleLabeling:
     """Fritekstene, på stedene som er regnet ut. De vises bare når hele teksten er inne i flaten."""
     note = fysak.NOTES["streng"]

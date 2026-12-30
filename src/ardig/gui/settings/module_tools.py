@@ -1,0 +1,200 @@
+"""Verktøylinjene over kartet, en for hver modul som er åpen."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+
+from qgis.core import QgsSettings
+from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
+from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+
+from ..keys import ButtonKey
+from ..module import Module
+
+OPEN = "ardig/apne_moduler"
+GAP = 2
+
+
+class FlowLayout(QLayout):
+    """Knappene etter hverandre, på så mange linjer som bredden krever."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self._items = []
+
+    def addItem(self, item) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int):
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        margins = self.contentsMargins()
+        inside = QRect(0, 0, width - margins.left() - margins.right(), 0)
+        return self._arrange(inside, move=False) + margins.top() + margins.bottom()
+
+    def setGeometry(self, area: QRect) -> None:
+        super().setGeometry(area)
+        self._arrange(area.marginsRemoved(self.contentsMargins()), move=True)
+
+    def sizeHint(self) -> QSize:
+        margins = self.contentsMargins()
+        width = sum(item.sizeHint().width() + GAP for item in self._items)
+        return QSize(width, self._line).grownBy(margins)
+
+    @property
+    def _line(self) -> int:
+        return max((item.sizeHint().height() for item in self._items), default=0)
+
+    def minimumSize(self) -> QSize:
+        """Linjen skal ikke tvinge panelene til å bli smalere."""
+        return QSize(0, self.sizeHint().height())
+
+    def _arrange(self, area: QRect, move: bool) -> int:
+        """Svaret er høyden knappene trenger."""
+        x, y, height = area.x(), area.y(), self._line
+        for item in self._items:
+            width = item.sizeHint().width()
+            if x > area.x() and x + width > area.x() + area.width():
+                x, y = area.x(), y + height + GAP
+            if move:
+                item.setGeometry(QRect(QPoint(x, y), QSize(width, height)))
+            x += width + GAP
+        return y + height - area.y()
+
+
+class ToolRow(QWidget):
+    """Funksjonene i en modul, med hurtigtastene."""
+
+    def __init__(self, module: Module):
+        super().__init__()
+        self.setObjectName("toolrow")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        flow = FlowLayout(self)
+        flow.setContentsMargins(10, 3, 6, 4)
+        name = QLabel(module.name)
+        name.setObjectName("rowname")
+        flow.addWidget(name)
+        self.buttons: list[QToolButton] = []
+        self._keys = []  # Uten dette slutter tastene å følge med.
+        for function in module.functions:
+            if not function.listed:
+                continue
+            button = QToolButton()
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            button.setIconSize(QSize(18, 18))
+            # Ellers tar knappen tastene fra kartet etter et klikk.
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setDefaultAction(function.action)
+            if function.action.menu():
+                button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            flow.addWidget(button)
+            self.buttons.append(button)
+            self._keys.append(ButtonKey(button, function.action))
+
+
+class ModuleTools(QScrollArea):
+    """Modulene som er åpne huskes til neste gang ARDig starter.
+
+    Linjene får høyst halve høyden, så kartet alltid synes. Trenger de mer, kan de rulles.
+    """
+
+    changed = pyqtSignal(str, bool)
+    """Modulen er åpnet eller lukket."""
+
+    def __init__(self, modules: Iterable[Module]):
+        super().__init__()
+        self._area: QWidget | None = None
+        self._height = 0
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self._modules = {module.name: module for module in modules}
+        self.rows: dict[str, ToolRow] = {}
+        """Linjene som er laget. En linje lages første gang modulen åpnes."""
+        self.setObjectName("moduletools")
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setWidgetResizable(True)
+        self._content = QWidget()
+        self._content.setObjectName("moduletoolrows")
+        self.setWidget(self._content)
+        self._content.installEventFilter(self)
+        self._layout = QVBoxLayout(self._content)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self.hide()
+
+    def follow(self, area: QWidget) -> None:
+        """Hold linjene under halve høyden av denne."""
+        self._area = area
+        area.installEventFilter(self)
+
+    def eventFilter(self, watched, event) -> bool:
+        kinds = QEvent.Type
+        if event.type() == (kinds.LayoutRequest if watched is self._content else kinds.Resize):
+            self._fit()
+        return super().eventFilter(watched, event)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def sizeHint(self) -> QSize:
+        return QSize(0, self._height)
+
+    def minimumSizeHint(self) -> QSize:
+        """Vinduet kan gjøres lavere selv om mange moduler er åpne, men ingen knapp skal bli klippet."""
+        buttons = [button for name in self.opened for button in self.rows[name].buttons]
+        if not buttons:
+            return QSize(0, 0)
+        margins = self.rows[self.opened[0]].layout().contentsMargins()
+        widest = max(button.sizeHint().width() for button in buttons)
+        return QSize(widest + margins.left() + margins.right() + self.verticalScrollBar().sizeHint().width(), 0)
+
+    def _fit(self) -> None:
+        if not self._area:
+            return
+        needed = self._content.heightForWidth(self._area.width()) if self.opened else 0
+        height = min(needed, self._area.height() // 2)
+        if height != self._height:
+            self._height = height
+        self.updateGeometry()
+
+    @property
+    def opened(self) -> list[str]:
+        return [name for name in self._modules if name in self.rows and not self.rows[name].isHidden()]
+
+    def restore(self) -> None:
+        """Åpne modulene som var åpne sist."""
+        try:
+            names = json.loads(QgsSettings().value(OPEN, "[]"))
+        except (TypeError, ValueError):
+            return
+        for name in names if isinstance(names, list) else []:
+            if name in self._modules:
+                self._show(name, True)
+
+    def toggle(self, name: str) -> None:
+        self._show(name, name not in self.opened)
+        QgsSettings().setValue(OPEN, json.dumps(self.opened))
+
+    def _show(self, name: str, on: bool) -> None:
+        if on and name not in self.rows:
+            order = list(self._modules)
+            place = sum(order.index(other) < order.index(name) for other in self.rows)
+            self.rows[name] = ToolRow(self._modules[name])
+            self._layout.insertWidget(place, self.rows[name])
+        self.rows[name].setVisible(on)
+        self.setVisible(bool(self.opened))
+        self._fit()
+        self.changed.emit(name, on)

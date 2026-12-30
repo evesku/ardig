@@ -1731,7 +1731,7 @@ def test_tiles_lie_under_the_surfaces(window, server):
     assert len(panel.layers) == 1
     item_named(panel, "Gråtonekart").setCheckState(Qt.CheckState.Unchecked)
     assert window.workspace.layers.surfaces.opacity() == 1
-    assert len(window.canvas.layers()) == 8
+    assert len(window.canvas.layers()) == 10
 
 
 def test_the_old_kartverket_maps_are_gone_from_a_saved_list(window):
