@@ -10,14 +10,15 @@ from qgis.core import QgsPointXY, QgsSettings
 from qgis.gui import QgsCredentialDialog
 from qgis.PyQt.QtCore import QEvent, QObject, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QKeySequence
-from qgis.PyQt.QtWidgets import QSplitter
 
 from ...extensions import Registry
 from ..common import REACH
 from ..keys import KeyLine
 from ..module import Module, Page
+from ..theme import Theme
 from ..view.layers import reference_system
 from ..workspace import Workspace
+from .arrange import Views
 from .background import KEYS, BackgroundPanel
 from .compare_panel import ComparePanel
 from .relief_panel import ReliefPanel
@@ -78,17 +79,13 @@ class Visualisation(Module):
         self.relief.view.pointed.connect(self._point_in_relief)
         self.relief.view.clicked.connect(self._click_in_relief)
         self.relief.hide()
-        self.maps = QSplitter(Qt.Orientation.Horizontal)
-        """Kartet, med bildene ved siden av."""
-        self.maps.setChildrenCollapsible(False)
-        self.beside = QSplitter(Qt.Orientation.Vertical)
-        self.beside.setChildrenCollapsible(False)
-        self.beside.addWidget(self.compare)
-        self.beside.addWidget(self.relief)
-        self.beside.hide()
-        for part in (self.beside, self.canvas):
-            self.maps.addWidget(part)
-            self.maps.setStretchFactor(self.maps.count() - 1, 1)
+        self.maps = Views()
+        """Kartet og bildene ved siden av."""
+        self.maps.fill(
+            ("compare", "Flybilder", self.compare, partial(self._close_view, self.compare_action)),
+            ("relief", "3D", self.relief, partial(self._close_view, self.relief_action)),
+            ("map", "Kart", self.canvas, None),
+        )
 
         workspace.chosen_changed.connect(self._show_chosen_in_relief)
         workspace.curve_changed.connect(self._show_chosen_in_relief)
@@ -192,6 +189,9 @@ class Visualisation(Module):
 
     # Modulen
 
+    def set_theme(self, theme: Theme) -> None:
+        self.maps.set_theme(theme)
+
     def open(self, saved: Mapping[str, Any]) -> None:
         layers = self.workspace.layers
         self.background.open(reference_system(self.session.document), self.session.path.name)
@@ -235,24 +235,18 @@ class Visualisation(Module):
     def _compare_changed(self) -> None:
         on = self.compare.turn(self.compare_action.isChecked())
         self.compare_action.setChecked(on)
-        self._share_room()
+        self.maps.update_views()
 
     def _relief_changed(self) -> None:
         on = self.relief.turn(self.relief_action.isChecked())
         self.relief_action.setChecked(on)
-        self._share_room()
+        self.maps.update_views()
         if on:
             self._show_chosen_in_relief()
 
-    def _share_room(self) -> None:
-        """Bildene ligger over hverandre til venstre, så kartet beholder bredden når det andre slås på."""
-        shown = [not panel.isHidden() for panel in (self.compare, self.relief)]
-        opened = self.beside.isHidden() and any(shown)
-        self.beside.setVisible(any(shown))
-        if opened:
-            self.maps.setSizes([self.maps.width() // 2] * 2)
-        if all(shown):
-            self.beside.setSizes([self.beside.height() // 2] * 2)
+    def _close_view(self, action: QAction) -> None:
+        """Krysset i overskriften gjør det samme som å slå av funksjonen."""
+        action.trigger()
 
     def _point_in_relief(self, place: QgsPointXY | None) -> None:
         self.compare.view.point(place)
