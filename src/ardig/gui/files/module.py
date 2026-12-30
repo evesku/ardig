@@ -11,7 +11,7 @@ from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
 
 from ...extensions import Registry
 from ...rules import Specification
-from ...session import Session
+from ...session import Session, same_file
 from ...sosi import Document, SosiError
 from ...topology import is_area_point
 from ..module import Module
@@ -53,6 +53,8 @@ class Files(Module):
         """Filen «Lagre» skriver til uten å spørre: den brukeren sist lagret som."""
         self._written: tuple[int, int] | None = None
         """Tiden og størrelsen den fikk da, så det synes om et annet program har endret den."""
+        self._made: dict[Path, tuple[int, int] | None] = {}
+        """Filene ARDig har lagret siden start, med tiden og størrelsen de fikk da."""
         self.save_action = self.function(
             "Lagre",
             self.save,
@@ -97,6 +99,22 @@ class Files(Module):
         self.backup.follow(session)
 
     # Åpne og lagre
+
+    @property
+    def path(self) -> Path:
+        """Filen på disken med det brukeren sist lagret, eller den som ble åpnet."""
+        return self._target or self.session.path
+
+    def is_current(self, path: Path) -> bool:
+        return same_file(path, self.path)
+
+    def resume(self) -> None:
+        """La «Lagre» skrive rett til filen som er åpnet, når ARDig har laget den og ingen har endret den siden."""
+        path = self.session.path
+        stamp = self._made.get(path.absolute())
+        if stamp and stamp == _stamp(path):
+            self._target, self._written = path, stamp
+            self.session.may_overwrite = True
 
     def read(self, path: Path, content: bytes | None = None) -> tuple[Session, DocumentLayers, VertexFinder] | None:
         """Les filen. ``content`` er innholdet fra en sikkerhetskopi. None når den ikke kan åpnes."""
@@ -147,6 +165,7 @@ class Files(Module):
             self.error("Filen ble ikke lagret", str(error))
             return False
         self._target, self._written = path, _stamp(path)
+        self._made[path.absolute()] = self._written
         self.workspace.actions_outdated.emit()
         self.workspace.message.emit(f"Lagret {path}")
         if path not in self._saved_to:

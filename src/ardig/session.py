@@ -32,6 +32,8 @@ class Session:
         self.specification = specification
         self.photo_date: date | None = None
         """Datoen til flybildet. Settes på objektene som endres, når den ikke er None."""
+        self.may_overwrite = False
+        """Om ``path`` kan skrives over, fordi ARDig har laget filen selv."""
         self.registration: dict[str, str] = {}
         """Faste verdier for egenskapene under ``registrering``, for eksempel OPPHAV."""
         self.document = Document.read(self.path) if content is None else Document.from_bytes(content)
@@ -94,16 +96,20 @@ class Session:
         self.document = self._redo.pop()
 
     def save_as(self, path: str | Path) -> None:
-        """Skriv dokumentet til en annen fil enn den som ble åpnet.
+        """Skriv dokumentet til en annen fil enn den som ble åpnet, hvis ikke ``may_overwrite`` er satt.
 
         Filen skrives ferdig ved siden av før den tar over navnet, så en feil
         underveis ikke ødelegger en fil som finnes fra før.
         """
         path = Path(path)
-        if path.absolute() == self.path.absolute() or path.exists() and self.path.exists() and path.samefile(self.path):
+        if not self.may_overwrite and same_file(path, self.path):
             raise SosiError("Originalfilen blir ikke overskrevet. Velg et annet navn")
         write_file(path, self.document.to_bytes())
         self._saved = self.document
+
+
+def same_file(one: Path, other: Path) -> bool:
+    return one.absolute() == other.absolute() or one.exists() and other.exists() and one.samefile(other)
 
 
 def write_file(path: Path, data: bytes) -> None:
