@@ -37,6 +37,7 @@ from .settings.module_bar import ModuleBar
 from .settings.module_tools import ModuleTools
 from .theme import Theme, apply, icon, stylesheet
 from .vertices import VertexFinder
+from .topology.module import Topology
 from .view.layers import DocumentLayers, reference_system
 from .view.module import View
 from .visualisation.module import Visualisation
@@ -88,6 +89,7 @@ class Window(QMainWindow):
         self.workspace.message.connect(self.statusBar().showMessage)
         self.files = Files(self.workspace, registry, self, self)
         self.editing = Editing(self.workspace, self)
+        self.topology = Topology(self.workspace, self)
         self.control = Control(self.workspace, self)
         self.workflow = Workflow(self.workspace, self)
         self.view = View(self.workspace, theme, self)
@@ -96,6 +98,7 @@ class Window(QMainWindow):
         self.modules: tuple[Module, ...] = (
             self.files,
             self.editing,
+            self.topology,
             self.control,
             self.workflow,
             self.view,
@@ -103,8 +106,9 @@ class Window(QMainWindow):
             self.settings,
         )
         """I rekkefølgen de står i raden til venstre. Hver av dem får vite om en endring etter dem foran."""
-        # Disse to viser noe fra en annen modul.
-        self.control.topology.add_button(self.editing.form)
+        # Disse viser noe fra en annen modul.
+        self.topology.functions += self.editing.hand_over_forming()
+        self.topology.panel.add_button(self.editing.form)
         self.editing.properties.add_form(self.settings.extensions.form)
         self.settings.extensions.opened.connect(self.editing.properties.show_form)
         self.settings.extensions.close()

@@ -208,8 +208,8 @@ def test_forming_reports_places_and_can_be_undone(loose):
         "1 flate er dannet. 1 grense er delt der de møter andre. 1 sted må rettes, se «Topologi»"
     )
     assert not loose.workspace.layers.fysak and loose.workspace.layers.points.featureCount() == 0
-    assert loose.control.topology.isVisible()
-    loose.control.next_fault.trigger()
+    assert loose.topology.panel.isVisible()
+    loose.topology.next_fault.trigger()
     assert message(loose) == "Området på 10,00 daa mangler punkt"
     assert loose.canvas.extent().center().x() > 100100
     # Resten kan rettes og dannes uten å begynne på nytt.
@@ -365,3 +365,25 @@ def test_information_is_as_readable_as_the_free_text(loose):
     information, text = formats["informasjon"], formats["streng"]
     assert information.size() == text.size()
     assert information.buffer().enabled() and information.buffer().color() == text.buffer().color()
+
+
+def test_one_surface_at_a_time(loose):
+    editing = loose.editing
+    assert editing.form_one.isVisible() and not editing.dissolve_one.isVisible()
+    editing.form_one.trigger()
+    click(loose, 6600050, 100150)  # det østre området har ikke noe punkt
+    assert "mangler punkt" in message(loose) and not loose.workspace.session.can_undo
+    click(loose, 6600050, 100050)
+    assert message(loose).startswith("Flate 3 er dannet, på 10")
+    assert [g.serial for g in loose.workspace.session.document.groups if g.name == "FLATE"] == [3]
+    assert loose.workspace.layers.surfaces.featureCount() == 1 and loose.workspace.selected is not None
+    assert editing.dissolve_one.isVisible() and not editing.form_one.isChecked()  # det var det siste punktet
+
+    editing.dissolve_one.trigger()
+    assert loose.workspace.layers.surfaces.featureCount() == 0 and 3 in points(loose)
+
+
+def test_surface_forming_is_in_the_topology_module(loose):
+    listed = {function.action for function in loose.topology.functions}
+    assert {loose.editing.form, loose.editing.form_one, loose.editing.dissolve_one, loose.topology.check} <= listed
+    assert loose.control.functions and not listed & {function.action for function in loose.editing.functions}

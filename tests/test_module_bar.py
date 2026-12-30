@@ -14,7 +14,7 @@ from ardig.gui.keys import ROW_UNDER, key_text  # noqa: E402
 from ardig.gui.settings.docks import STATE, VERSION  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 
-NAMES = ["Filer", "Redigering", "Kontroll", "Arbeidsflyt", "Visning", "Visualisering", "Innstillinger"]
+NAMES = ["Filer", "Redigering", "Topologi", "Kontroll", "Arbeidsflyt", "Visning", "Visualisering", "Innstillinger"]
 
 
 def entries(window, name):
@@ -71,9 +71,9 @@ def test_the_file_name_is_at_the_bottom(window):
 
 def test_a_panel_in_the_menu_comes_forward(window):
     panels = window.settings.panels
-    panel = panels.of(window.control.topology)
+    panel = panels.of(window.topology.panel)
     panel.hide()
-    next(action for action in entries(window, "Kontroll") if action.text() == "Topologi").trigger()
+    next(action for action in entries(window, "Topologi") if action.text() == "Topologi").trigger()
     assert panel.isVisible() and not panel.visibleRegion().isEmpty()
 
 

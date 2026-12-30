@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation
 from .copying import copy_properties
 from .extensions import Parameter, Registry, Tool, ToolResult
 from .details import add_property, edit_properties, set_details
-from .form import dissolve_surfaces, form_surfaces
+from .form import dissolve_surfaces, form_surface, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
 from .merge import merge_surfaces
@@ -169,6 +169,22 @@ def register(registry: Registry) -> None:
     )
     registry.add_tool(Tool("dann-flater", "dann flater av grenser og punkt med egenskaper", form))
     registry.add_tool(Tool("fjern-flater", "gjør flatene om til punkt med de samme egenskapene", dissolve))
+    registry.add_tool(
+        Tool(
+            "dann-flate",
+            "dann flaten rundt ett sted, av punktet i området",
+            form_one,
+            (Parameter("sted", number, "et sted inne i området", count=2, labels=("NORD", "ØST")),),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "fjern-flate",
+            "gjør valgte flater om til punkt",
+            dissolve_some,
+            (Parameter("flate", int, "serienumrene til flatene", count=None),),
+        )
+    )
     registry.add_tool(
         Tool(
             "rett-topologi",
@@ -354,6 +370,19 @@ def form(document: Document) -> ToolResult:
 def dissolve(document: Document) -> ToolResult:
     result, serials = dissolve_surfaces(document)
     return ToolResult(result, (f"{_count(len(serials), 'flate')} er gjort om til punkt",))
+
+
+def form_one(document: Document, sted: list[Decimal]) -> ToolResult:
+    result, serial, cut = form_surface(document, document.from_world(*sted))
+    messages = [f"Flate {serial} er dannet"]
+    if cut:
+        messages.append(f"{_count(len(cut), 'grense')} er delt der de møter andre")
+    return ToolResult(result, tuple(messages))
+
+
+def dissolve_some(document: Document, flate: list[int]) -> ToolResult:
+    result, serials = dissolve_surfaces(document, set(flate))
+    return ToolResult(result, (f"Flate {_list(serials)} er gjort om til punkt",))
 
 
 def repair(document: Document, retting: list[Step]) -> ToolResult:

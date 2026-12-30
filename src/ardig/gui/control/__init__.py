@@ -1,1 +1,1 @@
-"""Kontroll: merknader og topologi."""
+"""Kontroll: merknadene på egenskaper og verdier."""
