@@ -104,6 +104,9 @@ class Editing(Module):
         workspace.description_outdated.connect(self.show_surface)
         workspace.pointer_left.connect(self._pointer_left)
         workspace.photo_date_chosen.connect(self.use_photo_date)
+        self.registration.dates_wanted.connect(workspace.photo_dates_wanted)
+        self.registration.suggested.connect(self.use_photo_date)
+        workspace.photo_dates_found.connect(self.registration.suggest)
 
     def _add_functions(self) -> None:
         add = self.function

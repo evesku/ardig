@@ -22,6 +22,7 @@ PROJECTS = {
     "Testbygda IR 2024": ((200, 100, 0), "2024-05-15T00:00:00", 7, 200000),
     "Satellitt 2023": ((0, 0, 0), "2023-08-31T00:00:00", 6, 200000),
 }
+IN_MOSAIC = {"Testbygda 2024", "Testbygda & omegn 2017"}
 USER, PASSWORD = "kåre", "test:passord"  # finnes bare her
 
 WMS = """<?xml version="1.0"?>
@@ -93,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
         east, _ = request["geometry"]["coordinates"]
         assert request["inputWkid"] == 25833 and request["returnMetadata"]
         found = [
-            {"projectName": name, "metadata": {"photoDate": taken, "orthophotoType": kind, "pixelSize": 0.1}, "geometry": None}
+            {"projectName": name, "metadata": {"photoDate": taken, "orthophotoType": kind, "pixelSize": 0.1, "inCache": name in IN_MOSAIC}, "geometry": None}
             for name, (_, taken, kind, limit) in PROJECTS.items()
             if east < limit
         ]

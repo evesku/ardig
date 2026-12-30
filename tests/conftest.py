@@ -56,11 +56,14 @@ def delete_window(window) -> None:
 
 
 @pytest.fixture
-def window(application, backups):
+def window(application, backups, monkeypatch):
     from qgis.core import QgsSettings
 
+    from ardig.gui.visualisation import projects
     from ardig.gui.window import Window
 
+    # Testene skal ikke spørre Norge i bilder på ordentlig.
+    monkeypatch.setattr(projects, "PROJECTS_URL", "http://127.0.0.1:9/projects")
     QgsSettings().remove("ardig")
     window = Window()
     window.show()

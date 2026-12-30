@@ -1,5 +1,8 @@
 """Signaturene og fritekstene i flatene, og visningen uten flater."""
 
+import html
+import re
+
 import pytest
 from conftest import FILE
 
@@ -21,6 +24,7 @@ from test_gui import areas, click, message, shown  # noqa: E402
 from ardig.gui.view import style  # noqa: E402
 from ardig.gui.view.signatures import fit_scale, sign_center  # noqa: E402
 
+INFORMATION = "Åkeren til 'Kåre' ! ikke en kommentar"
 LONG = "EVE Er kommunen enig i egen klassifisering av traktorveg som innmarksbeite?"
 
 
@@ -174,7 +178,8 @@ def test_texts_are_whole_and_never_outside_their_surface(window, font, unformed,
             layer = "Fritekster uten flater" if unformed else "Fritekster"
             place = outline(window, serial).boundingBox().center()
             for shown_text, box in render(window, scale, place).get(layer, []):
-                assert " ".join(shown_text.split()) == text
+                words = " ".join(html.unescape(re.sub(r"<[^>]+>", "", shown_text.replace("</div>", " "))).split())
+                assert words in (text, f"{text} {INFORMATION}")  # Flate 5 har informasjon fra før.
                 assert any(outline(window, each).contains(box) for each in surfaces(window))
                 seen.add(serial)
     assert seen
@@ -207,9 +212,12 @@ def test_the_texts_have_their_own_button(window):
 
 
 def test_removed_text_leaves_the_map(window):
-    write(window, "EVE sjekk", 5)
-    write(window, "", 5)
-    assert window.workspace.layers.texts.layer.featureCount() == 0
+    layer = window.workspace.layers.texts.layer
+    before = layer.featureCount()  # Flate 5 har informasjon fra før.
+    write(window, "EVE sjekk", 7)
+    assert layer.featureCount() == before + 1
+    write(window, "", 7)
+    assert layer.featureCount() == before
 
 
 def test_the_expressions_are_valid(window):

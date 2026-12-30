@@ -24,8 +24,9 @@ MODULES = {
     "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.approved_layers gui.workflow.module
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
     "visning": """gui.view.__init__ gui.view.module""",
-    "visualisering": """gui.visualisation.__init__ gui.visualisation.arrange gui.visualisation.background gui.visualisation.compare_panel
-        gui.visualisation.heights gui.visualisation.module gui.visualisation.nib gui.visualisation.projects
+    "visualisering": """gui.visualisation.__init__ gui.visualisation.arrange gui.visualisation.background
+        gui.visualisation.compare_panel gui.visualisation.heights gui.visualisation.module gui.visualisation.nib
+        gui.visualisation.photo_dates gui.visualisation.projects
         gui.visualisation.relief_panel gui.visualisation.scene gui.visualisation.street_view
         gui.visualisation.support""",
     "innstillinger": """gui.settings.__init__ gui.settings.docks gui.settings.extension_tools

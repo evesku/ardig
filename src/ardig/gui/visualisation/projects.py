@@ -36,6 +36,8 @@ class Project:
     date: date | None
     pixel: float | None = None
     """Hvor mange meter hver piksel dekker."""
+    in_mosaic: bool = False
+    """Om bildet er med i mosaikken som bakgrunnskartet viser."""
 
     @property
     def label(self) -> str:
@@ -53,7 +55,8 @@ def read_projects(body: bytes) -> list[Project]:
             if project["projectName"] and about.get("orthophotoType") not in OTHER_IMAGES:
                 taken = about.get("photoDate")
                 day = date.fromisoformat(taken[:10]) if taken else None
-                found.append(Project(project["projectName"], day, about.get("pixelSize")))
+                used = bool(about.get("inCache"))
+                found.append(Project(project["projectName"], day, about.get("pixelSize"), used))
     except (ValueError, KeyError, TypeError, AttributeError):
         raise NibError("Listen over prosjekter hos Norge i bilder kunne ikke leses") from None
     return sorted(found, key=lambda project: (_day(project), project.name), reverse=True)
