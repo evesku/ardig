@@ -24,6 +24,8 @@ KEPT = 30
 """Så mange logger beholdes."""
 LARGEST, TAIL = 5_000_000, 1_000_000
 """Når loggen er større enn det første, beholdes bare så mye av slutten."""
+STEP = 250
+"""Så mange MB må minnebruken ha endret seg før den skrives på nytt."""
 BEAT, HUNG = 5, 20
 """Sekunder mellom hvert livstegn, og hvor lenge ARDig kan være uten før det regnes som at det henger."""
 END = "== Slutt: "
@@ -45,6 +47,31 @@ def folder() -> Path:
 def without_secrets(text: str) -> str:
     """Adressene til karttjenester kan ha passord og token i seg."""
     return SECRET.sub(r"\1…", text)
+
+
+def memory() -> int:
+    """Minnet ARDig bruker nå, i MB. 0 når det ikke kan leses."""
+    try:
+        if sys.platform != "win32":
+            pages = int(Path("/proc/self/statm").read_text().split()[1])
+            return pages * os.sysconf("SC_PAGE_SIZE") // 1_000_000
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
+            _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [
+                (name, ctypes.c_size_t)
+                for name in "peak_set set peak_paged paged peak_unpaged unpaged pagefile peak_pagefile private".split()
+            ]
+
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        read = kernel.K32GetProcessMemoryInfo
+        read.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+        counters = Counters(cb=ctypes.sizeof(Counters))
+        return counters.private // 1_000_000 if read(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb) else 0
+    except (OSError, ValueError, AttributeError):
+        return 0
 
 
 def build() -> str:
@@ -79,6 +106,8 @@ class Journal(QObject):
         self._out = os.open(self.file, flags, 0o600)
         self._pulse = time.monotonic()
         self._timer: QTimer | None = None
+        self._memory = 0
+        """Minnebruken slik den sist ble skrevet."""
         self.write(
             f"ARDig {build()}, QGIS {Qgis.version()}, Qt {qVersion()}, PyQt {PYQT_VERSION_STR}, "
             f"Python {sys.version.split()[0]}, {sys.platform}, {os.environ.get('XDG_SESSION_TYPE', 'uten XDG_SESSION_TYPE')}"
@@ -97,6 +126,8 @@ class Journal(QObject):
 
     def capture(self) -> None:
         """Ta imot stderr og harde krasj. Gjelder hele programmet, og varer til det er slutt."""
+        # Uten konsoll sender Qt ellers meldingene sine til feilsøkeren på Windows, også den siste før et krasj.
+        os.environ["QT_FORCE_STDERR_LOGGING"] = "1"
         os.dup2(self._out, 2)
         # Den gamle kan være knyttet til vinduet på Windows, eller mangle.
         sys.stderr = open(2, "w", buffering=1, encoding="utf-8", errors="backslashreplace", closefd=False)
@@ -120,7 +151,14 @@ class Journal(QObject):
         if waited > HUNG:
             self.write(f"ARDig svarer igjen etter {waited:.0f} sekunder")
         faulthandler.dump_traceback_later(HUNG, file=self._out)
+        self._note_memory()
         self._shorten()
+
+    def _note_memory(self) -> None:
+        """Går maskinen tom for minne, stanser Qt og QGIS uten å si hvorfor."""
+        if (used := memory()) and abs(used - self._memory) >= STEP:
+            self._memory = used
+            self.write(f"Minnebruk: {used} MB")
 
     def _shorten(self) -> None:
         """Qt kan gjenta den samme advarselen hver gang noe tegnes."""

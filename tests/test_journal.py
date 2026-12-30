@@ -198,3 +198,16 @@ def test_a_note_about_the_crash_goes_in_that_log(window, tmp_path):
     window.settings.ask_about_crash(old)
     answer(window, "Tegnet i 3D")
     assert old.read_text("utf-8").endswith(": Tegnet i 3D\n")
+
+
+def test_the_memory_use_is_written_when_it_has_changed(tmp_path, monkeypatch):
+    log = journal.Journal(tmp_path)
+    used = iter((900, 1000, 1500, 0))
+    monkeypatch.setattr(journal, "memory", lambda: next(used))
+    for _ in range(4):
+        log._note_memory()
+    text = log.file.read_text("utf-8")
+    assert [line.split(": ", 1)[1] for line in text.splitlines() if "Minnebruk" in line] == ["900 MB", "1500 MB"]
+    monkeypatch.undo()
+    assert journal.memory() > 0
+    log.finish()
