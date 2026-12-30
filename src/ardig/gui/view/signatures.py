@@ -10,6 +10,7 @@ i samme farge til flaten er stor nok i kartet.
 
 from __future__ import annotations
 
+import html
 import textwrap
 from collections.abc import Callable, Iterable
 from typing import NamedTuple
@@ -27,6 +28,7 @@ from qgis.core import (
 from qgis.PyQt.QtGui import QTransform
 
 from ... import fysak
+from ...details import other_properties
 from ...properties import free_text
 from ...sosi import Document, Group, SosiError
 from ...topology import CURVES, is_area_point, is_point
@@ -69,9 +71,18 @@ TEXT_FIELDS = (
 ``mot_ost`` er avstanden til midten av signaturen, når den begynner i stedet.
 """
 LINE_FIELDS = ("streng", "gruppe:integer")
+NOTE_WIDTH = 30
+"""Antall tegn på en linje i en tekst som står ved et punkt."""
 STRENG = {"streng": fysak.NOTES["streng"]}
 Shape = Callable[[Document, int], "QgsGeometry | None"]
 Area = Callable[[int], str]
+
+
+class Written(NamedTuple):
+    """Friteksten og informasjonen på et objekt. ``any`` sier om noe av det er skrevet."""
+
+    streng: str
+    informasjon: tuple[str, ...]
 
 
 class Center(NamedTuple):
@@ -161,11 +172,11 @@ class PointSigns(_PointLayer):
         feature["stil"] = sign_key(signs)
         self._signs.setdefault(feature["stil"], signs)
         for name, text in fysak.point_notes(group).items():
-            if name != "streng":  # Den står i laget med fritekster.
+            if name not in ("streng", "informasjon"):  # De står i laget med fritekster.
                 feature[name] = text
         place = _point(document, index)
         text, shape = _text(document, index), None
-        if text:
+        if any(text):
             shape = self._shape(document, index)
         if shape:
             feature["samlet"] = beside_sign(shape, place, signs, text).scale
@@ -217,10 +228,10 @@ class CenterSigns(PointSigns):
         half = HALF_SIGN + area_room() / 2
         fits = fit_scale(shape, center.place, center.sideways, half, half)
         text = _text(document, index)
-        together, alone = text_blocks(shape, center, text) if text else (None, None)
+        together, alone = text_blocks(shape, center, text) if any(text) else (None, None)
         places = (center.place.x(), center.place.y(), fits)
-        places += (together.up - HALF_SIGN, together.scale, alone.scale) if text else (0.0, 0.0, 0.0)
-        if text:
+        places += (together.up - HALF_SIGN, together.scale, alone.scale) if together else (0.0, 0.0, 0.0)
+        if together:
             feature["loft"] = raised_key(together.up - HALF_SIGN)
             self._raised.setdefault(feature["stil"], set()).add(feature["loft"])
         for field, value in zip(PLACE_FIELDS, places):
@@ -245,7 +256,7 @@ class SurfaceTexts(_PointLayer):
 
     def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
         text, shape = _text(document, index), None
-        if text:
+        if any(text):
             shape = self._shape(document, index)
         if shape is None:
             return None
@@ -280,15 +291,15 @@ class CurveTexts(_PointLayer):
 
     def _concerns(self, group: Group) -> bool:
         # Å lese alle grensene på nytt tar tid, og få av dem har en fritekst.
-        return group.name in CURVES and "STRENG" in group.text
+        return group.name in CURVES and ("STRENG" in group.text or "INFORMASJON" in group.text)
 
     def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
         text = _text(document, index)
-        line = self._shape(document, index) if text else None
+        line = self._shape(document, index) if any(text) else None
         middle = line.interpolate(line.length() / 2) if line else None
         if not middle or middle.isNull():
             return None
-        feature["streng"] = text
+        feature["streng"] = note_text(text)
         return middle.asPoint()
 
 
@@ -308,7 +319,7 @@ class OtherPoints(_PointLayer):
         return is_point(group) and not is_area_point(group)
 
     def _fill(self, feature: QgsFeature, document: Document, index: int) -> QgsPointXY | None:
-        feature["streng"], feature["gruppe"] = _text(document, index), index
+        feature["streng"], feature["gruppe"] = note_text(_text(document, index)), index
         return _point(document, index)
 
     def at(self, place: QgsPointXY, reach: float) -> int | None:
@@ -331,7 +342,7 @@ class Block(NamedTuple):
     """Avstanden fra stedet ned til toppen av teksten, i millimeter."""
 
 
-def text_blocks(shape: QgsGeometry, center: Center, text: str) -> tuple[Block, Block]:
+def text_blocks(shape: QgsGeometry, center: Center, text: Written) -> tuple[Block, Block]:
     """Friteksten sammen med signaturen og arealtallet, og alene, delt slik at den får best plass."""
     both, alone = [], []
     # Rører tekstene hverandre, tar QGIS bort den ene.
@@ -344,7 +355,7 @@ def text_blocks(shape: QgsGeometry, center: Center, text: str) -> tuple[Block, B
     return max(both, key=lambda b: b.scale), max(alone, key=lambda b: b.scale)
 
 
-def beside_sign(shape: QgsGeometry, place: QgsPointXY, signs: tuple[fysak.Sign, ...], text: str) -> Block:
+def beside_sign(shape: QgsGeometry, place: QgsPointXY, signs: tuple[fysak.Sign, ...], text: Written) -> Block:
     """Friteksten under eller over signaturen i representasjonspunktet."""
     middle = sign_places(signs)[-1] / 2 if signs else 0.0
     found = []
@@ -356,20 +367,52 @@ def beside_sign(shape: QgsGeometry, place: QgsPointXY, signs: tuple[fysak.Sign, 
     return max(found, key=lambda b: b.scale)
 
 
-def _wrapped(text: str) -> list[tuple[str, float, float]]:
-    """Måtene å dele teksten på: linjene, halve bredden og høyden i millimeter."""
+def _wrapped(text: Written) -> list[tuple[str, float, float]]:
+    """Måtene å dele tekstene på: linjene, halve bredden og høyden i millimeter."""
     found = []
-    for way in sorted({"\n".join(textwrap.wrap(text, width, break_long_words=False)) for width in WIDTHS}):
-        wide, high = text_size(way, fysak.NOTES["streng"].height)
-        found.append((way, wide / 2 + MARGIN, high + MARGIN))
+    for way in sorted({_lines(text, width) for width in WIDTHS}):
+        plain = "\n".join(line for line, _ in way)
+        wide, high = text_size(plain, fysak.NOTES["streng"].height)
+        found.append((_markup(way), wide / 2 + MARGIN, high + MARGIN))
     return found
 
 
-def _text(document: Document, index: int) -> str:
+def _lines(text: Written, width: int) -> tuple[tuple[str, bool], ...]:
+    """Linjene i tekstene, og om hver av dem er fra informasjonen."""
+    parts = [(text.streng, False), *((each, True) for each in text.informasjon)]
+    return tuple(
+        (line, information)
+        for part, information in parts
+        for line in textwrap.wrap(part, width, break_long_words=False)
+    )
+
+
+def _markup(lines: tuple[tuple[str, bool], ...]) -> str:
+    """Linjene slik de skrives i kartet, med informasjonen i sin egen farge."""
+    color = "#%02x%02x%02x" % fysak.NOTES["informasjon"].color
+    marked = ((html.escape(line, quote=False), information) for line, information in lines)
+    # QGIS 3.34 slår sammen linjer i HTML som bare er skilt med linjeskift.
+    return "".join(f'<div style="color:{color}">{line}</div>' if blue else f"<div>{line}</div>" for line, blue in marked)
+
+
+def note_text(text: Written) -> str:
+    """Friteksten og informasjonen slik de står ved et punkt."""
+    return _markup(_lines(text, NOTE_WIDTH))
+
+
+def written(group: Group) -> Written:
+    """Det som er skrevet på objektet."""
     try:
-        return free_text(document.groups[index], "STRENG").strip()
+        streng = free_text(group, "STRENG").strip()
     except SosiError:
-        return ""  # Står flere ganger.
+        streng = ""  # Står flere ganger.
+    found = other_properties(group, ()) if "INFORMASJON" in group.text else {}
+    information = (value.strip() for key, value in found.items() if key.partition("#")[0] == "INFORMASJON")
+    return Written(streng, tuple(value for value in information if value))
+
+
+def _text(document: Document, index: int) -> Written:
+    return written(document.groups[index])
 
 
 def _point(document: Document, index: int) -> QgsPointXY | None:
