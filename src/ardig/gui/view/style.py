@@ -345,6 +345,7 @@ def text_labeling() -> QgsVectorLayerSimpleLabeling:
     text.setSizeUnit(Qgis.RenderUnit.Millimeters)
     text.setColor(QColor(*note.color))
     text.setBuffer(buffer)
+    text.setAllowHtmlFormatting(True)  # Informasjonen har en annen farge enn friteksten.
     lines = _chosen_text('"tekst"', '"tekst_alene"')
     settings = QgsPalLayerSettings()
     settings.fieldName = f"if({TEXT_SHOWN}, {lines}, '')"
@@ -459,22 +460,25 @@ def note_labeling(notes: Mapping[str, fysak.Note] = fysak.NOTES) -> QgsRuleBased
     """Tekstene ved punktene, på faste steder."""
     root = QgsRuleBasedLabeling.Rule(None)
     for name, note in notes.items():
+        if name == "informasjon":  # Den står sammen med friteksten, i feltet ``streng``.
+            continue
         text = QgsTextFormat()
         text.setSize(note.height)
         text.setSizeUnit(Qgis.RenderUnit.Millimeters)
         text.setColor(QColor(*note.color))
-        written = name in ("streng", "informasjon")
+        written = name == "streng"
+        if written:
+            text.setAllowHtmlFormatting(True)
         if written or min(note.color) > 128:
             # Lyse tekster må ha en mørk kant for å synes på de lyse flatene, og det brukeren har skrevet en lys
             # over flybildet.
             buffer = QgsTextBufferSettings()
             buffer.setEnabled(True)
-            buffer.setSize(TEXT_EDGE if name == "informasjon" else 0.5)
+            buffer.setSize(TEXT_EDGE if written else 0.5)
             buffer.setColor(QColor(*fysak.WHITE) if written else QColor(60, 60, 60))
             text.setBuffer(buffer)
         settings = QgsPalLayerSettings()
         settings.fieldName = name
-        settings.autoWrapLength = 30
         settings.placement = Qgis.LabelPlacement.OverPoint
         settings.quadOffset = Qgis.LabelQuadrantPosition.AboveRight
         settings.xOffset, settings.yOffset = note.right, -note.up

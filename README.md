@@ -166,6 +166,7 @@ Under «Valgfritt» kan du skrive en fritekst på flaten, til kontrollen i produ
 - Går du videre uten Enter, blir teksten også skrevet. **Esc** angrer den, og et tomt felt fjerner egenskapen fra filen.
 - Skriv initialene dine under «Registrering», så settes de foran all tekst du skriver, for eksempel `EVE usikker grense`. ARDig husker dem til neste gang.
 - Hele teksten står i kartet, delt i linjer og alltid inne i flaten den hører til. Får den ikke plass sammen med signaturen og arealet, står den alene. Er flaten for liten i kartet, blir signaturen lilla, eller det kommer en lilla prikk, til du zoomer inn. Knappen «Strenger» (Shift+K) slår tekstene av og på. De vises også når «Merknader» er av. En streng på en grense står ved en lilla prikk midt på den. Punkt uten arealtype, som fastmerker og tekster, er mørke prikker med strengen ved siden av, og kan velges, redigeres og slettes som andre objekter. Søket `streng = *` finner alle flatene som har en.
+- Teksten i `INFORMASJON` vises på samme måte, i blått, og under strengen når objektet har begge. Knappen «Strenger» gjelder begge.
 
 Datoen, opphavet og metoden under «Registrering» settes ikke når du bare skriver en tekst. Deler du flaten, får alle delene teksten. Slår du sammen to flater, beholder den nye bare teksten til flaten som blir igjen, og ARDig viser den som ble fjernet. Hvilken egenskap teksten lagres i, står under `fritekst` i spesifikasjonen.
 

@@ -298,7 +298,7 @@ def features(part) -> list[tuple]:
 
 def test_texts_on_boundaries_are_in_the_map(mixed):
     layers = mixed.workspace.layers
-    assert features(layers.curve_texts) == [(2, "sjekk grensen", 6600050, 100100)]
+    assert features(layers.curve_texts) == [(2, "<div>sjekk grensen</div>", 6600050, 100100)]
     assert layers.curve_texts.layer in mixed.canvas.layers()
     mixed.view.texts.trigger()
     assert layers.curve_texts.layer not in mixed.canvas.layers() and not layers.others.layer.labelsEnabled()
@@ -309,14 +309,14 @@ def test_texts_on_boundaries_are_in_the_map(mixed):
     mixed.editing.surface.text.selectAll()
     QTest.keyClicks(mixed.editing.surface.text, "ny")
     QTest.keyClick(mixed.editing.surface.text, Qt.Key.Key_Return)
-    assert features(layers.curve_texts) == [(2, "ny", 6600050, 100100)]
+    assert features(layers.curve_texts) == [(2, "<div>ny</div>", 6600050, 100100)]
     mixed.editing.delete.trigger()
     assert features(layers.curve_texts) == []
 
 
 def test_points_without_an_area_type_are_in_the_map(mixed):
     layers, surface = mixed.workspace.layers, mixed.editing.surface
-    assert features(layers.others) == [(4, "hei", 6600050, 100150)] and layers.points.featureCount() == 1
+    assert features(layers.others) == [(4, "<div>hei</div>", 6600050, 100150)] and layers.points.featureCount() == 1
     assert layers.others.layer in mixed.canvas.layers()
     move_mouse(mixed, (6600050, 100150))
     assert {"Fastmerke", "Punkt 4", "hei"} <= set(shown(mixed))
@@ -356,15 +356,7 @@ def test_text_is_copied_from_a_point_without_an_area_type(mixed):
     mixed.editing.copy.trigger()
     click(mixed, 6600050, 100150)
     assert mixed.workspace.session.document.by_serial[2].values("STRENG") == ["hei"]
-    assert features(mixed.workspace.layers.curve_texts) == [(2, "hei", 6600050, 100100)]
-
-
-def test_information_is_as_readable_as_the_free_text(loose):
-    rules = loose.workspace.layers.points.labeling().rootRule().children()
-    formats = {r.settings().fieldName: r.settings().format() for r in rules}
-    information, text = formats["informasjon"], formats["streng"]
-    assert information.size() == text.size()
-    assert information.buffer().enabled() and information.buffer().color() == text.buffer().color()
+    assert features(mixed.workspace.layers.curve_texts) == [(2, "<div>hei</div>", 6600050, 100100)]
 
 
 def test_one_surface_at_a_time(loose):
@@ -387,3 +379,34 @@ def test_surface_forming_is_in_the_topology_module(loose):
     listed = {function.action for function in loose.topology.functions}
     assert {loose.editing.form, loose.editing.form_one, loose.editing.dissolve_one, loose.topology.check} <= listed
     assert loose.control.functions and not listed & {function.action for function in loose.editing.functions}
+
+
+@pytest.mark.parametrize("unformed", [False, True])
+def test_information_is_written_with_the_free_text(window, tmp_path, unformed):
+    path = tmp_path / "begge.sos"
+    both = '..STRENG "EVE <se> her"\n..INFORMASJON "i felt"\n..INFORMASJON "og bekk"\n'
+    middle = curve(2, (0, 10000), (10000, 10000), extra="..ARAVGRTYPE 3000\n" + both)
+    other = ".PUNKT 4:\n..OBJTYPE Fastmerke\n..INFORMASJON hei\n..NØ\n5000 15000\n"
+    document(FRAME, middle, point(3, 5000, 5000, extra=FIELD + both), other).write(path)
+    assert window.open(path)
+    if unformed:
+        window.view.unformed.trigger()
+    layers = window.workspace.layers
+    blue = '<div style="color:#4d80ff">{}</div>'.format
+    written = "<div>EVE &lt;se&gt; her</div>" + blue("i felt") + blue("og bekk")
+    assert [f["streng"] for f in layers.points.getFeatures()] == [written]
+    assert [f["streng"] for f in layers.curve_texts.layer.getFeatures()] == [written]
+    assert [f["streng"] for f in layers.others.layer.getFeatures()] == [blue("hei")]
+    window.view.texts.trigger()
+    rules = layers.points.labeling().rootRule().children()
+    assert [rule.settings().fieldName for rule in rules] == ["dato"]
+
+
+def test_long_information_is_kept_in_the_map(window, tmp_path):
+    path = tmp_path / "lang.sos"
+    words = " ".join(["kontroll"] * 25)
+    middle = curve(2, (0, 10000), (10000, 10000), extra=f'..ARAVGRTYPE 3000\n..INFORMASJON "{words}"\n')
+    document(FRAME, middle, point(3, 5000, 5000, extra=FIELD)).write(path)
+    assert window.open(path)
+    ((_, text, *_),) = features(window.workspace.layers.curve_texts)
+    assert text.count("kontroll") == 25
