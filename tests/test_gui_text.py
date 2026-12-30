@@ -116,7 +116,7 @@ def test_text_on_a_point_without_a_surface(loose):  # noqa: F811
     move_mouse(loose, (6600050, 100050))
     write(loose, "sjekk")
     assert text(loose, 3) == "sjekk" and message(loose) == "Streng på punkt 3: sjekk"
-    assert next(loose.workspace.layers.points.getFeatures())["streng"] == "sjekk"
+    assert next(loose.workspace.layers.points.getFeatures())["streng"] == "<div>sjekk</div>"
 
 
 def test_closing_the_file_asks_about_unfinished_text(opened, monkeypatch):
