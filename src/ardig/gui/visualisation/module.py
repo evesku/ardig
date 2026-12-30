@@ -20,6 +20,7 @@ from ..view.layers import reference_system
 from ..workspace import Workspace
 from .background import KEYS, BackgroundPanel
 from .compare_panel import ComparePanel
+from .photo_dates import PhotoDates
 from .relief_panel import ReliefPanel
 from .street_view import StreetView
 from .support import LayerBox, SupportBox, Words
@@ -73,6 +74,9 @@ class Visualisation(Module):
         self.compare.message.connect(workspace.message)
         self.compare.date_chosen.connect(workspace.photo_date_chosen)
         self.compare.hide()
+        self.photo_dates = PhotoDates(self.canvas, self.background.login, self)
+        self.photo_dates.found.connect(workspace.photo_dates_found)
+        workspace.photo_dates_wanted.connect(self.photo_dates.want)
         self.relief = ReliefPanel(self.canvas)
         self.relief.message.connect(workspace.message)
         self.relief.view.pointed.connect(self._point_in_relief)
@@ -196,6 +200,7 @@ class Visualisation(Module):
         layers = self.workspace.layers
         self.background.open(reference_system(self.session.document), self.session.path.name)
         self.compare.open(layers.curves)
+        self.photo_dates.open(layers.curves.crs().authid())
         signs = layers.signs, layers.places, layers.texts, layers.place_texts, layers.curve_texts, layers.others
         flat = [part.layer for part in signs]
         self.relief.open(layers.curves.crs().authid(), flat)
@@ -205,6 +210,7 @@ class Visualisation(Module):
         self.background.close_layers()
         self.workspace.hidden = ""
         self.compare.close_document()
+        self.photo_dates.close()
         self.relief.close_document()
         self.support_box.show_found(())
         self.pick_layers.setChecked(False)
