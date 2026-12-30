@@ -12,12 +12,12 @@ from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QLabel
 
-from ...details import detail, leaf, optional_properties, parsed, required_properties
+from ...details import CODE, detail, kind_of, leaf, optional_properties, other_properties, parsed, required_properties
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
 from ...merge import neighbours
 from ...properties import free_text, with_initials
-from ...rules import AllowedCombinations, FreeText, object_value
+from ...rules import AllowedCombinations, FreeText, Specification, coded, object_value
 from ...sosi import Document, Group, SosiError
 from ...topology import surface_area
 from ..common import REACH, reason
@@ -25,7 +25,7 @@ from ..keys import FieldKey, KeyLine
 from ..module import Module, Page
 from ..theme import Theme, icon
 from ..view.panels import PROPERTIES
-from ..view.style import AREA_TYPES, area_text
+from ..view.style import area_text
 from ..workspace import Workspace
 from .island_tool import IslandTool
 from .line_tool import LineTool, SurfaceTool
@@ -33,10 +33,11 @@ from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
 from .quick_classes import COUNT, Class, QuickClasses
+from .properties_panel import SOME_MISSING
 from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
-from .surface_panel import Fold, PropertiesPanel, SurfacePanel
+from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 
 class Editing(Module):
@@ -471,7 +472,7 @@ class Editing(Module):
         surface = document.groups[self.workspace.selected]
         kind = object_value(surface, "ARTYPE") or ""
         area = surface_area(document, surface)
-        self.surface.show_merge(area, AREA_TYPES.get(kind, (kind,))[0], self._remarks_for(document, [surface]))
+        self.surface.show_merge(area, area_type(kind), self._remarks_for(document, [surface]))
         self.workspace.message.emit(f"Flaten blir {area_text(area)}. Klikk for å slå sammen")
 
     def _after_merge(self, result: ToolRun) -> None:
@@ -725,7 +726,7 @@ class Editing(Module):
         if self.workspace.curve is not None:
             kind = object_value(self.session.document.by_serial[self.workspace.curve], "ARAVGRTYPE") or ""
             codes = self.session.specification.codes if self.session.specification else {}
-            self.surface.show_boundary(self.workspace.curve, codes.get("ARAVGRTYPE", {}).get(kind, "Grense"))
+            self.surface.show_boundary(self.workspace.curve, coded(kind, codes.get("ARAVGRTYPE", {}).get(kind)) or "Grense")
             return
         index = self.workspace.selected
         if index is None and self.workspace.layers and point:
@@ -737,10 +738,11 @@ class Editing(Module):
         values = {key: object_value(group, key) or "" for key in ("ARTYPE", *PROPERTIES)}
         remarks = [problem.message for problem in self.workspace.layers.remarks.get(index, ())]
         area, formed = self.workspace.layers.areas.get(index), group.name == "FLATE"
+        codes = self.session.specification.codes if self.session.specification else {}
         text = ("", "")
         if definition := self._free_text:
             text = self._title_of(definition.property), self._text_of(index)
-        self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text)
+        self.surface.show_surface(group.serial, values, area, remarks, self._editing, formed, text, codes)
 
     # Egenskapene
 
@@ -758,7 +760,22 @@ class Editing(Module):
             values = [[_detail(group, name) for name in names] for group in groups] if names else []
             editor.edit(specification, names, key, values)
         self._show_texts()
+        self._show_others(groups, specification)
         self.surface.set_editing(self._editing, self.workspace.curve is not None)
+
+    def _show_others(self, groups: list[Group], specification: Specification | None) -> None:
+        """Vis det filen har i tillegg til menyen, så ingen egenskaper på gruppen er skjult."""
+        menu = {*self.surface.details.fields, *self.surface.optional.details.fields}
+        if self._editing:
+            menu |= self.surface.editor.choices.keys()
+            menu |= {self._free_text.property} if self._free_text else set()
+        found = [other_properties(group, specification, menu) for group in groups]
+        rows = {}
+        for name in dict.fromkeys(name for each in found for name in each):
+            texts = {each.get(name) for each in found}
+            rows[name] = SOME_MISSING if None in texts else texts.pop() if len(texts) == 1 else "Flere verdier"
+        which = f" i .{groups[0].name} {groups[0].serial}" if len(groups) == 1 else ""
+        self.surface.others.show_rows(f"Andre egenskaper{which}", rows)
 
     def _change_detail(self, name: str, text: str) -> None:
         """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
@@ -777,7 +794,7 @@ class Editing(Module):
         self.workspace.edited.emit(before)
         kind = "Grense" if self.workspace.curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
         which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
-        said = specification.codes.get(leaf(name), {}).get(value, text.strip())
+        said = coded(value, specification.codes[leaf(name)][value]) if kind_of(specification, name) == CODE else text.strip()
         self.workspace.message.emit(f"{which} er endret: {leaf(name).capitalize()} {said or 'er fjernet'}")
 
     def change_properties(self, values: list[dict[str, str]], indexes: list[int] | None = None) -> None:
@@ -804,7 +821,7 @@ class Editing(Module):
         codes = self.session.specification.codes
         first, *others = together
         common = [(name, value) for name, value in first if all((name, value) in other for other in others)]
-        names = ", ".join(codes.get(name, {}).get(value, value) for name, value in common)
+        names = ", ".join(coded(value, codes.get(name, {}).get(value)) for name, value in common)
         serials = [serial for step in steps for serial in step["objekt"]]
         points = not any(index in self.workspace.layers.areas for index in indexes)
         one, many = ("Punkt", "punkt") if points else ("Flate", "flater")

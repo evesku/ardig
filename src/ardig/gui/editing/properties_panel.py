@@ -17,8 +17,8 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
 from ...details import CODE, DATE, LONGEST, NUMBER, TEXT, kind_of, leaf, shown
-from ...rules import AllowedCombinations, Specification
-from ..common import Choice, frame_missing
+from ...rules import AllowedCombinations, Specification, coded
+from ..common import Choice, ElidedLabel, frame_missing
 
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
 DETAIL_TITLES = {
@@ -28,15 +28,10 @@ DETAIL_TITLES = {
     "VERIFISERINGSDATO": "Verifisert",
     "DATAFANGSTMETODE": "Målemetode",
 }
-DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT = 31, 18, 18
+DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT, PLAIN_HEIGHT = 31, 18, 18, 20
 LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
 MISSING, SOME_MISSING, OPTIONAL = "Mangler", "Mangler på noen", "Valgfri"
-
-
-def with_code(name: str | None, code: str) -> str:
-    """Navnet med koden bak, som «Innmarksbeite (23)». Bare koden når den ikke har noe navn."""
-    return f"{name} ({code})" if name else code
 
 
 class TextField(QLineEdit):
@@ -138,6 +133,7 @@ class PropertyEditor(QWidget):
         for row, name in enumerate(rule.properties):
             label = QLabel(TITLES.get(name, name.capitalize()))
             label.setObjectName("muted")
+            label.setToolTip(name)
             choice = Choice()
             choice.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             choice.setMinimumWidth(60)
@@ -191,7 +187,7 @@ class PropertyEditor(QWidget):
             self.chosen.emit(new)
 
     def _name(self, name: str, value: str) -> str:
-        return with_code(self._codes.get(name, {}).get(value), value)
+        return coded(value, self._codes.get(name, {}).get(value))
 
 
 class DetailEditor(QWidget):
@@ -254,7 +250,7 @@ class DetailEditor(QWidget):
             if kind == CODE:
                 field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 for code, text in specification.codes[leaf(name)].items():
-                    field.addItem(with_code(text, code), code)
+                    field.addItem(coded(code, text), code)
                 # Listen som åpnes, skal ha plass til hele navnet og koden.
                 field.view().setMinimumWidth(field.view().sizeHintForColumn(0) + 24)
                 field.activated.connect(lambda _index, name=name, field=field: self.chosen.emit(name, field.currentData()))
@@ -372,3 +368,51 @@ class OptionalEditor(QWidget):
     def commit(self) -> None:
         self.text.commit()
         self.details.commit()
+
+
+class OtherProperties(QWidget):
+    """Resten av egenskapene i filen, som ikke kan endres i menyen. Ingen egenskap skal være skjult."""
+
+    def __init__(self):
+        super().__init__()
+        self._heading = QLabel()
+        self._heading.setObjectName("optional")
+        self._heading.setIndent(0)
+        self._heading.setFixedHeight(HEADING_HEIGHT)
+        self.rows: dict[str, str] = {}
+        self._grid = QGridLayout()
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(8)
+        self._grid.setVerticalSpacing(0)
+        self._grid.setColumnStretch(1, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        layout.addWidget(self._heading)
+        layout.addLayout(self._grid)
+
+    def show_rows(self, title: str, rows: Mapping[str, str]) -> None:
+        self._heading.setText(title)
+        if rows == self.rows:
+            return
+        self.rows = dict(rows)
+        while item := self._grid.takeAt(0):
+            item.widget().hide()
+            item.widget().deleteLater()
+        for row, (path, text) in enumerate(rows.items()):
+            name, value = QLabel(leaf(path).capitalize()), ElidedLabel(text)
+            name.setObjectName("muted")
+            name.setToolTip(path)
+            value.setToolTip(text)
+            for column, label in enumerate((name, value)):
+                label.setFixedHeight(PLAIN_HEIGHT)
+                self._grid.addWidget(label, row, column)
+
+    @property
+    def used(self) -> bool:
+        return bool(self.rows)
+
+    @property
+    def room(self) -> int:
+        """Høyden delen trenger, med luften over."""
+        return HEADING_HEIGHT + 14 + PLAIN_HEIGHT * len(self.rows) if self.rows else 0

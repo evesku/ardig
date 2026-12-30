@@ -28,7 +28,7 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from ...rules import AllowedCombinations, Specification
+from ...rules import AllowedCombinations, Specification, coded
 from ..common import FittedList
 from ..view.panels import PROPERTIES, swatch
 from .properties_panel import PropertyEditor
@@ -39,7 +39,7 @@ COUNT = 9
 SMALL = QSize(14, 14)
 NUMBER = Qt.ItemDataRole.UserRole
 PARTS = NUMBER + 1
-"""Tasten, navnet og kodene, som tegnes hver for seg."""
+"""Tasten, kodene og navnet, som tegnes hver for seg."""
 ROW = 19
 """Høyden på en linje i listen. Ni av dem skal få plass over fanene."""
 
@@ -48,7 +48,7 @@ Class = tuple[str, ...]
 
 
 def class_name(rule: AllowedCombinations, codes: Mapping[str, Mapping[str, str]], values: Class) -> str:
-    """Navnene på verdiene. Koder som betyr at egenskapen ikke gjelder, er utelatt."""
+    """Navnene på verdiene. En kode som betyr at egenskapen ikke gjelder, har ikke navnet med."""
     names = list(filter(None, (_value_name(name, value, codes) for name, value in zip(rule.properties, values))))
     return ", ".join([*names[:1], *map(str.lower, names[1:])])
 
@@ -76,11 +76,11 @@ def _value_name(name: str, value: str, codes: Mapping[str, Mapping[str, str]]) -
 
 def class_codes(rule: AllowedCombinations, values: Class) -> str:
     """Kodene i samme rekkefølge som i spesifikasjonen. En strek står der klassen mangler en verdi."""
-    return f"({', '.join(value or '–' for _, value in zip_longest(rule.properties, values))})"
+    return ", ".join(value or "–" for _, value in zip_longest(rule.properties, values))
 
 
 class ClassDelegate(QStyledItemDelegate):
-    """Fargen, tasten, navnet og kodene. Blir det trangt, er det navnet som forkortes."""
+    """Fargen, tasten, kodene og navnet. Blir det trangt, er det navnet som forkortes."""
 
     def sizeHint(self, option, index) -> QSize:
         return QSize(0, max(ROW, option.fontMetrics.height() + 2))
@@ -88,7 +88,7 @@ class ClassDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index) -> None:
         option = QStyleOptionViewItem(option)
         self.initStyleOption(option, index)
-        key, name, codes = index.data(PARTS)
+        key, codes, name = index.data(PARTS)
         icon = QIcon(option.icon)
         option.text, option.icon = "", QIcon()
         style, metrics = option.widget.style(), option.fontMetrics
@@ -102,15 +102,17 @@ class ClassDelegate(QStyledItemDelegate):
         text, muted = (option.palette.color(role) for role in (QPalette.ColorRole.Text, QPalette.ColorRole.PlaceholderText))
         if not option.state & QStyle.StateFlag.State_Enabled:
             muted = text = option.palette.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text)
+        first = max(keys) + 8 if any(keys) else 0
+        left = room.right() - at - first - width - 6 - metrics.horizontalAdvance("()")
         painter.save()
         for color, words, need in (
-            (muted, key, max(keys) + 8 if any(keys) else 0),
-            (text, metrics.elidedText(name, Qt.TextElideMode.ElideRight, room.right() - at - width - max(keys) - 14), 0),
-            (muted, codes, width),
+            (muted, key, first),
+            (text, codes, width + 6),
+            (muted, f"({metrics.elidedText(name, Qt.TextElideMode.ElideRight, left)})", left),
         ):
             painter.setPen(color)
             painter.drawText(QRect(at, room.y(), room.right() - at + 1, room.height()), middle, words)
-            at += need or (metrics.horizontalAdvance(words) + 6 if words != key else 0)
+            at += need
         painter.restore()
 
 
@@ -175,7 +177,8 @@ class QuickClasses(QWidget):
         return dict(enumerate(self.rule.quick[:COUNT], 1)) if self.rule else {}
 
     def name(self, values: Class) -> str:
-        return class_name(self.rule, self._codes, values)
+        """Kodene med navnene bak."""
+        return coded(class_codes(self.rule, values), class_name(self.rule, self._codes, values))
 
     def show_keys(self, keys: Mapping[int, str]) -> None:
         """Tastene som hører til numrene, slik de skal stå i listen."""
@@ -209,10 +212,10 @@ class QuickClasses(QWidget):
         classes = sorted(self.classes.items())
         names = short_names(self.rule, self._codes, [values for _, values in classes]) if classes else []
         for (number, values), name in zip(classes, names):
-            item = _item(self.rule, values, f"{name} {class_codes(self.rule, values)}", self.devicePixelRatioF(), SMALL)
+            item = _item(self.rule, values, coded(class_codes(self.rule, values), name), self.devicePixelRatioF(), SMALL)
             key = self._keys.get(number, "")
             item.setText(f"{key}  {item.text()}" if key else item.text())
-            item.setData(PARTS, (key, name, class_codes(self.rule, values)))
+            item.setData(PARTS, (key, class_codes(self.rule, values), name))
             item.setToolTip(self.name(values))
             item.setData(NUMBER, number)
             self.list.addItem(item)
@@ -276,7 +279,7 @@ class QuickClassDialog(QDialog):
         self.list.clear()
         for number in range(1, COUNT + 1):
             values = self.classes.get(number)
-            name = f"{self._panel.name(values)} {class_codes(self._panel.rule, values)}" if values else "Ingen"
+            name = self._panel.name(values) if values else "Ingen"
             text = f"{number}  {name}"
             self.list.addItem(_item(self._panel.rule, values, text, self.devicePixelRatioF()))
         self.list.setCurrentRow(row)

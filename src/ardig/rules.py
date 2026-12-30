@@ -529,6 +529,11 @@ BUILT_IN_RULE_TYPES: dict[str, RuleFactory] = {
 }
 
 
+def coded(code: str, name: str | None) -> str:
+    """Koden slik den står i filen, med navnet bak, som «23 (Innmarksbeite)». Bare koden når den ikke har noe navn."""
+    return f"{code} ({name})" if name and name != code else code
+
+
 def object_value(group: Group, name: str) -> str | None:
     """Verdien uten anførselstegn, eller None når det ikke er nøyaktig én."""
     values = group.values(name)

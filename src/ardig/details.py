@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
 from .properties import _place_after, _quoted
-from .rules import Specification, object_value
+from .rules import Specification, coded, object_value
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, unquote
 
 NUMBER, DATE, CODE, TEXT = "tall", "dato", "kode", "tekst"
@@ -45,6 +45,36 @@ def detail(group: Group, path: str) -> str:
     if len(values) == 1:
         return unquote(values[0].text)
     return group.text[values[0].start : values[-1].end] if values else ""
+
+
+def other_properties(group: Group, specification: Specification | None, menu: Iterable[str]) -> dict[str, str]:
+    """Egenskapene i filen som ikke er i menyen, i samme rekkefølge som der og med navnet på kodene.
+
+    En egenskap i ``menu`` er likevel med når den står flere ganger, for da viser ikke
+    menyen den. Geometrien, altså ..REF og koordinatene, er ikke med.
+    """
+    found: dict[str, list[str]] = {}
+    path: list[str] = []
+    rows: list[tuple[str, list[str]]] = []
+    inside = False
+    for token in group.tokens[1:]:
+        if token.kind == "name":
+            if token.level <= 2:
+                inside = token.name in COORDINATE_NAMES or token.name == "REF"
+            path = [*path[: token.level - 2], token.name]
+            if not inside:
+                rows.append((".".join(path), []))
+        elif not inside and rows:
+            rows[-1][1].append(unquote(token.text))
+    parents = {name.rpartition(".")[0] for name, _ in rows}
+    for name, values in rows:
+        # ..KVALITET har bare underegenskaper, og de står for seg.
+        if values or name not in parents:
+            codes = specification.codes.get(leaf(name), {}) if specification else {}
+            text = coded(values[0], codes.get(values[0])) if len(values) == 1 else " ".join(values)
+            found.setdefault(name, []).append(text)
+    shown = set(menu)
+    return {name: ", ".join(texts) for name, texts in found.items() if name not in shown or len(texts) > 1}
 
 
 def shown(kind: str, value: str) -> str:

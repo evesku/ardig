@@ -30,7 +30,7 @@ def field(window, name):
 
 def pick(window, name, text):
     choice = field(window, name)
-    index = choice.findText(f"{text} (", Qt.MatchFlag.MatchStartsWith)
+    index = choice.findText(f" ({text})", Qt.MatchFlag.MatchEndsWith)
     assert index >= 0
     choice.setCurrentIndex(index)
     choice.activated.emit(index)
@@ -60,7 +60,7 @@ def test_surface_properties_are_in_the_same_menu(opened):
     assert field(opened, "DATAFANGSTDATO").text() == "01.06.2020" and opened.canvas.hasFocus()
     assert message(opened) == "Flate 5 er endret: Datafangstdato 1.6.2020"
     opened.editing.undo()
-    assert field(opened, "DATAFANGSTDATO").text() == "" and field(opened, "OPPHAV").currentText() == "NIBIO (nibio)"
+    assert field(opened, "DATAFANGSTDATO").text() == "" and field(opened, "OPPHAV").currentText() == "nibio (NIBIO)"
 
 
 def test_a_photo_date_does_not_change_the_other_properties(opened):
@@ -86,7 +86,7 @@ def test_several_surfaces_are_changed_in_one_step(opened):
     assert field(opened, "OPPHAV").placeholderText() == "Mangler på noen" and field(opened, "OPPHAV").missing
     pick(opened, "OPPHAV", "Kommune")
     assert values(opened, 5, "OPPHAV") == values(opened, 6, "OPPHAV") == ["komm"]
-    assert message(opened) == "2 flater er endret: Opphav Kommune"
+    assert message(opened) == "2 flater er endret: Opphav komm (Kommune)"
     opened.editing.undo()
     assert values(opened, 5, "OPPHAV") == ["nibio"] and values(opened, 6, "OPPHAV") == []
 
@@ -111,9 +111,9 @@ def test_point_and_loose_boundary(loose):  # noqa: F811
     pick(loose, "KLASSIFISERINGSMETODE", "Ortofoto, sikker")
     assert values(loose, 3, "KLASSIFISERINGSMETODE") == ["sOrto"] and message(loose).startswith("Punkt 3 er endret")
     click(loose, 6600080, 100100)
-    assert loose.workspace.curve == 2 and "Vanngrense" in shown(loose)
+    assert loose.workspace.curve == 2 and "3000 (Vanngrense)" in shown(loose)
     pick(loose, "ARAVGRTYPE", "Samferdselsgrense")
-    assert "Samferdselsgrense" in shown(loose) and loose.workspace.curve == 2
+    assert "7200 (Samferdselsgrense)" in shown(loose) and loose.workspace.curve == 2
 
 
 def test_boundary_in_the_worklist_shows_its_properties(opened):
@@ -219,7 +219,7 @@ def test_optional_properties_have_a_heading_below_the_required(opened):
 def test_class_that_is_missing_can_be_filled_in(window):
     click(window, *FIELD)
     choices = window.editing.surface.editor.choices
-    assert choices["ARTYPE"].currentText() == "Fulldyrka jord (21)" and not red(choices["ARTYPE"])
+    assert choices["ARTYPE"].currentText() == "21 (Fulldyrka jord)" and not red(choices["ARTYPE"])
     assert all(red(choices[name]) for name in ("ARTRESLAG", "ARSKOGBON", "ARGRUNNF"))
     assert choices["ARTRESLAG"].placeholderText() == "Mangler"
     choice = choices["ARTRESLAG"]
@@ -233,3 +233,19 @@ def test_class_that_is_missing_can_be_filled_in(window):
     assert not any(red(box) for box in choices.values())
     window.editing.undo()
     assert values(window, 5, "ARTRESLAG") == [] and red(choices["ARTRESLAG"])
+
+
+def test_the_rest_of_the_file_is_shown_under_the_menu(window, only_areas):  # noqa: F811
+    text = only_areas.read_text(encoding="utf-8")
+    only_areas.write_text(text.replace("..ARTYPE 21\n", "..LTEMA 4011\n..ARTYPE 21\n", 1), encoding="utf-8")
+    assert window.open(only_areas)
+    others = window.editing.surface.others
+    click(window, *FIELD)
+    assert others.isVisible() and others.rows == {"OBJTYPE": "ArealressursFlate", "LTEMA": "4011"}
+    assert others._heading.text() == "Andre egenskaper i .FLATE 5"
+    click(window, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    assert others.rows["OBJTYPE"] == "ArealressursFlate" and others.rows["LTEMA"] == "Mangler på noen"
+    click(window, *LINE)
+    assert others.isVisible() and "OBJTYPE" in others.rows and "LTEMA" not in others.rows
+    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert not others.isVisible()

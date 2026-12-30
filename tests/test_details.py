@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from loose_data import FRAME, curve, document, point
 
-from ardig.details import detail, set_details, shown
+from ardig.details import detail, other_properties, set_details, shown
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
 from ardig.rules import SpecError, load_specification, parse_specification
@@ -112,3 +112,22 @@ def test_specification_is_checked(value):
     text = "navn: T\nversjon: 1\nregler:\n  - {id: R, type: lovlige_kombinasjoner, objekttype: X, egenskaper: [A], lovlige: [[1]]}\n"
     with pytest.raises(SpecError, match="paakrevd"):
         parse_specification(f"{text}paakrevd: {value}\n")
+
+
+def test_nothing_in_the_file_is_left_out():
+    extra = (
+        "..IDENT\n...LOKALID a-1\n...NAVNEROM b\n..LTEMA 4011\n..OPPHAV jm\n..INFORMASJON en\n..INFORMASJON to\n"
+        "..SYNBARHET 0\n..KVALITET dig 200\n..NOE\n"
+    )
+    group = document(FRAME, curve(2, (0, 10000), (10000, 10000), extra=extra)).by_serial[2]
+    found = other_properties(group, SPECIFICATION, ["OPPHAV", "INFORMASJON", "OBJTYPE"])
+    assert found == {
+        "IDENT.LOKALID": "a-1",
+        "IDENT.NAVNEROM": "b",
+        "LTEMA": "4011",
+        "INFORMASJON": "en, to",  # menyen kan ikke vise en som står flere ganger
+        "SYNBARHET": "0 (Fullt ut synlig)",
+        "KVALITET": "dig 200",
+        "NOE": "",
+    }
+    assert other_properties(group, None, [])["OPPHAV"] == "jm"

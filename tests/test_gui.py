@@ -286,9 +286,9 @@ def shown(window) -> list[str]:
 
 def test_panel_shows_the_surface_under_the_pointer(window):
     move_mouse(window, (6600050, 100030))
-    assert shown(window)[:3] == ["Fulldyrka jord", "Flate 5", "10,03 daa"]
+    assert shown(window)[:3] == ["21 (Fulldyrka jord)", "Flate 5", "10,03 daa"]
     move_mouse(window, (6600050, 100150))
-    assert shown(window)[:3] == ["Myr", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
+    assert shown(window)[:3] == ["60 (Myr)", "Flate 7", "0,40 daa"]  # øya, ikke skogen rundt
     assert shown(window)[-1].endswith(SMALL)
     move_mouse(window, (6600050, 100300))
     assert shown(window) == [
@@ -301,7 +301,7 @@ def test_panel_compares_areas_while_dragging(window):
     move_point(window, (6600060, 100099), (6600060, 100080), release=False)
     text = shown(window)
     assert text[0] == "Areal etter endring"
-    assert {"Fulldyrka jord", "Skog"} <= set(text)
+    assert {"21 (Fulldyrka jord)", "30 (Skog)"} <= set(text)
     QTest.mouseRelease(window.canvas.viewport(), LEFT, pos=pixel(window, 6600060, 100080))
     assert "Areal etter endring" not in shown(window)
 
@@ -364,20 +364,21 @@ def click(window, n, e, key=Qt.KeyboardModifier.NoModifier):
 
 
 def choices(window) -> list[str]:
-    """Det listene viser, uten koden i parentes bak."""
-    return [(c.currentText() or c.placeholderText()).partition(" (")[0] for c in window.editing.surface.editor.choices.values()]
+    """Navnene listene viser, uten koden foran."""
+    texts = [c.currentText() or c.placeholderText() for c in window.editing.surface.editor.choices.values()]
+    return [text.partition(" (")[2].rstrip(")") or text for text in texts]
 
 
-def test_lists_show_the_code_after_the_name(window, only_areas):
+def test_lists_show_the_code_before_the_name(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
     shown = [choice.currentText() for choice in window.editing.surface.editor.choices.values()]
-    assert shown == ["Fulldyrka jord (21)", "Ikke relevant (98)", "Ikke relevant (98)", "Jorddekt (44)"]
+    assert shown == ["21 (Fulldyrka jord)", "98 (Ikke relevant)", "98 (Ikke relevant)", "44 (Jorddekt)"]
 
 
 def choose(window, name: str, text: str):
     choice = window.editing.surface.editor.choices[name]
-    index = choice.findText(f"{text} (", Qt.MatchFlag.MatchStartsWith)
+    index = choice.findText(f" ({text})", Qt.MatchFlag.MatchEndsWith)
     assert index >= 0, [choice.itemText(i) for i in range(choice.count())]
     choice.setCurrentIndex(index)
     choice.activated.emit(index)
@@ -405,7 +406,7 @@ def test_clicked_surface_can_be_edited(window, only_areas):
     assert choices(window) == ["Skog", "Barskog", "Høy", "Jorddekt"]
     surface = window.workspace.session.document.by_serial[5]
     assert [surface.values(n)[0] for n in ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")] == ["30", "31", "14", "44"]
-    assert message(window).startswith("Flate 5 er endret: Skog, Barskog, Høy")
+    assert message(window).startswith("Flate 5 er endret: 30 (Skog), 31 (Barskog), 14 (Høy)")
     assert {f["serie"]: f["artype"] for f in window.workspace.layers.surfaces.getFeatures()}[5] == "30"
 
     window.editing.undo()
@@ -435,7 +436,7 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     choose(window, "ARTRESLAG", "Lauvskog")
     choose(window, "ARSKOGBON", "Høy")
     assert values(5) == values(6) == ["30", "32", "14", "44"]
-    assert message(window).startswith("2 flater er endret: Lauvskog, Høy")
+    assert message(window).startswith("2 flater er endret: 32 (Lauvskog), 14 (Høy)")
     assert choices(window) == ["Skog", "Lauvskog", "Høy", "Jorddekt"]
 
     window.editing.undo()
@@ -462,7 +463,7 @@ def test_one_key_sets_the_whole_class(window, only_areas):
     click(window, 6600050, 100030)
     QTest.keyClick(canvas, key.Key_4)
     assert values(window, 5) == "30 31 13 44"
-    assert message(window).startswith("Flate 5 er endret: Skog, Barskog, Middels")
+    assert message(window).startswith("Flate 5 er endret: 30 (Skog), 31 (Barskog), 13 (Middels)")
     window.editing.undo()
     assert window.workspace.session.document.to_bytes() == only_areas.read_bytes()
 
@@ -497,7 +498,7 @@ def test_class_is_fetched_from_the_surface_under_the_pointer(window, only_areas)
     move_mouse(window, (6600050, 100150))
     before = window.workspace.session.document
     QTest.keyClick(canvas, key.Key_C)
-    assert window.workspace.session.document is before and message(window) == "Hentet Myr, ikke tresatt, impediment, organiske jordlag"
+    assert window.workspace.session.document is before and message(window) == "Hentet 60, 39, 11, 45 (Myr, ikke tresatt, impediment, organiske jordlag)"
     move_mouse(window, (6600050, 100030))
     QTest.keyClick(canvas, key.Key_V)
     assert values(window, 5) == "60 39 11 45"
@@ -523,8 +524,8 @@ def test_class_is_not_set_in_the_middle_of_something_else(window, only_areas):
 def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert window.open(only_areas)
     panel = window.editing.quick
-    assert panel.list.item(3).text() == "4  Barskog (30, 31, 13, 44)"
-    assert panel.list.item(3).toolTip() == "Skog, barskog, middels, jorddekt"
+    assert panel.list.item(3).text() == "4  30, 31, 13, 44 (Barskog)"
+    assert panel.list.item(3).toolTip() == "30, 31, 13, 44 (Skog, barskog, middels, jorddekt)"
     click(window, 6600050, 100150)
     dialog = panel.edit(window.editing.class_of(window.workspace.selected), window)
     dialog.show()
@@ -534,13 +535,13 @@ def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert not dialog.clear_button.isEnabled()
     dialog.list.setCurrentRow(3)
     choice = dialog.editor.choices["ARSKOGBON"]
-    choice.setCurrentIndex(choice.findText("Høy (14)"))
+    choice.setCurrentIndex(choice.findText("14 (Høy)"))
     choice.activated.emit(choice.currentIndex())
     dialog.accept()
     expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
     assert expected.items() <= panel.classes.items() and 2 not in panel.classes
     assert panel.list.count() == 8
-    assert panel.list.item(2).text().endswith("(30, 31, 14, 44)")
+    assert panel.list.item(2).text().startswith("4  30, 31, 14, 44 (")
 
     again = Window()
     assert again.open(only_areas) and again.editing.quick.classes == panel.classes
@@ -563,7 +564,7 @@ def test_new_area_type_gets_its_own_color_and_updates_remarks(window, only_areas
     choose(window, "ARTYPE", "Ferskvann")
     assert choices(window)[1:] == ["Ikke relevant"] * 3
     assert "81" in window.workspace.layers.area_types
-    assert "Ferskvann" in [window.view.legend.item(i).text() for i in range(window.view.legend.count())]
+    assert "81 (Ferskvann)" in [window.view.legend.item(i).text() for i in range(window.view.legend.count())]
     assert window.workspace.layers.marked.featureCount() == 1  # 0,4 daa er for lite uten opphav fra vanndata
     click(window, 6600050, 100150)
     window.workspace.outline.hide()
@@ -592,7 +593,7 @@ def test_wheel_does_not_change_properties(window, only_areas):
         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False,
     )  # fmt: skip
     QgsApplication.sendEvent(choice, event)
-    assert choice.currentText() == "Fulldyrka jord (21)" and not window.workspace.session.can_undo
+    assert choice.currentText() == "21 (Fulldyrka jord)" and not window.workspace.session.can_undo
 
 
 def test_boundary_of_the_selected_surface_can_be_moved(window, only_areas):
@@ -676,7 +677,7 @@ def test_neighbour_is_merged_into_the_selected_surface(window, only_areas):
     click(window, 6600050, 100150)
     assert "felles grense" in message(window) and not window.workspace.session.can_undo
     move_mouse(window, (6600020, 100180))
-    assert {"Areal etter sammenslåing", "Beholder", "Fulldyrka jord"} <= set(shown(window))
+    assert {"Areal etter sammenslåing", "Beholder", "21 (Fulldyrka jord)"} <= set(shown(window))
     assert message(window).startswith("Flaten blir 19,60 daa")
     click(window, 6600020, 100180)
 
@@ -783,14 +784,14 @@ def test_several_surfaces_are_drawn_in_a_row_with_the_same_class(window, only_ar
     assert window.open(only_areas)
     QTest.keyClick(canvas, key.Key_D)
     QTest.keyClick(canvas, key.Key_9)
-    assert window.editing.class_label.text() == "Nye flater blir: Bebygd" and not window.workspace.session.can_undo
+    assert window.editing.class_label.text() == "Nye flater blir: 11, 98, 98, 98 (Bebygd)" and not window.workspace.session.can_undo
     # To klikk er nok for en rett linje, og den kan ligge i en flate som ikke er valgt.
     draw(window, (6600080, 99990))
     move_mouse(window, (6600080, 100110))
-    assert "den minste blir Bebygd" in message(window)
+    assert "den minste blir 11, 98, 98, 98 (Bebygd)" in message(window)
     right_click(window, 6600080, 100110)
     assert values(window, 12) == "11 98 98 98" and values(window, 5) == "21 98 98 44"
-    assert "Den minste ble Bebygd" in message(window)
+    assert "Den minste ble 11, 98, 98, 98 (Bebygd)" in message(window)
     # Arealtypen er ny i filen, og må få sin egen farge.
     assert "11" in {category.value() for category in window.workspace.layers.surfaces.renderer().categories()}
     # Klassen kan også byttes midt i en linje, og flaten som er ferdig beholder sin.
@@ -900,8 +901,8 @@ def test_origin_and_method_are_set_on_what_is_changed(window, only_areas):
 
     assert list(panel.choices) == ["OPPHAV", "KLASSIFISERINGSMETODE"]
     assert {choice.currentText() for choice in panel.choices.values()} == {"Behold"}
-    panel.choices["OPPHAV"].setCurrentText("Kommune")
-    panel.choices["KLASSIFISERINGSMETODE"].setCurrentText("Ortofoto, sikker")
+    panel.choices["OPPHAV"].setCurrentText("komm (Kommune)")
+    panel.choices["KLASSIFISERINGSMETODE"].setCurrentText("sOrto (Ortofoto, sikker)")
     click(window, 6600050, 100150)
     choose(window, "ARTYPE", "Ferskvann")
     assert (value(7, "OPPHAV"), value(7, "KLASSIFISERINGSMETODE")) == (["komm"], ["sOrto"])
@@ -1046,7 +1047,7 @@ def test_new_surface_is_drawn_inside_another(window, only_areas):
     assert not window.editing.island_tool.valid and "krysser seg selv" in message(window)
     QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
     move_mouse(window, (6600050, 100050))
-    assert window.editing.island_tool.valid and {"Areal av ny flate", "Ny flate", "Fulldyrka jord"} <= set(shown(window))
+    assert window.editing.island_tool.valid and {"Areal av ny flate", "Ny flate", "21 (Fulldyrka jord)"} <= set(shown(window))
     assert window.workspace.session.document.to_bytes() == only_areas.read_bytes()
     draw(window, (6600050, 100050))
     right_click(window)
@@ -1076,8 +1077,8 @@ def test_new_surface_is_drawn_across_several(window, only_areas):
     draw(window, (6600070, 100080), (6600070, 100130), (6600090, 100130))
     move_mouse(window, (6600090, 100080))
     # Panelet viser hva som er igjen av begge flatene.
-    assert {"Ny flate", "Fulldyrka jord", "Skog"} <= set(shown(window))
-    assert "den nye flaten er på 1," in message(window).lower() and "blir Bebygd" in message(window)
+    assert {"Ny flate", "21 (Fulldyrka jord)", "30 (Skog)"} <= set(shown(window))
+    assert "den nye flaten er på 1," in message(window).lower() and "blir 11, 98, 98, 98 (Bebygd)" in message(window)
     draw(window, (6600090, 100080))
     right_click(window)
     after = areas(window)
