@@ -272,7 +272,8 @@ Går noe galt i en funksjon, tar ARDig kopien med en gang, viser en melding og f
 ARDig lager en ny logg hver gang programmet starter, i mappen `logg` ved siden av sikkerhetskopiene. «Vis loggene» i modulen «Innstillinger» åpner mappen. De siste 30 beholdes. Loggen har:
 
 - **Hva du gjorde:** funksjoner, verktøy, klikk i kartet, hva som ble valgt og endret, og meldingene ARDig ga.
-- **Hva som gikk galt:** feil i ARDig, advarsler fra QGIS og Qt, og hvor i koden programmet sto når det krasjet eller hang i mer enn 20 sekunder. Stanser Qt programmet på Windows, står bare meldingen fra Qt der.
+- **Hva som gikk galt:** feil i ARDig, feil og advarsler fra Qt, QGIS og GDAL, nettfeil, og hvor i koden programmet sto når det krasjet eller hang i mer enn 20 sekunder. Ved harde krasj står også bibliotekene og funksjonene i C++, i tråden som feilet. Stanser Qt programmet på Windows, står bare meldingen fra Qt der.
+- **Hva kartet gjorde:** lagene som vises med kilden deres, hver gang det tegnes og hvor lang tid det tok.
 - **Hvordan det sluttet:** siste linje sier om ARDig ble avsluttet riktig, krasjet eller ble stanset utenfra. Linjen for en ARDig som ble borte, skrives neste gang programmet starter.
 
 **F12** noterer en feil eller mangel mens du jobber, og notatet står rett etter det du nettopp gjorde. Har ARDig krasjet, spør det neste gang hva du gjorde rett før.
