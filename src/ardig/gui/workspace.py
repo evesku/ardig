@@ -17,7 +17,7 @@ from qgis.PyQt.QtWidgets import QWidget
 from ..evaluation import affected_groups
 from ..session import Session
 from ..sosi import Document
-from ..topology import CURVES, is_area_point
+from ..topology import CURVES, is_point
 from .view.layers import DocumentLayers
 from .vertices import VertexFinder
 
@@ -145,7 +145,7 @@ class Workspace(QObject):
         document = self.session.document
         if changed.intersection(self.chosen):
             groups = document.groups
-            kept = [i for i in self.chosen if i < len(groups) and (groups[i].name == "FLATE" or is_area_point(groups[i]))]
+            kept = [i for i in self.chosen if i < len(groups) and (groups[i].name == "FLATE" or is_point(groups[i]))]
             self.choose(kept)
         if self.curve is not None:
             curve = document.by_serial.get(self.curve)
@@ -188,7 +188,7 @@ class Workspace(QObject):
         for index in indexes:
             if index in self.layers.areas:
                 self.outline.addGeometry(self.layers.outline(index), self.layers.surfaces)
-            elif is_area_point(self.session.document.groups[index]):
+            elif is_point(self.session.document.groups[index]):
                 self._marks.append(self._mark(self.layers.outline(index).asPoint()))
         self.chosen_changed.emit()
 

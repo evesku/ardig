@@ -27,14 +27,17 @@ from qgis.core import (
 from ... import fysak
 from ...rules import Specification, object_value
 from ...sosi import Document, SosiError
-from ...topology import CURVES, Problem, is_area_point, ring_coordinates, same_outline, surface_area
+from ...topology import CURVES, Problem, is_area_point, is_point, ring_coordinates, same_outline, surface_area
 from .control_layers import ControlLayers
 from .signatures import (
+    LINE_FIELDS,
     PLACE_FIELDS,
     POINT_FIELDS,
     SIGN_FIELDS,
     TEXT_FIELDS,
     CenterSigns,
+    CurveTexts,
+    OtherPoints,
     PointSigns,
     SurfaceTexts,
     sign_key,
@@ -117,6 +120,8 @@ class DocumentLayers:
         texts = make("Fritekster", "Point", TEXT_FIELDS), make("Fritekster uten flater", "Point", TEXT_FIELDS)
         self.texts = SurfaceTexts(texts[0], count, self._geometry, self._area_label, False)
         self.place_texts = SurfaceTexts(texts[1], count, self._geometry, self._area_label, True)
+        self.curve_texts = CurveTexts(make("Fritekster på grenser", "Point", LINE_FIELDS), count, self._geometry)
+        self.others = OtherPoints(make("Andre punkt", "Point", LINE_FIELDS), count)
         self._document = document
         everything = range(count)
         self._mark(document, everything)
@@ -203,8 +208,11 @@ class DocumentLayers:
             (self.texts, formed and texts),
             (self.places, self.unformed),
             (self.place_texts, self.unformed and texts),
+            (self.curve_texts, texts),
+            (self.others, True),
         ):
             layer.show(on, self._document)
+        self.others.show_with(texts)
         for layer in (self.signs, self.texts, self.places):
             layer.show_with(shown)
         self._place_areas()
@@ -228,7 +236,7 @@ class DocumentLayers:
     @property
     def all(self) -> list[QgsVectorLayer]:
         """Alle lagene, øverste først."""
-        texts = [self.place_texts.layer, self.texts.layer]
+        texts = [self.others.layer, self.curve_texts.layer, self.place_texts.layer, self.texts.layer]
         lines = [self.marked, self.controls.marks, *texts, self.points, self.places.layer, self.signs.layer, self.curves]
         return [*lines, self.controls.fills, self.surfaces]
 
@@ -241,7 +249,7 @@ class DocumentLayers:
         if not remarks:
             hidden = hidden | {self.marked, self.controls.marks, self.controls.fills}
         if not self.texts_shown:
-            hidden = hidden | {self.texts.layer, self.place_texts.layer}
+            hidden = hidden | {self.texts.layer, self.place_texts.layer, self.curve_texts.layer}
         if not self.signs_shown:
             hidden = hidden | {self.signs.layer}
         return [layer for layer in self.all if layer not in hidden]
@@ -333,7 +341,7 @@ class DocumentLayers:
             self._style_points()
         self.controls.update(document, groups)
         self._document = document
-        for layer in (self.signs, self.places, self.texts, self.place_texts):
+        for layer in (self.signs, self.places, self.texts, self.place_texts, self.curve_texts, self.others):
             layer.update(document, groups)
         self._place_areas()
 
@@ -375,7 +383,9 @@ class DocumentLayers:
             self.marked.triggerRepaint()
 
     def outline(self, index: int) -> QgsGeometry:
-        """Formen til flaten med dette gruppenummeret."""
+        """Formen til objektet med dette gruppenummeret."""
+        if index not in self._features:  # Et punkt uten arealtype
+            return self._geometry(self._document, index) or QgsGeometry()
         layer, feature = self._features[index]
         return layer.getFeature(feature).geometry()
 
@@ -401,6 +411,10 @@ class DocumentLayers:
                 if distance < best:
                     best, found = distance, self._point_groups[feature.id()]
         return found
+
+    def other_point_at(self, place: QgsPointXY, millimetre: float) -> int | None:
+        """Gruppenummeret til punktet uten arealtype på dette stedet."""
+        return self.others.at(place, SIGN_ROOM * millimetre)
 
     def area_point_near(self, place: QgsPointXY, reach: float) -> int | None:
         """Gruppenummeret til punktet som er nærmest stedet, innenfor avstanden."""
@@ -463,7 +477,7 @@ class DocumentLayers:
     def _geometry(self, document: Document, index: int) -> QgsGeometry | None:
         group = document.groups[index]
         try:
-            if is_area_point(group):
+            if is_point(group):
                 north, east = document.to_world(group.coordinates[0])
                 return QgsGeometry.fromPointXY(QgsPointXY(float(east), float(north)))
             if group.name != "FLATE":

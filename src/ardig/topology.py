@@ -23,6 +23,7 @@ from operator import eq, itemgetter
 from .sosi import Document, Group, SosiError, Token
 
 CURVES = {"KURVE", "LINJE"}
+POINTS = {"PUNKT", "SYMBOL", "TEKST"}
 UNSUPPORTED_CURVES = {"BUE", "BUEP", "SIRKEL", "SIRKELP", "KLOTOIDE", "BEZIER", "TRASE", "SVERM"}
 
 NE = tuple[int, int]
@@ -64,6 +65,11 @@ class MoveResult:
 def is_area_point(group: Group) -> bool:
     """Om gruppen er et punkt med egenskapene til en flate som ikke er dannet."""
     return group.name == "PUNKT" and bool(group.values("ARTYPE"))
+
+
+def is_point(group: Group) -> bool:
+    """Om gruppen er tegnet på ett sted, med eller uten egenskapene til en flate."""
+    return group.name in POINTS and bool(group.coordinates)
 
 
 def ring_coordinates(document: Document, refs: tuple[int, ...]) -> list[NE]:

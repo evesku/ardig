@@ -33,6 +33,19 @@ def loose(window, tmp_path):
     return window
 
 
+@pytest.fixture
+def mixed(window, tmp_path):
+    """Som ``loose``, men med en fritekst på grensen, og et punkt uten arealtype."""
+    path = tmp_path / "blandet.sos"
+    middle = curve(2, (0, 10000), (10000, 10000), extra="..ARAVGRTYPE 3000\n..STRENG \"sjekk grensen\"\n")
+    other = ".PUNKT 4:\n..OBJTYPE Fastmerke\n..STRENG hei\n..NØ\n5000 15000\n"
+    document(FRAME, middle, point(3, 5000, 5000, extra=FIELD), other).write(path)
+    assert window.open(path)
+    window.activateWindow()
+    window.canvas.refresh()
+    return window
+
+
 def points(window) -> dict[int, tuple[int, int]]:
     return {g.serial: g.coordinates[0] for g in window.workspace.session.document.groups if g.name == "PUNKT"}
 
@@ -276,3 +289,63 @@ def test_every_control_has_a_symbol_and_a_swatch(window):
     marks += [*fysak._CHANGED_FIELD.values(), *fysak._NODES.values(), fysak.Mark("Tegn", fysak.BLACK, fysak.SIGN, 5, "=")]
     for mark in marks:
         assert style.control_symbol(mark).symbolLayerCount() and not mark_swatch(mark, 1).isNull()
+
+
+def features(part) -> list[tuple]:
+    found = [(f["serie"], f["streng"], f.geometry().asPoint()) for f in part.layer.getFeatures()]
+    return [(serial, text, round(place.y()), round(place.x())) for serial, text, place in found]
+
+
+def test_texts_on_boundaries_are_in_the_map(mixed):
+    layers = mixed.workspace.layers
+    assert features(layers.curve_texts) == [(2, "sjekk grensen", 6600050, 100100)]
+    assert layers.curve_texts.layer in mixed.canvas.layers()
+    mixed.view.texts.trigger()
+    assert layers.curve_texts.layer not in mixed.canvas.layers() and not layers.others.layer.labelsEnabled()
+    mixed.view.texts.trigger()
+    assert layers.curve_texts.layer in mixed.canvas.layers() and layers.others.layer.labelsEnabled()
+    click(mixed, 6600020, 100100)
+    mixed.editing.surface.text.setFocus()
+    mixed.editing.surface.text.selectAll()
+    QTest.keyClicks(mixed.editing.surface.text, "ny")
+    QTest.keyClick(mixed.editing.surface.text, Qt.Key.Key_Return)
+    assert features(layers.curve_texts) == [(2, "ny", 6600050, 100100)]
+    mixed.editing.delete.trigger()
+    assert features(layers.curve_texts) == []
+
+
+def test_points_without_an_area_type_are_in_the_map(mixed):
+    layers, surface = mixed.workspace.layers, mixed.editing.surface
+    assert features(layers.others) == [(4, "hei", 6600050, 100150)] and layers.points.featureCount() == 1
+    assert layers.others.layer in mixed.canvas.layers()
+    move_mouse(mixed, (6600050, 100150))
+    assert {"Fastmerke", "Punkt 4", "hei"} <= set(shown(mixed))
+    click(mixed, 6600050, 100150)
+    assert [mixed.workspace.session.document.groups[i].serial for i in mixed.workspace.chosen] == [4]
+    assert "kan ikke endres" not in message(mixed) and len(mixed.workspace._marks) == 1
+    assert surface.text.text() == "hei" and surface.others.fields["OBJTYPE"].text() == "Fastmerke"
+    new = surface.others.new
+    new.name.setText("HØYDE")
+    new.value.setText("12.5")
+    new.commit()
+    assert mixed.workspace.session.document.by_serial[4].values("HØYDE") == ["12.5"]
+    assert len(mixed.workspace.chosen) == 1 and "HØYDE" in surface.others.fields
+
+    mixed.workspace.select(None)
+    mixed.workflow.search.field.setText("høyde = 12.5")
+    mixed.workflow.search.search()
+    mixed.workflow.select_hits.trigger()
+    assert [mixed.workspace.session.document.groups[i].serial for i in mixed.workspace.chosen] == [4]
+    assert message(mixed).startswith("1 punkt er valgt")
+    assert mixed.editing.delete.isEnabled()
+    mixed.editing.delete.trigger()
+    assert features(layers.others) == [] and 4 not in mixed.workspace.session.document.by_serial
+
+
+def test_a_point_that_gets_an_area_type_gets_a_sign(mixed):
+    layers = mixed.workspace.layers
+    click(mixed, 6600050, 100150)
+    mixed.editing.surface.others.new.added.emit("ARTYPE", "21")
+    assert features(layers.others) == [] and layers.points.featureCount() == 2
+    mixed.editing.undo()
+    assert len(features(layers.others)) == 1 and layers.points.featureCount() == 1

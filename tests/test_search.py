@@ -123,7 +123,7 @@ def test_all_hits_can_be_changed_together(window, classed):
     assert sorted(serials(search)) == [6, 7]
     write(search, "grenser")
     window.workflow.select_hits.trigger()
-    assert message(window) == "Ingen flater i treffene å velge"
+    assert message(window) == "Ingen flater eller punkt i treffene å velge"
 
 
 def test_hits_follow_the_document(window, search):

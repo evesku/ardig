@@ -158,11 +158,14 @@ class SurfacePanel(QWidget):
             if values.get(key)
         ]
         if text[1]:
-            rows.append((text[0], self.fontMetrics().elidedText(text[1], Qt.TextElideMode.ElideRight, 170)))
+            rows.append((text[0], self._short(text[1])))
         self._fill([] if editing else rows)
         self.editor.setVisible(editing)
         self._show_details()
         self._show_remarks(remarks)
+
+    def _short(self, text: str) -> str:
+        return self.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 170)
 
     def show_selection(self, count: int, area: Decimal | None, with_remarks: int, editing: bool) -> None:
         """Flere flater som er valgt samtidig, med samlet areal. None når de ikke er dannet."""
@@ -176,12 +179,13 @@ class SurfacePanel(QWidget):
         self._show_details()
         self._show_remarks([f"{with_remarks} av dem har merknader"] if with_remarks else [])
 
-    def show_boundary(self, serial: int, name: str) -> None:
-        """En grense som er valgt, med egenskapene den må ha."""
+    def show_object(self, which: str, name: str, text: tuple[str, str] = ("", "")) -> None:
+        """En grense, eller et punkt uten arealtype. ``text`` er navnet på friteksten, og innholdet."""
         for widget in (self._hint, self._swatch, self._area, self.editor):
             widget.hide()
-        self._title(name, f"Grense {serial}")
-        self._fill([])
+        self._title(name, which)
+        # Er noe valgt, står teksten i feltet.
+        self._fill([(text[0], self._short(text[1]))] if text[1] and not self.others.used else [])
         self._show_details()
         self._show_remarks([])
 
