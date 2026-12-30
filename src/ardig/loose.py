@@ -1,7 +1,8 @@
 """Redigere grenser og punkt der flatene ikke er dannet.
 
 En ny grense deler grensene den møter, og blir selv delt der. Da er nettverket
-klart til å danne flater av. Inne i en flate som er dannet, er det flaten som må
+klart til å danne flater av. Det av linjen som går langs en grense som finnes,
+blir ikke tegnet en gang til. Inne i en flate som er dannet, er det flaten som må
 deles, så der blir linjen avvist.
 """
 
@@ -10,11 +11,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import pairwise
 
 from .form import surface_around
 from .rules import NewBoundary
 from .sosi import Document, SosiError, quote
-from .split import _crosses_itself, _Cut, _Editor, _meetings, _without_repeats, property_rows
+from .split import _crosses_itself, _Cut, _Editor, _meetings, _near_segment, _without_repeats, property_rows
 from .topology import CURVES, NE, _extend_area, is_area_point
 
 
@@ -39,16 +41,18 @@ def add_boundary(
         raise SosiError("Linjen krysser seg selv")
     low = min(p[0] for p in line) - 1, min(p[1] for p in line) - 1
     high = max(p[0] for p in line) + 1, max(p[1] for p in line) + 1
-    editor = _Editor(document)
-    meetings: set[tuple[tuple[int, Fraction], NE]] = set()
-    known: set[tuple[NE, ...]] = set()
-    cut = []
+    curves = []
     for curve in document.groups:
         if curve.name not in CURVES or curve.serial is None or len(curve.points) < 2:
             continue
         (south, west), (north, east) = curve.box
-        if south > high[0] or north < low[0] or west > high[1] or east < low[1]:
-            continue
+        if south <= high[0] and north >= low[0] and west <= high[1] and east >= low[1]:
+            curves.append(curve)
+    line = _through(line, [point for curve in curves for point in curve.coordinates])
+    editor = _Editor(document)
+    meetings: set[tuple[tuple[int, Fraction], NE]] = set()
+    cut = []
+    for curve in curves:
         points = curve.coordinates
         cuts = set()
         for at, (index, along, place) in _meetings(line, points):
@@ -58,10 +62,9 @@ def add_boundary(
         if cuts:
             editor.cut(curve.serial, sorted(cuts, key=lambda c: (c.index, c.along)))
             cut.append(curve.serial)
-        for part in editor.refs((curve.serial,)):
-            known.add(_shape(_without_repeats(editor.coordinates(part))))
 
-    pieces = [piece for piece in _pieces(line, meetings) if _shape(piece) not in known]
+    known = [segment for curve in curves for segment in pairwise(curve.coordinates)]
+    pieces = [piece for piece in _pieces(line, meetings) if not _drawn(piece, known)]
     if not pieces:
         raise SosiError("Det er alt en grense her")
     middles = [(Fraction(a[0] + b[0], 2), Fraction(a[1] + b[1], 2)) for a, b, *_ in pieces]
@@ -131,8 +134,26 @@ def _pieces(line: list[NE], meetings: set[tuple[tuple[int, Fraction], NE]]) -> l
     return [piece for piece in pieces if len(piece) > 1]
 
 
-def _shape(points: Sequence[NE]) -> tuple[NE, ...]:
-    return min(tuple(points), tuple(reversed(points)))
+def _through(line: list[NE], points: Sequence[NE]) -> list[NE]:
+    """Linjen, lagt innom punktene den går forbi med høyst én enhet.
+
+    Et sted på et skrått linjestykke er avrundet, så en linje derfra og ut forbi enden
+    treffer ikke enden helt nøyaktig.
+    """
+    result = [line[0]]
+    for a, b in pairwise(line):
+        passed = {p for p in points if p not in (a, b) and _near_segment(p, a, b)}
+        result += sorted(passed, key=lambda p: (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]))
+        result.append(b)
+    return result
+
+
+def _drawn(piece: Sequence[NE], segments: Sequence[tuple[NE, NE]]) -> bool:
+    """Om hele stykket går langs grenser som finnes."""
+    return all(
+        any(all(p in (c, d) or _near_segment(p, c, d) for p in ends) for c, d in segments)
+        for ends in pairwise(piece)
+    )
 
 
 def _covering(document: Document, places: Iterable[NE]) -> Document:

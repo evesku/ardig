@@ -103,3 +103,20 @@ def test_new_boundaries_get_unused_serials():
     result = add_boundary(document(FRAME, curve(7, (0, 5000), (10000, 5000))), [(0, 9000), (10000, 9000)], PLAIN, {})
     serials = [g.serial for g in result.document.groups if g.serial is not None]
     assert len(serials) == len(set(serials)) and min(result.boundaries) > 7
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        (2000, 4000),  # I enden.
+        (1500, 2500),  # Inne på grensen, rett på linjestykket.
+        (1667, 3000),  # Inne på grensen, avrundet til filens enhet.
+    ],
+)
+def test_a_boundary_that_extends_another_is_not_drawn_on_top_of_it(start):
+    old = curve(1, (1000, 1000), (2000, 4000), extra="..OPPHAV ok\n")
+    result = add_boundary(document(old), [start, (3000, 7000)], PLAIN, {})
+
+    first, new = (group for group in result.document.groups if group.name == "KURVE")
+    assert list(first.coordinates) == [(1000, 1000), (2000, 4000)] and not result.cut
+    assert list(new.coordinates) == [(2000, 4000), (3000, 7000)] and result.boundaries == (new.serial,)
