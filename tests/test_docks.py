@@ -9,7 +9,7 @@ from qgis.core import QgsSettings  # noqa: E402
 from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QMouseEvent  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
-from qgis.PyQt.QtWidgets import QApplication, QLabel, QMenu  # noqa: E402
+from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QLabel, QMenu  # noqa: E402
 
 from ardig.gui.settings.docks import BOTTOM, HEADER, LEFT, RIGHT, STATE, TOP  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
@@ -146,12 +146,25 @@ def test_the_menu_shows_and_hides_panels(window):
     assert layout(window) == START and not any(panel.minimised for panel in panels.all.values())
 
 
-def test_a_panel_can_be_its_own_window_and_come_back(window):
-    panels, quick = window.settings.panels, window.settings.panels.all["hurtigklasser"]
-    panels.float(quick)
-    assert quick.isFloating() and layout(window)[RIGHT] == [["egenskaper"]]
-    panels.move(quick, RIGHT)
-    assert not quick.isFloating() and layout(window) == START
+def test_no_panel_can_be_its_own_window(window):
+    panels = window.settings.panels
+    quick = panels.all["hurtigklasser"]
+    assert not quick.features() & QDockWidget.DockWidgetFeature.DockWidgetFloatable
+    QTest.mouseDClick(quick.header, BUTTON, pos=QPoint(100, 10))
+    QTest.qWait(20)
+    assert not quick.isFloating()
+    texts = [action.text() for action in panels.move_menu(quick).actions()]
+    assert "Eget vindu" not in texts
+
+
+def test_a_panel_saved_as_its_own_window_is_docked_again(window):
+    panels = window.settings.panels
+    quick = panels.all["hurtigklasser"]
+    quick.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+    quick.setFloating(True)
+    panels.save()
+    panels.start()
+    assert not quick.isFloating() and quick.shown
 
 
 def test_all_panels_are_hidden_and_come_back(window):

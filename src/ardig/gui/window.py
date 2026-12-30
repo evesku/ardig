@@ -116,6 +116,7 @@ class Window(QMainWindow):
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]
         self._add_panels()
+        self.settings.panels.also_reset.append(self.visualisation.maps.reset)
         center = QWidget()
         column = QVBoxLayout(center)
         column.setContentsMargins(0, 0, 0, 0)
