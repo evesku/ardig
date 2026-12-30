@@ -66,8 +66,8 @@ class Editing(Module):
         """Gruppenummeret til flaten som nettopp ble tegnet, til verktøyet avsluttes."""
         self._copy_choices: dict[str, bool] = {}
         """Egenskapene brukeren har slått av eller på når noe ble kopiert."""
-        self._copied: tuple[int, list[str]] | None = None
-        """Gruppen det sist ble kopiert fra, og hvilke egenskaper."""
+        self._copied: tuple[int, set[str] | None] | None = None
+        """Gruppen det sist ble kopiert fra, og hvilke egenskaper. None er alle."""
         self._incomplete = False
         """Om noe måtte rettes før resten av flatene kunne dannes."""
         self._add_functions()
@@ -167,12 +167,22 @@ class Editing(Module):
             mode=True,
         )
         self.copy = add(
-            "Kopier egenskaper fra …",
-            self._copy_changed,
-            "Gi det som er valgt, egenskaper fra en flate, grense eller et punkt du klikker på",
+            "Kopier alle egenskaper fra …",
+            lambda: self._copy_changed(self.copy),
+            "Gi det som er valgt, alle egenskapene til en flate, grense eller et punkt du klikker på",
             icon="copy",
             key="kopier_egenskaper",
-            default="Shift+C",
+            default="Ctrl+C",
+            checkable=True,
+            mode=True,
+        )
+        self.copy_some = add(
+            "Velg egenskaper å kopiere fra …",
+            lambda: self._copy_changed(self.copy_some),
+            "Som «Kopier alle egenskaper fra …», men du velger hvilke som skal med",
+            icon="copy",
+            key="kopier_utvalg",
+            default="Ctrl+Shift+C",
             checkable=True,
             mode=True,
         )
@@ -181,7 +191,7 @@ class Editing(Module):
             self._copy_again,
             "Gi det som er valgt, de samme egenskapene som sist ble kopiert",
             key="kopier_igjen",
-            default="Shift+V",
+            default="Ctrl+V",
             repeats=False,
         )
         self.drawing_actions = (
@@ -192,6 +202,7 @@ class Editing(Module):
             self.boundary,
             self.new_point,
             self.copy,
+            self.copy_some,
         )
         self.delete = add(
             "Slett",
@@ -337,6 +348,7 @@ class Editing(Module):
             (self.repeat_class, True),
             (self.write, True),
             (self.copy, session is not None),
+            (self.copy_some, session is not None),
             (self.copy_again, session is not None),
             *((action, not self.workspace.layer_keys) for action in self.class_actions.values()),
         ):
@@ -894,56 +906,66 @@ class Editing(Module):
             return group_name(self.session.document.by_serial[serials[0]])
         return f"{len(serials)} grupper"
 
-    def _copy_changed(self) -> None:
-        if not self.copy.isChecked():
+    def _copy_changed(self, action: QAction) -> None:
+        if not action.isChecked():
             self.stop_tool()
             return
         if self.drawing or not (targets := self._copy_targets()):
-            self.copy.setChecked(False)
+            action.setChecked(False)
             return
         self.surface.commit()
-        self._release(self.copy)
+        self._release(action)
         self._choose_class(None)
         self.copy_tool.begin(self._named(targets), targets, self.workspace.pointer)
 
     def _copy_from(self, source: int) -> None:
-        """Brukeren har klikket på gruppen det skal kopieres fra, og velger hva som skal med."""
+        """Brukeren har klikket på gruppen det skal kopieres fra."""
         targets = [group.serial for group in self._in_menu if group.serial != source]
         if not targets:
             self.workspace.message.emit("Klikk på en annen gruppe enn den som er valgt")
             return
-        document = self.session.document
-        rows = copyable(document, source, targets, self.session.specification)
-        name = group_name(document.by_serial[source])
-        dialog = CopyDialog(name, self._named(targets), rows, self._copy_choices, self.parent())
-        accepted = dialog.exec()
-        choices = dialog.choices
-        dialog.deleteLater()
-        if not accepted:
-            return  # Verktøyet er fortsatt på, så brukeren kan klikke på en annen.
-        self._copy_choices |= choices
+        chosen = None
+        if self.copy_some.isChecked():
+            document = self.session.document
+            rows = copyable(document, source, targets, self.session.specification)
+            name = group_name(document.by_serial[source])
+            dialog = CopyDialog(name, self._named(targets), rows, self._copy_choices, self.parent())
+            accepted = dialog.exec()
+            choices = dialog.choices
+            dialog.deleteLater()
+            if not accepted:
+                return  # Verktøyet er fortsatt på, så brukeren kan klikke på en annen.
+            self._copy_choices |= choices
+            chosen = {path for path, on in choices.items() if on}
         self.stop_tool()
-        self._copy(source, targets, [path for path, on in choices.items() if on])
+        self._copy(source, targets, chosen)
 
     def _copy_again(self) -> None:
         if not self.session or self._busy():
             return
         if not self._copied:
-            self.workspace.message.emit("Ingenting er kopiert ennå. Bruk «Kopier egenskaper fra …» først")
+            self.workspace.message.emit("Ingenting er kopiert ennå. Bruk «Kopier alle egenskaper fra …» først")
             return
         if targets := self._copy_targets():
             self.surface.commit()
             self._copy(self._copied[0], targets, self._copied[1])
 
-    def _copy(self, source: int, targets: list[int], paths: list[str]) -> None:
+    def _copy(self, source: int, targets: list[int], chosen: set[str] | None) -> None:
+        """Kopier egenskapene i ``chosen``, eller alle, når målet kan ha dem."""
         before = self.session.document
         try:
+            rows = copyable(before, source, targets, self.session.specification)
+            paths = [row.path for row in rows if not row.obstacle and (chosen is None or row.path in chosen)]
+            name = group_name(before.by_serial[source])
+            if not paths:
+                self.workspace.message.emit(f"Ingenting å kopiere fra {name} til {self._named(targets)}")
+                return
             result = self.session.run("kopier", {"fra": source, "til": targets, "egenskap": paths})
         except FAILURES as error:
             self.workspace.message.emit(f"Ikke kopiert. {reason(error)}")
             return
-        self._copied = source, paths
-        names = f"{_and(paths)} fra {group_name(before.by_serial[source])}"
+        self._copied = source, chosen
+        names = f"{_and(paths) if len(paths) <= 4 else f'{len(paths)} egenskaper'} fra {name}"
         if self.session.document is before:
             self.workspace.message.emit(f"{self._named(targets)} har alt samme {names}")
             return

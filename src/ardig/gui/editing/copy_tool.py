@@ -131,7 +131,7 @@ class CopyDialog(QDialog):
     def __init__(
         self, source: str, target: str, rows: list[Copyable], wanted: Mapping[str, bool], parent: QWidget | None = None
     ):
-        """``wanted`` er det brukeren har slått av og på før. Ellers er klassen og det som er påkrevd, med."""
+        """``wanted`` er det brukeren har slått av og på før. Ellers er alt med."""
         super().__init__(parent)
         self.setObjectName("shortcuts")
         self.setWindowTitle("Kopier egenskaper")
@@ -153,7 +153,7 @@ class CopyDialog(QDialog):
             if row.obstacle:
                 item.setFlags(Qt.ItemFlag.NoItemFlags)
             else:
-                on = wanted.get(row.path, row.usual)
+                on = wanted.get(row.path, True)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(0, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
             self.list.addTopLevelItem(item)

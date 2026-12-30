@@ -29,8 +29,6 @@ class Copyable:
     """Verdiene på hver av gruppene det kopieres til. Tom tekst der egenskapen mangler."""
     obstacle: str
     """Hvorfor den ikke kan kopieres. Tom når den kan."""
-    usual: bool
-    """Om den er en del av klassen eller påkrevd, og ikke en tekst som gjelder bare ett sted."""
 
 
 def copyable(
@@ -47,7 +45,6 @@ def copyable(
                 _shown(path, rows, specification),
                 tuple(_shown(path, _properties(other).get(path, []), specification) for other in others),
                 next(filter(None, obstacles), ""),
-                all(path in _usual(specification, other) for other in others),
             )
         )
     return found
@@ -133,14 +130,11 @@ def _shown(path: str, rows: list[list[Token]], specification: Specification | No
     return ", ".join(coded(text, codes.get(text)) for text in texts)
 
 
-def _usual(specification: Specification | None, group: Group) -> tuple[str, ...]:
-    rule = specification.combinations_for(group) if specification else None
-    return (*(rule.properties if rule else ()), *required_properties(specification, group))
-
-
 def _known(specification: Specification | None, group: Group) -> set[str]:
     """Egenskapene spesifikasjonen har for objekttypen."""
-    names = {*_usual(specification, group), *optional_properties(specification, group)}
+    rule = specification.combinations_for(group) if specification else None
+    names = set(rule.properties if rule else ())
+    names.update(required_properties(specification, group), optional_properties(specification, group))
     text = specification.free_text if specification else None
     if text and object_value(group, "OBJTYPE") == text.object_type:
         names.add(text.property)

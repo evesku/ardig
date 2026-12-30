@@ -66,9 +66,9 @@ def test_every_property_is_listed_with_what_the_target_has():
     found = rows(old, 3, 4)
     assert list(found)[:3] == ["IDENT.LOKALID", "OBJTYPE", "ARTYPE"]
     assert found["IDENT.LOKALID"].obstacle == "gjelder bare denne gruppen" == found["OBJTYPE"].obstacle
-    assert found["OPPHAV"].value == "nibio (NIBIO)" and found["OPPHAV"].now == ("komm (Kommune)",) and found["OPPHAV"].usual
-    assert found["INFORMASJON"].now == ("",) and not found["INFORMASJON"].usual
-    assert not found["REGISTRERINGSVERSJON"].obstacle and not found["REGISTRERINGSVERSJON"].usual
+    assert found["OPPHAV"].value == "nibio (NIBIO)" and found["OPPHAV"].now == ("komm (Kommune)",)
+    assert found["INFORMASJON"].now == ("",)
+    assert not found["REGISTRERINGSVERSJON"].obstacle
     assert rows(old, 3, 1)["ARTYPE"].obstacle == "finnes ikke på ArealressursGrense" == rows(old, 3, 4, 1)["ARTYPE"].obstacle
 
 
