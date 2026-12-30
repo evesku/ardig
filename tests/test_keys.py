@@ -64,7 +64,7 @@ def test_search_field_shows_the_key_until_it_is_used(window, application):
 
 @pytest.mark.parametrize(
     "values, expected",
-    [(("21", "98", "98", "45"), "(21, 98, 98, 45)"), (("21", "98", "", "44"), "(21, 98, –, 44)"), (("21",), "(21, –, –, –)")],
+    [(("21", "98", "98", "45"), "21, 98, 98, 45"), (("21", "98", "", "44"), "21, 98, –, 44"), (("21",), "21, –, –, –")],
 )
 def test_codes_show_what_is_missing(window, values, expected):
     assert class_codes(window.editing.quick.rule, values) == expected

@@ -27,9 +27,9 @@ registrering: [OPPHAV, KLASSIFISERINGSMETODE]
 # Kvaliteten er den samme som under ny_grense.
 tegnet_paa_nytt: {KVALITET.DATAFANGSTMETODE: dig, KVALITET.NØYAKTIGHET: 200, KVALITET.SYNBARHET: 0}
 
-# Fritekst på en flate, til kontrollen i produksjonen av periodisk AR5. Den er
+# Fritekst på flater, kurver og punkter, til kontrollen i produksjonen av periodisk AR5. Den er
 # ikke en del av FKB-AR5. Mangler den, settes den inn etter grunnforholdet.
-fritekst: {egenskap: STRENG, objekttype: ArealressursFlate, etter: ARGRUNNF}
+fritekst: {egenskap: STRENG, etter: ARGRUNNF}
 
 # Påkrevd i tillegg til klassen, fra kapittel 5.2 i versjon 5.1. Et punkt der flaten
 # ikke er dannet, er også en ArealressursFlate. IDENT og OPPDATERINGSDATO er også

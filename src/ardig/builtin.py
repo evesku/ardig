@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 
 from .copying import copy_properties
 from .extensions import Parameter, Registry, Tool, ToolResult
-from .details import set_details
+from .details import add_property, edit_properties, set_details
 from .form import dissolve_surfaces, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
@@ -82,6 +82,29 @@ def register(registry: Registry) -> None:
                 Parameter("sett", str, "nye verdier", count=None, labels=("NAVN=VERDI",)),
             ),
             uses_specification=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "rediger",
+            "endre eller fjern en hvilken som helst egenskap som står i filen",
+            write_properties,
+            (
+                Parameter("objekt", int, "serienumrene til objektene", count=None),
+                Parameter("sett", str, "nye verdier, tomt for å fjerne", count=None, labels=("NAVN=VERDI",)),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "ny-egenskap",
+            "legg til en egenskap med et hvilket som helst navn",
+            new_property,
+            (
+                Parameter("objekt", int, "serienumrene til objektene", count=None),
+                Parameter("navn", str, "navnet, som NAVN eller OVER.NAVN for en underegenskap"),
+                Parameter("verdi", str, "verdien"),
+            ),
         )
     )
     registry.add_tool(
@@ -246,6 +269,15 @@ def copy(
 ) -> ToolResult:
     """Verdiene blir som på kilden, så objektene får ikke fotodatoen i tillegg."""
     return ToolResult(copy_properties(document, fra, til, egenskap, specification))
+
+
+def write_properties(document: Document, objekt: list[int], sett: list[str]) -> ToolResult:
+    """Som ``write_details``, men for alt som står i filen, og uten å kontrollere verdien."""
+    return ToolResult(edit_properties(document, objekt, _values(sett)))
+
+
+def new_property(document: Document, objekt: list[int], navn: str, verdi: str) -> ToolResult:
+    return ToolResult(add_property(document, objekt, navn, verdi))
 
 
 def split(

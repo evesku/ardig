@@ -68,9 +68,10 @@ class FreeText:
     """En egenskap brukeren kan skrive hva som helst i, og som ikke trenger å finnes."""
 
     property: str
-    object_type: str
     after: str
     """Egenskapen den settes inn etter når den mangler."""
+    object_type: str = ""
+    """Den eneste objekttypen som kan ha den. Uten kan alle grupper ha den."""
 
 
 @dataclass(frozen=True)
@@ -223,10 +224,10 @@ def _worklist(data: Any) -> WorklistDefinition | None:
 def _free_text(data: Any) -> FreeText | None:
     if data is None:
         return None
-    fields = _fields(data, "fritekst", {"egenskap", "objekttype", "etter"})
+    fields = _fields(data, "fritekst", {"egenskap", "etter"}, {"objekttype"})
     if not all(isinstance(value, str) for value in fields.values()):
         raise SpecError("fritekst: egenskap, objekttype og etter må være navn")
-    return FreeText(fields["egenskap"].upper(), fields["objekttype"], fields["etter"].upper())
+    return FreeText(fields["egenskap"].upper(), fields["etter"].upper(), fields.get("objekttype", ""))
 
 
 def _by_type(data: Any, where: str) -> dict[str, tuple[str, ...]]:

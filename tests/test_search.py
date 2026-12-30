@@ -84,6 +84,7 @@ def test_enter_runs_what_is_written_and_not_the_first_suggestion(window, search)
 def test_tab_and_arrows_use_a_suggestion(window, search):
     popup = search.field.suggestions.popup()
     write(search, "fulld")
+    assert popup.model().index(0, 0).data() == "21 (Fulldyrka jord)"
     QTest.keyClick(search.field, KEYS.Key_Tab)
     assert search.field.text() == "Fulldyrka jord" and not popup.isVisible()
     write(search, "skog og bonitet h")

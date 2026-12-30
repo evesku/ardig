@@ -126,7 +126,7 @@ def set_free_text(document: Document, serials: Iterable[int], definition: FreeTe
     for index, group in enumerate(document.groups):
         if group.serial not in wanted:
             continue
-        if object_value(group, "OBJTYPE") != definition.object_type:
+        if definition.object_type and object_value(group, "OBJTYPE") != definition.object_type:
             raise SosiError(f"{group} kan ikke ha {name}. Bare {definition.object_type} kan ha det")
         if free_text(group, name) == text:
             continue

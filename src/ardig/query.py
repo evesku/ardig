@@ -21,7 +21,7 @@ from math import hypot, sqrt
 from typing import NamedTuple
 
 from .properties import group_values
-from .rules import Specification
+from .rules import Specification, coded
 from .sosi import Document, Group, SosiError
 from .topology import CURVES, NE, surface_area
 from .worklist import STRIP
@@ -111,6 +111,11 @@ class _Label(NamedTuple):
     codes: frozenset[str]
     text: str
 
+    @property
+    def shown(self) -> str:
+        """Koden med navnet bak. Et navn på flere koder står alene."""
+        return coded(*self.codes, self.text) if len(self.codes) == 1 else self.text
+
 
 class Finder:
     """Objektene i et dokument, klare til å søkes i. Etter en endring leses bare det som er nytt."""
@@ -177,7 +182,8 @@ class Finder:
         return self.titles.get(name, name.capitalize())
 
     def label(self, name: str, value: str) -> str:
-        return self.codes.get(name, {}).get(value, value)
+        """Koden med navnet bak."""
+        return coded(value, self.codes.get(name, {}).get(value))
 
     def types_with(self, name: str) -> set[str]:
         return self._types.get(name, set())
@@ -214,6 +220,14 @@ class Finder:
             if found and [option.casefold() for option in found] != [typed]:
                 return tail[0].start if tail else len(text), found
         return len(text), []
+
+    def shown(self, option: str, before: str = "") -> str:
+        """Forslaget slik det skal stå i listen, med koden foran. ``before`` er teksten foran det."""
+        labels = [label for label in self.labels(self._property_before(_words(before))) if label.text == option]
+        first = next(iter(self.codes), None)
+        if len({label.codes for label in labels}) > 1:
+            labels = [label for label in labels if label.property == first]
+        return labels[0].shown if labels else option
 
     def _property_before(self, words: list[_Word]) -> str | None:
         words = words[:-1] if words and words[-1].key in OPERATORS else words
@@ -380,7 +394,7 @@ class _Parser:
             return self._property_condition(self._property())
         if label := self._label_here():
             self._at += self._starts(label)
-            return self._equal(label.property, [(label.codes, label.text)], "=", titled=False)
+            return self._equal(label.property, [(label.codes, label.shown)], "=", titled=False)
         if re.fullmatch(r"\d+", word.text):
             raise QueryError(f"Skriv «nr {word.text}» for å finne objektet med det nummeret")
         raise QueryError(f"Forstår ikke «{word.text}»")
@@ -422,17 +436,17 @@ class _Parser:
         if word.kind == "word":
             if label := self._label_here(name):
                 self._at += self._starts(label)
-                return label.codes, label.text
+                return label.codes, label.shown
             for code in codes:
                 if word.key == code.casefold():
                     self._at += 1
-                    return frozenset([code]), codes[code]
+                    return frozenset([code]), self._finder.label(name, code)
         self._at += 1
         text = word.text.strip('"')
         parts = frozenset(text.split(",")) if word.kind == "word" else frozenset([text])
         if codes and word.kind == "word" and not re.fullmatch(r"[\d,*]+", text):
             raise QueryError(f"{self._finder.title(name)} har ikke verdien «{text}»")
-        return parts, " eller ".join(codes.get(part, part) for part in text.split(",")) if codes else text
+        return parts, " eller ".join(self._finder.label(name, part) for part in text.split(",")) if codes else text
 
     def _label_here(self, name: str | None = None, ahead: int = 0) -> _Label | None:
         """Navnet på en kode som står her. Holder med de første ordene når bare ett navn begynner slik."""

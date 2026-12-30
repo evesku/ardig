@@ -123,8 +123,7 @@ def test_the_dialog_can_only_copy_when_something_is_chosen(opened):  # noqa: F81
 def test_everything_is_copied_with_one_key(opened, answers):  # noqa: F811
     fill(opened)
     write(opened, "DATAFANGSTDATO", "2.6.2020")
-    opened.editing.surface.optional.details._add("INFORMASJON")
-    write(opened, "INFORMASJON", "sjekk")
+    opened.editing.surface.optional.details.chosen.emit("INFORMASJON", "sjekk")
     click(opened, *FOREST)
     QTest.keyClick(opened.canvas, Qt.Key.Key_C, CTRL)
     assert opened.editing.copy.isChecked() and not opened.editing.copy_some.isChecked()

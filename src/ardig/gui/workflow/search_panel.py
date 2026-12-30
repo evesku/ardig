@@ -18,7 +18,7 @@ from qgis.core import (
     QgsVectorLayer,
 )
 from qgis.gui import QgsMapCanvas, QgsRubberBand
-from qgis.PyQt.QtCore import QAbstractListModel, QEvent, QModelIndex, QSize, QStringListModel, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QAbstractListModel, QEvent, QModelIndex, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QCompleter,
@@ -51,6 +51,29 @@ HINT = (
 KINDS = {"grenser": "Grense", "punkter": "Punkt"}
 
 
+class Suggestions(QAbstractListModel):
+    """Forslagene. Listen viser koden foran navnet, og navnet er det som settes inn i feltet."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._rows: list[tuple[str, str]] = []
+
+    def fill(self, rows: list[tuple[str, str]]) -> None:
+        """Det som settes inn, og det som vises."""
+        self.beginResetModel()
+        self._rows = rows
+        self.endResetModel()
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self._rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if index.isValid() and index.row() < len(self._rows):
+            text, shown = self._rows[index.row()]
+            return {Qt.ItemDataRole.EditRole: text, Qt.ItemDataRole.DisplayRole: shown}.get(role)
+        return None
+
+
 class SearchField(QLineEdit):
     """Et felt som foreslår det neste ordet. Enter går til det første treffet, og Esc tømmer feltet."""
 
@@ -61,7 +84,7 @@ class SearchField(QLineEdit):
 
     def __init__(self):
         super().__init__()
-        self._options = QStringListModel(self)
+        self._options = Suggestions(self)
         self.suggestions = QCompleter(self._options, self)
         self.suggestions.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
         self.suggestions.setWidget(self)
@@ -89,7 +112,8 @@ class SearchField(QLineEdit):
                 pass
             if not self._typed.strip():
                 self._start, options = 0, list(dict.fromkeys([*recent(), *options]))
-        self._options.setStringList(options)
+        before = self._typed[: self._start]
+        self._options.fill([(option, self.finder.shown(option, before) if self.finder else option) for option in options])
         if options:
             self._picking = False
             self.suggestions.complete()
@@ -114,7 +138,7 @@ class SearchField(QLineEdit):
         tab = event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Tab
         if tab and (popup := self.suggestions.popup()).isVisible():
             current = popup.currentIndex()
-            self._use((current if current.isValid() else self._options.index(0)).data())
+            self._use((current if current.isValid() else self._options.index(0)).data(Qt.ItemDataRole.EditRole))
             popup.hide()
             return True
         return super().event(event)
