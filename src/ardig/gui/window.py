@@ -17,6 +17,8 @@ from qgis.PyQt.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from ..extensions import load_registry
@@ -31,6 +33,7 @@ from .redrawing import Redrawing
 from .settings.docks import LEFT, RIGHT
 from .settings.module import Settings, chosen_theme
 from .settings.module_bar import ModuleBar
+from .settings.module_tools import ModuleTools
 from .theme import Theme, apply, icon, stylesheet
 from .vertices import VertexFinder
 from .view.layers import DocumentLayers, reference_system
@@ -106,12 +109,20 @@ class Window(QMainWindow):
         self.settings.extensions.close()
         self.visualisation.background.file_chosen.connect(self.digitise)
 
-        self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page)
+        self.module_tools = ModuleTools(self.modules)
+        self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page, self.module_tools)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]
         self._add_panels()
-        self.setCentralWidget(self.visualisation.maps)
+        center = QWidget()
+        column = QVBoxLayout(center)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self.module_tools)
+        column.addWidget(self.visualisation.maps, 1)
+        self.setCentralWidget(center)
+        self.module_tools.follow(center)
         commands = self.settings.shortcuts.commands.values()
         self._button_keys = show_keys(self, (command.action for command in commands))
         for label in (self.files.label, self.editing.class_label, self.view.scale):
@@ -130,6 +141,7 @@ class Window(QMainWindow):
         self._refresh()
         self.settings.panels.start()
         self._place_module_bar()
+        self.module_tools.restore()
         if errors:
             QMessageBox.warning(self, "Pluginer som ikke ble lastet", "\n".join(errors))
         self.statusBar().showMessage(START)

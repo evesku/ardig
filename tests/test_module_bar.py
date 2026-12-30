@@ -10,6 +10,7 @@ from qgis.PyQt.QtCore import Qt  # noqa: E402
 from qgis.PyQt.QtTest import QTest  # noqa: E402
 from qgis.PyQt.QtWidgets import QToolBar  # noqa: E402
 
+from ardig.gui.keys import key_text  # noqa: E402
 from ardig.gui.settings.docks import STATE, VERSION  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 
@@ -17,7 +18,7 @@ NAMES = ["Filer", "Redigering", "Kontroll", "Arbeidsflyt", "Visning", "Visualise
 
 
 def entries(window, name):
-    return window.module_bar.buttons[name].menu().actions()
+    return window.module_bar.menus[name].actions()
 
 
 def test_all_seven_modules_are_shown_to_the_left(window):
@@ -94,36 +95,90 @@ def test_the_bar_is_added_to_a_layout_from_before_it_existed(window, application
         delete_window(again)
 
 
-def test_every_module_opens_with_its_key(window, application):
+def test_a_click_opens_and_closes_the_tools_above_the_map(window, application):
+    button, tools = window.module_bar.buttons["Redigering"], window.module_tools
+    height = window.canvas.height()
+    assert not tools.isVisible() and not button.isChecked()
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    application.processEvents()
+    row = tools.rows["Redigering"]
+    assert row.isVisible() and button.isChecked() and window.canvas.height() < height
+    listed = [function.action for function in window.editing.functions if function.listed]
+    assert [tool.defaultAction() for tool in row.buttons] == listed
+    split = next(tool for tool in row.buttons if tool.defaultAction() is window.editing.split)
+    QTest.mouseClick(split, Qt.MouseButton.LeftButton)
+    assert window.canvas.mapTool() is window.editing.split_tool and button.property("active")
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    application.processEvents()
+    assert not tools.isVisible() and not button.isChecked() and window.canvas.height() == height
+
+
+@pytest.mark.parametrize("width", [1100, 1280, 1920])
+def test_every_tool_and_its_key_fits(window, application, width):
+    for name in NAMES:
+        window.module_tools.toggle(name)
+    window.resize(width, 760)
+    application.processEvents()
+    tools = window.module_tools
+    assert (window.width(), window.height()) == (width, 760) and tools.opened == NAMES
+    assert window.canvas.height() >= tools.height() > 0  # Resten kan rulles fram.
+    for row in tools.rows.values():
+        assert row.parentWidget().rect().contains(row.geometry())
+        places = [button.geometry() for button in row.buttons]
+        assert all(row.rect().contains(place) for place in places)
+        assert not any(a.intersects(b) for i, a in enumerate(places) for b in places[:i])
+        for button in row.buttons:
+            action = button.defaultAction()
+            key = next(child for child in button.children() if child.objectName() == "key")
+            assert key.text() == key_text(action) and button.rect().contains(key.geometry()), action.text()
+
+
+def test_open_modules_are_remembered_in_the_order_of_the_bar(window):
+    for name in ("Visning", "Filer", "Kontroll", "Kontroll"):
+        window.module_tools.toggle(name)
+    again = Window()
+    try:
+        assert again.module_tools.opened == ["Filer", "Visning"]
+        assert again.module_bar.buttons["Filer"].isChecked() and not again.module_bar.buttons["Kontroll"].isChecked()
+        assert again.module_tools.rows["Filer"].y() <= again.module_tools.rows["Visning"].y()
+    finally:
+        delete_window(again)
+
+
+def test_every_module_opens_with_its_key(window):
     window.canvas.setFocus()
-    buttons = list(window.module_bar.buttons.values())
-    for number, button in enumerate(buttons, 1):
+    for number, (name, button) in enumerate(window.module_bar.buttons.items(), 1):
         key = next(child for child in button.children() if child.objectName() == "key")
         assert key.isVisible() and key.text() == f"Alt+{number}" and button.rect().contains(key.geometry())
-    QTest.keyClick(window.canvas, Qt.Key.Key_5, Qt.KeyboardModifier.AltModifier)
-    menu = buttons[4].menu()
-    assert menu.isVisible() and buttons[4].isDown() and menu.activeAction() is window.view.plain
-    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
-    menu = buttons[1].menu()
-    assert menu.isVisible() and not buttons[4].menu().isVisible() and not buttons[4].isDown()
-    assert menu.activeAction() is window.editing.split  # «Angre» og «Gjør om» kan ikke brukes ennå.
-    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
-    assert not menu.isVisible() and not buttons[1].isDown()
+        code = getattr(Qt.Key, f"Key_{number}")
+        QTest.keyClick(window.canvas, code, Qt.KeyboardModifier.AltModifier)
+        assert window.module_tools.opened == [name] and button.isChecked()
+        QTest.keyClick(window.canvas, code, Qt.KeyboardModifier.AltModifier)
+        assert window.module_tools.opened == [] and not button.isChecked()
 
 
-def test_a_function_is_chosen_from_the_keyboard(window):
+def test_shortcuts_still_reach_the_map_after_a_click_in_the_tools(window):
     window.canvas.setFocus()
-    QTest.keyClick(window.canvas, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
-    menu = window.module_bar.buttons["Redigering"].menu()
-    assert menu.isVisible()
-    QTest.keyClick(menu, Qt.Key.Key_Return)
-    assert not menu.isVisible() and window.canvas.mapTool() is window.editing.split_tool
+    window.module_tools.toggle("Visning")
+    row = window.module_tools.rows["Visning"]
+    QTest.mouseClick(row.buttons[0], Qt.MouseButton.LeftButton)
+    assert window.canvas.hasFocus()
+    QTest.keySequence(window.canvas, window.editing.split.shortcut())
+    assert window.canvas.mapTool() is window.editing.split_tool
+
+
+def test_a_right_click_shows_the_menu(window):
+    button, menu = window.module_bar.buttons["Redigering"], window.module_bar.menus["Redigering"]
+    button.customContextMenuRequested.emit(button.rect().center())
+    assert menu.isVisible() and not button.isChecked()
+    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    assert not menu.isVisible() and window.module_tools.opened == ["Redigering"]
 
 
 def test_shortcuts_work_while_a_menu_is_open(window):
-    menu, settings = window.module_bar.buttons["Redigering"].menu(), window.module_bar.buttons["Innstillinger"].menu()
+    menu, settings = window.module_bar.menus["Redigering"], window.module_bar.menus["Innstillinger"]
     split, plain = window.editing.split, window.view.plain
-    window.module_bar.functions[1].action.trigger()
+    menu.popup(window.pos())
     assert menu.isVisible()
     undo = window.editing.undo_action.shortcut()
     assert not window.editing.undo_action.isEnabled()
@@ -132,7 +187,7 @@ def test_shortcuts_work_while_a_menu_is_open(window):
     QTest.keySequence(menu, split.shortcut())
     assert not menu.isVisible() and window.canvas.mapTool() is window.editing.split_tool
     # Tasten til en funksjon fra en annen modul, i en undermeny.
-    window.module_bar.functions[6].action.trigger()
+    settings.popup(window.pos())
     inner = window.settings.panels_action.menu()
     settings.setActiveAction(window.settings.panels_action)
     inner.popup(settings.pos())
