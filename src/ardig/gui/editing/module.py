@@ -33,7 +33,6 @@ from .loose_tools import BoundaryTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
 from .quick_classes import COUNT, Class, QuickClasses
-from .properties_panel import SOME_MISSING
 from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
@@ -73,6 +72,8 @@ class Editing(Module):
         for editor in (self.surface.details, self.surface.optional.details):
             editor.chosen.connect(self._change_detail)
             editor.left.connect(self.canvas.setFocus)
+        self.surface.others.chosen.connect(self._change_other)
+        self.surface.others.left.connect(self.canvas.setFocus)
         FieldKey(self.surface.text, self.write)
         self.registration = RegistrationPanel()
         self.registration_fold = Fold("Registrering", self.registration)
@@ -769,33 +770,53 @@ class Editing(Module):
         if self._editing:
             menu |= self.surface.editor.choices.keys()
             menu |= {self._free_text.property} if self._free_text else set()
-        found = [other_properties(group, specification, menu) for group in groups]
-        rows = {}
-        for name in dict.fromkeys(name for each in found for name in each):
-            texts = {each.get(name) for each in found}
-            rows[name] = SOME_MISSING if None in texts else texts.pop() if len(texts) == 1 else "Flere verdier"
         which = f" i .{groups[0].name} {groups[0].serial}" if len(groups) == 1 else ""
-        self.surface.others.show_rows(f"Andre egenskaper{which}", rows)
+        self.surface.others.edit(
+            f"Andre egenskaper{which}",
+            specification.codes if specification else {},
+            tuple(group.serial for group in groups),
+            [other_properties(group, menu) for group in groups],
+        )
+
+    def _change_other(self, name: str, text: str) -> None:
+        """Gi det som er valgt en ny verdi for en egenskap som ikke er i menyen."""
+        specification, value = self.session.specification, text.strip()
+        groups = [group for group in self._in_menu if name in other_properties(group, ())]
+        codes = specification.codes.get(leaf(name.partition("#")[0]), {}) if specification else {}
+        if self._run_detail("rediger", groups, name, value, coded(value, codes.get(value))):
+            if name == "OBJTYPE" and specification and value not in specification.required:
+                shown = self.parent().statusBar().currentMessage()
+                self.workspace.message.emit(f"{shown}. {specification.name} har ingen regler for {value}")
 
     def _change_detail(self, name: str, text: str) -> None:
         """Gi det som er valgt en ny verdi for én av egenskapene under klassen."""
-        groups, before = self._in_menu, self.session.document
         specification = self.session.specification
         try:
             value = parsed(specification, name, text)
-            self.session.run("påkrevd", {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
-        except FAILURES as error:
+        except SosiError as error:
             self._show_details()
             self.workspace.message.emit(f"Ikke endret. {reason(error)}")
             return
+        said = coded(value, specification.codes[leaf(name)][value]) if kind_of(specification, name) == CODE else text.strip()
+        self._run_detail("påkrevd", self._in_menu, name, value, said)
+
+    def _run_detail(self, tool: str, groups: list[Group], name: str, value: str, said: str) -> bool:
+        """Sett én egenskap med verktøyet, og si hva som er endret. False når ingenting ble det."""
+        before = self.session.document
+        try:
+            self.session.run(tool, {"objekt": [group.serial for group in groups], "sett": [f"{name}={value}"]})
+        except FAILURES as error:
+            self._show_details()
+            self.workspace.message.emit(f"Ikke endret. {reason(error)}")
+            return False
         if self.session.document is before:
             self._show_details()
-            return
+            return False
         self.workspace.edited.emit(before)
         kind = "Grense" if self.workspace.curve is not None else "Flate" if groups[0].name == "FLATE" else "Punkt"
         which = f"{kind} {groups[0].serial}" if len(groups) == 1 else f"{len(groups)} {'flater' if kind == 'Flate' else 'punkt'}"
-        said = coded(value, specification.codes[leaf(name)][value]) if kind_of(specification, name) == CODE else text.strip()
-        self.workspace.message.emit(f"{which} er endret: {leaf(name).capitalize()} {said or 'er fjernet'}")
+        self.workspace.message.emit(f"{which} er endret: {leaf(name).replace('#', ' ').capitalize()} {said or 'er fjernet'}")
+        return True
 
     def change_properties(self, values: list[dict[str, str]], indexes: list[int] | None = None) -> None:
         """Gi hver flate sine nye verdier, i ett steg som kan angres. Uten ``indexes`` gjelder det de valgte."""

@@ -133,6 +133,7 @@ class SurfacePanel(QWidget):
         """Skriv det brukeren holder på med i feltene."""
         self.details.commit()
         self.optional.commit()
+        self.others.commit()
 
     def show_surface(
         self,

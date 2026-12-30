@@ -9,10 +9,11 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime
+from typing import NamedTuple
 
 from .properties import _place_after, _quoted
-from .rules import Specification, coded, object_value
-from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, unquote
+from .rules import Specification, object_value
+from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote, unquote
 
 NUMBER, DATE, CODE, TEXT = "tall", "dato", "kode", "tekst"
 LONGEST = 255
@@ -47,34 +48,112 @@ def detail(group: Group, path: str) -> str:
     return group.text[values[0].start : values[-1].end] if values else ""
 
 
-def other_properties(group: Group, specification: Specification | None, menu: Iterable[str]) -> dict[str, str]:
-    """Egenskapene i filen som ikke er i menyen, i samme rekkefølge som der og med navnet på kodene.
+class _Row(NamedTuple):
+    key: str
+    """Stien til egenskapen, med nummer bak når den står flere ganger: ``INFORMASJON#2``."""
+    above: Token | None
+    """Egenskapen den ligger under."""
+    name: Token
+    values: list[Token]
+
+
+def other_properties(group: Group, menu: Iterable[str]) -> dict[str, str]:
+    """Egenskapene i filen som ikke er i menyen, i samme rekkefølge som der.
 
     En egenskap i ``menu`` er likevel med når den står flere ganger, for da viser ikke
     menyen den. Geometrien, altså ..REF og koordinatene, er ikke med.
     """
-    found: dict[str, list[str]] = {}
-    path: list[str] = []
-    rows: list[tuple[str, list[str]]] = []
+    rows, menu = _rows(group), set(menu)
+    several = {row.key.partition("#")[0] for row in rows if "#" in row.key}
+    return {row.key: _plain(row.values) for row in rows if row.key.partition("#")[0] not in menu - several}
+
+
+def edit_properties(document: Document, serials: Iterable[int], values: Mapping[str, str]) -> Document:
+    """Gi egenskaper som står i filen nye verdier, med nøklene fra ``other_properties``. Dokumentet inn endres aldri.
+
+    Verdien skrives som den er, uten kontroll. En egenskap uten tekst fjernes. Objekter
+    som ikke har egenskapen, er urørt, men minst ett av dem må ha den.
+    """
+    wanted = set(serials)
+    if missing := sorted(wanted - document.by_serial.keys()):
+        raise SosiError(f"Objekt {missing[0]} finnes ikke")
+    result = document
+    for key, text in values.items():
+        key, text, texts, found = key.upper(), text.strip(), {}, False
+        if key == "OBJTYPE" and not text:
+            raise SosiError("OBJTYPE kan ikke være tom")
+        for index, group in enumerate(result.groups):
+            row = next((row for row in _rows(group) if row.key == key), None) if group.serial in wanted else None
+            if row:
+                found = True
+                if text != _plain(row.values):
+                    texts[index] = _with_text(result, group, row, text) if text else _without_row(group, row)
+        if not found:
+            raise SosiError(f"Ingen av objektene har egenskapen {key}")
+        if texts:
+            result = result.rewrite(texts)
+    if result is not document:
+        _keep_geometry(document, result)
+    return result
+
+
+def _rows(group: Group) -> list[_Row]:
+    """Egenskapene til objektet, uten geometrien. En som bare samler andre under seg, er ikke med."""
+    path: list[Token] = []
+    rows: list[_Row] = []
+    count: dict[str, int] = {}
+    parents: set[Token] = set()
     inside = False
     for token in group.tokens[1:]:
         if token.kind == "name":
             if token.level <= 2:
                 inside = token.name in COORDINATE_NAMES or token.name == "REF"
-            path = [*path[: token.level - 2], token.name]
+            path = [*path[: token.level - 2], token]
             if not inside:
-                rows.append((".".join(path), []))
+                key = ".".join(part.name for part in path)
+                count[key] = count.get(key, 0) + 1
+                above = path[-2] if len(path) > 1 else None
+                parents |= {above} if above else set()
+                rows.append(_Row(key if count[key] == 1 else f"{key}#{count[key]}", above, token, []))
         elif not inside and rows:
-            rows[-1][1].append(unquote(token.text))
-    parents = {name.rpartition(".")[0] for name, _ in rows}
-    for name, values in rows:
-        # ..KVALITET har bare underegenskaper, og de står for seg.
-        if values or name not in parents:
-            codes = specification.codes.get(leaf(name), {}) if specification else {}
-            text = coded(values[0], codes.get(values[0])) if len(values) == 1 else " ".join(values)
-            found.setdefault(name, []).append(text)
-    shown = set(menu)
-    return {name: ", ".join(texts) for name, texts in found.items() if name not in shown or len(texts) > 1}
+            rows[-1].values.append(token)
+    return [row for row in rows if row.values or row.name not in parents]
+
+
+def _plain(values: list[Token]) -> str:
+    """Én verdi uten anførselstegn. Flere på samme egenskap står som i filen."""
+    return unquote(values[0].text) if len(values) == 1 else " ".join(token.text for token in values)
+
+
+def _with_text(document: Document, group: Group, row: _Row, text: str) -> str:
+    old = group.text
+    # Bare en egenskap som har flere verdier fra før, som ..KVALITET dig 200 0, deles ved mellomrom.
+    parts = re.findall(r'"(?:[^"]|"")*"|\S+', text) if len(row.values) > 1 else [quote(text)]
+    value = " ".join(_quoted(document, row.name.name, unquote(part)) for part in parts)
+    start, end = (row.values[0].start, row.values[-1].end) if row.values else (row.name.end, row.name.end)
+    return f"{old[:start]}{'' if row.values else ' '}{value}{old[end:]}"
+
+
+def _without_row(group: Group, row: _Row) -> str:
+    """Er den alene under en annen egenskap, fjernes den også."""
+    tokens, first = group.tokens, row.name
+    if row.above and not any(other.above == row.above for other in _rows(group) if other.key != row.key):
+        at = tokens.index(row.above)
+        first = row.above if tokens[at + 1] == row.name else first
+    return _cut(group.text, first.start, row.values[-1].end)
+
+
+def _cut(text: str, start: int, end: int) -> str:
+    # Linjeskiftet hører til egenskapen, men ikke en kommentar etter den.
+    blank = re.match(r"[ \t]*\r?\n", text[end:])
+    return text[:start] + text[end + (blank.end() if blank else 0) :]
+
+
+def _keep_geometry(before: Document, after: Document) -> None:
+    """Egenskaper påvirker ikke geometrien, så kontrollen av flatene gjelder fortsatt."""
+    after.known_problems = dict(before.known_problems)
+    if "surfaces_by_curve" in before.__dict__:
+        after.surfaces_by_curve = before.surfaces_by_curve
 
 
 def shown(kind: str, value: str) -> str:
@@ -145,10 +224,7 @@ def set_details(
         if texts:
             result = result.rewrite(texts)
     if result is not document:
-        # Egenskaper påvirker ikke geometrien, så kontrollen av flatene gjelder fortsatt.
-        result.known_problems = dict(document.known_problems)
-        if "surfaces_by_curve" in document.__dict__:
-            result.surfaces_by_curve = document.surfaces_by_curve
+        _keep_geometry(document, result)
     return result
 
 
@@ -198,7 +274,4 @@ def _with_detail(document: Document, group: Group, path: str, value: str, before
 
 def _without_detail(group: Group, path: str) -> str:
     _, row, values = _find(group, path)
-    old, end = group.text, values[-1].end
-    # Linjeskiftet hører til egenskapen, men ikke en kommentar etter den.
-    blank = re.match(r"[ \t]*\r?\n", old[end:])
-    return old[: row.start] + old[end + (blank.end() if blank else 0) :]
+    return _cut(group.text, row.start, values[-1].end)

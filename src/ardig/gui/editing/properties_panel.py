@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import QGridLayout, QLabel, QLineEdit, QToolButton, QVB
 
 from ...details import CODE, DATE, LONGEST, NUMBER, TEXT, kind_of, leaf, shown
 from ...rules import AllowedCombinations, Specification, coded
-from ..common import Choice, ElidedLabel, frame_missing
+from ..common import Choice, frame_missing
 
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
 DETAIL_TITLES = {
@@ -28,7 +28,7 @@ DETAIL_TITLES = {
     "VERIFISERINGSDATO": "Verifisert",
     "DATAFANGSTMETODE": "Målemetode",
 }
-DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT, PLAIN_HEIGHT = 31, 18, 18, 20
+DETAIL_HEIGHT, ADD_HEIGHT, HEADING_HEIGHT = 31, 18, 18
 LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
 MISSING, SOME_MISSING, OPTIONAL = "Mangler", "Mangler på noen", "Valgfri"
@@ -371,7 +371,11 @@ class OptionalEditor(QWidget):
 
 
 class OtherProperties(QWidget):
-    """Resten av egenskapene i filen, som ikke kan endres i menyen. Ingen egenskap skal være skjult."""
+    """Resten av egenskapene i filen, som sjelden trenger å endres. Alt kan endres, og ingenting er skjult."""
+
+    chosen = pyqtSignal(str, str)
+    """Nøkkelen til egenskapen, og den nye verdien. Tom tekst fjerner den."""
+    left = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -379,40 +383,80 @@ class OtherProperties(QWidget):
         self._heading.setObjectName("optional")
         self._heading.setIndent(0)
         self._heading.setFixedHeight(HEADING_HEIGHT)
-        self.rows: dict[str, str] = {}
+        self._shown: tuple[object, tuple[str, ...]] = (None, ())
+        self.fields: dict[str, Choice | TextField] = {}
         self._grid = QGridLayout()
-        self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(8)
-        self._grid.setVerticalSpacing(0)
+        self._grid.setVerticalSpacing(6)
         self._grid.setColumnStretch(1, 1)
+        self._grid.setColumnMinimumWidth(0, LABEL_WIDTH)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         layout.addWidget(self._heading)
         layout.addLayout(self._grid)
 
-    def show_rows(self, title: str, rows: Mapping[str, str]) -> None:
+    def edit(self, title: str, codes: Mapping[str, Mapping[str, str]], key: object, found: list[dict[str, str]]) -> None:
+        """Vis egenskapene til hvert av objektene. ``key`` sier hvilke objekter det er."""
         self._heading.setText(title)
-        if rows == self.rows:
-            return
-        self.rows = dict(rows)
+        names = tuple(dict.fromkeys(name for each in found for name in each))
+        if (codes, names) != self._shown:
+            self._build(codes, names)
+        for name, field in self.fields.items():
+            texts = [each.get(name, "") for each in found]
+            some = SOME_MISSING if any(name not in each for each in found) else "Flere verdier"
+            if isinstance(field, TextField):
+                field.show_texts(key, texts, "Uten verdi")
+                if len(set(texts)) > 1:
+                    field.setPlaceholderText(some)
+                field.setToolTip("\n".join(filter(None, (name, field.text()))))
+            else:
+                value = texts[0] if len(set(texts)) == 1 else None
+                field.setCurrentIndex(-1 if value is None else field.findData(value))
+                field.setPlaceholderText(some if value is None else f"{value} (ikke i kodelisten)" if value else "Uten verdi")
+
+    def _build(self, codes: Mapping[str, Mapping[str, str]], names: tuple[str, ...]) -> None:
+        self._shown = codes, names
         while item := self._grid.takeAt(0):
             item.widget().hide()
             item.widget().deleteLater()
-        for row, (path, text) in enumerate(rows.items()):
-            name, value = QLabel(leaf(path).capitalize()), ElidedLabel(text)
-            name.setObjectName("muted")
-            name.setToolTip(path)
-            value.setToolTip(text)
-            for column, label in enumerate((name, value)):
-                label.setFixedHeight(PLAIN_HEIGHT)
-                self._grid.addWidget(label, row, column)
+        self.fields = {}
+        for row, name in enumerate(names):
+            plain = leaf(name.partition("#")[0])
+            label = QLabel(leaf(name).replace("#", " ").capitalize())
+            label.setObjectName("muted")
+            label.setToolTip(name)
+            if plain in codes:
+                field = Choice()
+                field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                for code, text in codes[plain].items():
+                    field.addItem(coded(code, text), code)
+                field.view().setMinimumWidth(field.view().sizeHintForColumn(0) + 24)
+                field.activated.connect(lambda _index, name=name, field=field: self.chosen.emit(name, field.currentData()))
+            else:
+                field = TextField()
+                field.written.connect(partial(self._written, name, field))
+                field.left.connect(self.left)
+            field.setMinimumWidth(60)
+            label.setBuddy(field)
+            self._grid.addWidget(label, row, 0)
+            self._grid.addWidget(field, row, 1)
+            self.fields[name] = field
+
+    def _written(self, name: str, field: TextField, text: str) -> None:
+        # Et felt med ulike verdier er tomt, så det betyr ikke at de skal fjernes.
+        if text.strip() or field.old:
+            self.chosen.emit(name, text)
 
     @property
     def used(self) -> bool:
-        return bool(self.rows)
+        return bool(self.fields)
 
     @property
     def room(self) -> int:
         """Høyden delen trenger, med luften over."""
-        return HEADING_HEIGHT + 14 + PLAIN_HEIGHT * len(self.rows) if self.rows else 0
+        return HEADING_HEIGHT + 8 + DETAIL_HEIGHT * len(self.fields) if self.fields else 0
+
+    def commit(self) -> None:
+        for field in list(self.fields.values()):
+            if isinstance(field, TextField):
+                field.commit()

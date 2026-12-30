@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from loose_data import FRAME, curve, document, point
 
-from ardig.details import detail, other_properties, set_details, shown
+from ardig.details import detail, edit_properties, other_properties, set_details, shown
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
 from ardig.rules import SpecError, load_specification, parse_specification
@@ -120,14 +120,44 @@ def test_nothing_in_the_file_is_left_out():
         "..SYNBARHET 0\n..KVALITET dig 200\n..NOE\n"
     )
     group = document(FRAME, curve(2, (0, 10000), (10000, 10000), extra=extra)).by_serial[2]
-    found = other_properties(group, SPECIFICATION, ["OPPHAV", "INFORMASJON", "OBJTYPE"])
+    found = other_properties(group, ["OPPHAV", "INFORMASJON", "OBJTYPE"])
     assert found == {
         "IDENT.LOKALID": "a-1",
         "IDENT.NAVNEROM": "b",
         "LTEMA": "4011",
-        "INFORMASJON": "en, to",  # menyen kan ikke vise en som står flere ganger
-        "SYNBARHET": "0 (Fullt ut synlig)",
+        "INFORMASJON": "en",  # menyen kan ikke vise en som står flere ganger
+        "INFORMASJON#2": "to",
+        "SYNBARHET": "0",
         "KVALITET": "dig 200",
         "NOE": "",
     }
-    assert other_properties(group, None, [])["OPPHAV"] == "jm"
+    assert other_properties(group, [])["OPPHAV"] == "jm"
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n"])
+def test_everything_in_the_file_can_be_edited(eol):
+    extra = (
+        "..IDENT\n...LOKALID a-1\n..INFORMASJON en\n..INFORMASJON to ! merknad\n..KVALITET dig 200\n..NOE\n"
+    )
+    old = Document(document(FRAME, curve(2, (0, 10000), (10000, 10000), extra=extra)).text.replace("\n", eol))
+
+    def edited(**values):
+        new = edit_properties(old, [2], {name.replace("__", "#").replace("_", "."): text for name, text in values.items()})
+        assert Document(new.text).text == new.text and new.by_serial[1] == old.by_serial[1]
+        assert new.by_serial[2].coordinates == old.by_serial[2].coordinates
+        return new.by_serial[2].text.replace("\r\n", "\n")
+
+    before = old.by_serial[2].text.replace("\r\n", "\n")
+    assert edited(OBJTYPE="KantUtsnitt") == before.replace("ArealressursGrense", "KantUtsnitt")
+    assert edited(IDENT_LOKALID="b 2") == before.replace("a-1", '"b 2"')
+    assert edited(INFORMASJON__2="tre") == before.replace("to !", "tre !")
+    assert edited(KVALITET="fot 10 0") == before.replace("dig 200", "fot 10 0")
+    assert edited(NOE="x") == before.replace("..NOE", "..NOE x")
+    assert edited(INFORMASJON="") == before.replace("..INFORMASJON en\n", "")
+    assert edited(IDENT_LOKALID="") == before.replace("..IDENT\n...LOKALID a-1\n", "")
+    assert edit_properties(old, [2], {"KVALITET": "dig 200"}) is old
+    for values, problem in (({"OBJTYPE": " "}, "kan ikke være tom"), ({"REF": "1"}, "Ingen av"), ({"NØ": "1"}, "Ingen av")):
+        with pytest.raises(SosiError, match=problem):
+            edit_properties(old, [2], values)
+    with pytest.raises(SosiError, match="linjeskift"):
+        edit_properties(old, [2], {"NOE": "a\n.SLUTT"})

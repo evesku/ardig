@@ -235,17 +235,44 @@ def test_class_that_is_missing_can_be_filled_in(window):
     assert values(window, 5, "ARTRESLAG") == [] and red(choices["ARTRESLAG"])
 
 
-def test_the_rest_of_the_file_is_shown_under_the_menu(window, only_areas):  # noqa: F811
+def test_the_rest_of_the_file_is_edited_under_the_menu(window, only_areas):  # noqa: F811
     text = only_areas.read_text(encoding="utf-8")
-    only_areas.write_text(text.replace("..ARTYPE 21\n", "..LTEMA 4011\n..ARTYPE 21\n", 1), encoding="utf-8")
+    only_areas.write_text(text.replace("..ARTYPE 21\n", "..LTEMA 4011\n..SYNBARHET 0\n..ARTYPE 21\n", 1), encoding="utf-8")
     assert window.open(only_areas)
+    window.activateWindow()
     others = window.editing.surface.others
+
+    def put(name, text):
+        others.fields[name].setFocus()
+        others.fields[name].selectAll()
+        QTest.keyClick(others.fields[name], Qt.Key.Key_Delete)
+        QTest.keyClicks(others.fields[name], text)
+        QTest.keyClick(others.fields[name], Qt.Key.Key_Return)
+
     click(window, *FIELD)
-    assert others.isVisible() and others.rows == {"OBJTYPE": "ArealressursFlate", "LTEMA": "4011"}
+    assert others.isVisible() and list(others.fields) == ["OBJTYPE", "LTEMA", "SYNBARHET"]
     assert others._heading.text() == "Andre egenskaper i .FLATE 5"
+    assert others.fields["SYNBARHET"].currentText() == "0 (Fullt ut synlig)"
+    put("LTEMA", "4012")
+    assert values(window, 5, "LTEMA") == ["4012"] and message(window) == "Flate 5 er endret: Ltema 4012"
+    window.editing.undo()
+    assert values(window, 5, "LTEMA") == ["4011"] and others.fields["LTEMA"].text() == "4011"
+
     click(window, *FOREST, Qt.KeyboardModifier.ShiftModifier)
-    assert others.rows["OBJTYPE"] == "ArealressursFlate" and others.rows["LTEMA"] == "Mangler på noen"
+    assert others.fields["LTEMA"].placeholderText() == "Mangler på noen"
+    put("LTEMA", "")  # tømmer ikke noe når verdiene er ulike
+    assert values(window, 5, "LTEMA") == ["4011"]
+    put("LTEMA", "4013")
+    assert values(window, 5, "LTEMA") == ["4013"] and message(window) == "Flate 5 er endret: Ltema 4013"
+
+    click(window, *FIELD)
+    put("LTEMA", "")
+    assert "LTEMA" not in others.fields and values(window, 5, "LTEMA") == []
+    put("OBJTYPE", "Annet")
+    assert values(window, 5, "OBJTYPE") == ["Annet"] and "har ingen regler for Annet" in message(window)
+    assert {"ARTYPE", "ARGRUNNF"} <= others.fields.keys()  # fortsatt med når reglene ikke gjelder
+
     click(window, *LINE)
-    assert others.isVisible() and "OBJTYPE" in others.rows and "LTEMA" not in others.rows
+    assert others.isVisible() and "OBJTYPE" in others.fields
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
     assert not others.isVisible()

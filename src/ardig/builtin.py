@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
 from .extensions import Parameter, Registry, Tool, ToolResult
-from .details import set_details
+from .details import edit_properties, set_details
 from .form import dissolve_surfaces, form_surfaces
 from .island import add_surface
 from .loose import add_boundary, add_point, delete_objects, move_area_point
@@ -81,6 +81,17 @@ def register(registry: Registry) -> None:
                 Parameter("sett", str, "nye verdier", count=None, labels=("NAVN=VERDI",)),
             ),
             uses_specification=True,
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "rediger",
+            "endre eller fjern en hvilken som helst egenskap som står i filen",
+            write_properties,
+            (
+                Parameter("objekt", int, "serienumrene til objektene", count=None),
+                Parameter("sett", str, "nye verdier, tomt for å fjerne", count=None, labels=("NAVN=VERDI",)),
+            ),
         )
     )
     registry.add_tool(
@@ -225,6 +236,11 @@ def write_details(
     if not specification or not specification.required:
         raise SosiError("Krever en spesifikasjon med påkrevde egenskaper")
     return ToolResult(set_details(document, objekt, _values(sett), specification))
+
+
+def write_properties(document: Document, objekt: list[int], sett: list[str]) -> ToolResult:
+    """Som ``write_details``, men for alt som står i filen, og uten å kontrollere verdien."""
+    return ToolResult(edit_properties(document, objekt, _values(sett)))
 
 
 def split(
