@@ -52,6 +52,11 @@ class Worklist:
         return self._items[serial]
 
     @property
+    def order(self) -> list[int]:
+        """Serienumrene i den rekkefølgen listen gås gjennom."""
+        return self._order
+
+    @property
     def position(self) -> int | None:
         """Nummeret i rekkefølgen, fra 1. None før brukeren har begynt, eller når objektet har gått ut."""
         serial = self._resume if self.current is None else self.current

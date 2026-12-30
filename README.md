@@ -189,6 +189,9 @@ Linjen under feltet viser hvordan søket ble forstått. Du kan bruke navnene på
 - **Mellomrom** går til den neste, og **Shift+Mellomrom** til den forrige. Etter den siste kommer den første.
 - **Z** godkjenner det du er på, eller fjerner godkjenningen. Kartet blir stående. Det er frivillig å bruke, og mellomrom hopper over det som er godkjent. Har du valgt flere flater i listen, gjelder det alle.
 - Knappene i panelet gjør det samme. Der kan du også begynne på nytt.
+- Under knappene står objektene i listen, med hake ved de godkjente. Klikk på et for å gå dit.
+
+De godkjente merkes også i kartet: flater med tynn grønn skravur, punkter med en grønn hake ved siden av, og grenser i listen med en grønn strek. **Shift+Z** («Godkjente i kartet» under Arbeidsflyt) slår merkingen av og på. «Bare grenser» skjuler den.
 
 «Jordbruksarealer» er et ferdig søk etter arealtype 21, 22 og 23. Knappen ligger i søket når feltet er tomt, og i fanen «Arbeidsliste» til du har laget en liste. Der lager den listen med en gang. Søket står under `arbeidsliste` i spesifikasjonen.
 

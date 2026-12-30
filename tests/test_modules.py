@@ -21,7 +21,7 @@ MODULES = {
         gui.editing.quick_classes gui.editing.redraw_tool gui.editing.registration_panel gui.editing.split_tool
         gui.editing.surface_panel""",
     "kontroll": """gui.control.__init__ gui.control.module gui.control.remarks_panel gui.control.topology_panel""",
-    "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.module
+    "arbeidsflyt": """query scan worklist gui.workflow.__init__ gui.workflow.approved_layers gui.workflow.module
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
     "visning": """gui.view.__init__ gui.view.module""",
     "visualisering": """gui.visualisation.__init__ gui.visualisation.background gui.visualisation.compare_panel
