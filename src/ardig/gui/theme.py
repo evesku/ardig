@@ -281,6 +281,9 @@ def stylesheet(t: Theme) -> str:
     #legendbox QListWidget {{ background: transparent; border: 0; outline: 0; }}
     #legendbox QListWidget::item {{ padding: 2px 0; color: {t.text}; }}
 
+    #layersign {{ background: {t.warning_soft}; border: 2px solid {t.warning}; border-radius: 8px; }}
+    #layersign QLabel {{ color: {t.warning}; }}
+
     QStatusBar {{ background: {t.panel}; color: {t.muted}; border-top: 1px solid {t.line}; }}
     QStatusBar::item {{ border: 0; }}
     QStatusBar QLabel {{ color: {t.muted}; padding: 3px 10px; }}

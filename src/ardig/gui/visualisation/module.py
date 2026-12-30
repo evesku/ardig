@@ -22,7 +22,8 @@ from .background import KEYS, BackgroundPanel
 from .compare_panel import ComparePanel
 from .relief_panel import ReliefPanel
 from .street_view import StreetView
-from .support import LayerBox, SupportBox, Words
+from .layer_mode import LayerModeEnd
+from .support import LayerBox, LayerSign, SupportBox, Words
 
 SUPPORT_INFO = "ardig/stottelag_under_pekeren"
 SUPPORT_WAIT = 80
@@ -56,6 +57,9 @@ class Visualisation(Module):
         self.pages.append(Page("kartlag", "Kartlag", self.background))
 
         self.layer_box = LayerBox(self.canvas)
+        self.layer_sign = LayerSign(self.canvas)
+        self._mode_end = LayerModeEnd(self.pick_layers, self)
+        self._mode_end.other_used.connect(self._end_layer_keys)
         self.support_box = SupportBox(self.canvas)
         self._support_timer = QTimer(self)
         self._support_timer.setSingleShot(True)
@@ -209,6 +213,9 @@ class Visualisation(Module):
         self.support_box.show_found(())
         self.pick_layers.setChecked(False)
         self.workspace.layer_keys = False
+        self._mode_end.watch(False)
+        self.layer_box.hide()
+        self.layer_sign.hide()
 
     def cleared(self) -> None:
         for action, turn in ((self.compare_action, self._compare_changed), (self.relief_action, self._relief_changed)):
@@ -227,7 +234,7 @@ class Visualisation(Module):
     def eventFilter(self, watched, event) -> bool:
         if watched is self.canvas and event.type() == QEvent.Type.Resize:
             self.support_box.place()
-            self.layer_box.place()
+            self._place_layer_keys()
         return False
 
     # Bildene ved siden av
@@ -272,6 +279,7 @@ class Visualisation(Module):
     def _layer_keys_changed(self) -> None:
         """La talltastene gjelde kartlagene, eller hurtigklassene igjen."""
         on = self.workspace.layer_keys = self.pick_layers.isChecked()
+        self._mode_end.watch(on)
         self.workspace.actions_outdated.emit()
         self._show_layer_keys()
         self.workspace.message.emit("Talltastene slår kartlag av og på" if on else "Talltastene setter klassen igjen")
@@ -283,9 +291,20 @@ class Visualisation(Module):
     def _show_layer_keys(self) -> None:
         if self.session and self.workspace.layer_keys:
             key = self.pick_layers.shortcut().toString()
-            self.layer_box.show_rows(self.background.rows[:KEYS], key)
+            self.layer_box.show_rows(self.background.rows[:KEYS])
+            self.layer_sign.show_key(key)
+            self._place_layer_keys()
         else:
             self.layer_box.hide()
+            self.layer_sign.hide()
+
+    def _place_layer_keys(self) -> None:
+        """Merket øverst midt i kartet, og listen til høyre. I et smalt kart må listen ligge under merket."""
+        self.layer_sign.place()
+        self.layer_box.place()
+        sign = self.layer_sign.geometry()
+        if not self.layer_sign.isHidden() and sign.intersects(self.layer_box.geometry()):
+            self.layer_box.move(self.layer_box.x(), sign.bottom() + sign.top())
 
     def _toggle_layer(self, row: int, _checked: bool = False) -> None:
         if not self.background.toggle(row):

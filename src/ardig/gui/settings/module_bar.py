@@ -9,11 +9,10 @@ from qgis.PyQt.QtCore import QEvent, QPoint, QSize, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QMenu, QSizePolicy, QToolBar, QToolButton, QWidget
 
-from ..keys import KeyLabel
+from ..keys import KeyLabel, pressed
 from ..module import Function, Module
 from ..theme import Theme, icon
 from .module_tools import ModuleTools
-from .shortcuts import pressed
 
 
 MENU_KEYS = {
