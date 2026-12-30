@@ -54,6 +54,8 @@ class MoveTool(QgsMapTool):
         self.locked = False
         """Om bare kartet kan flyttes, fordi filen er skjult."""
         self._grabbed: tuple[int, int] | None = None
+        self._target_ne: tuple[int, int] | None = None
+        """Punktet på en annen grense som det dratte punktet er festet til."""
         self._panning = False
         self._moving = False
         """Om musen har gått langt nok til at det ikke er et klikk."""
@@ -119,12 +121,13 @@ class MoveTool(QgsMapTool):
             return
         action, values = self._action, self._values(event)
         self.cancel()
+        dropped = self._map_point(self._target_ne) if self._target_ne else event.mapPoint()
         try:
             result = self._session.run(action, values)
         except FAILURES as error:
             self.message.emit(f"Ikke flyttet. {reason(error)}")
         else:
-            self.dropped = event.mapPoint()
+            self.dropped = dropped
             self.moved.emit(result)
 
     def _key_pressed(self, event) -> None:
@@ -207,13 +210,44 @@ class MoveTool(QgsMapTool):
         else:
             color = ALLOWED
             self.message.emit(self._describe(result))
-        self._draw(event.mapPoint(), color)
+        target = self._target_ne
+        self._draw(self._map_point(target) if target else event.mapPoint(), color)
+        self._marker.setIconType(
+            QgsVertexMarker.IconType.ICON_BOX if target else QgsVertexMarker.IconType.ICON_CIRCLE
+        )
 
     def _values(self, event: QgsMapMouseEvent) -> dict:
         serial, index = self._grabbed
         point = event.mapPoint()
+        self._target_ne = self._snap(point)
+        if self._target_ne:
+            # Nøyaktig samme sted i filen, ikke et avrundet sted like ved.
+            til = list(self._session.document.to_world(self._target_ne))
+        else:
+            til = [Decimal(repr(point.y())), Decimal(repr(point.x()))]
         what = {"punkt": serial} if self._grabbed_point else {"kurve": serial, "punkt": index + 1}
-        return {**what, "til": [Decimal(repr(point.y())), Decimal(repr(point.x()))]}
+        return {**what, "til": til}
+
+    def _snap(self, place: QgsPointXY) -> tuple[int, int] | None:
+        """Punktet på en annen grense som det dratte punktet skal knyttes til, om noen er nær nok."""
+        document = self._session.document
+        if document.by_serial[self._grabbed[0]].name not in CURVES:
+            return None
+        moving, blocked = set(), {self._old}
+        for number in document.groups_at(self._old):
+            curve = document.groups[number]
+            if curve.name not in CURVES:
+                continue
+            moving.add(number)
+            # Nabopunktene på grensen selv ville gitt to like punkt etter hverandre.
+            for a, b in zip(curve.coordinates, curve.coordinates[1:]):
+                if self._old in (a, b):
+                    blocked.update((a, b))
+        found = self._finder.nearest(
+            place.y(), place.x(), REACH * self.canvas().mapUnitsPerPixel(),
+            lambda number, ne: number not in moving and ne not in blocked,
+        )
+        return document.by_serial[found[0]].coordinates[found[1]] if found else None
 
     def _draw(self, to: QgsPointXY, color: QColor) -> None:
         """Vis hvor linjene vil gå på alle kurvene som følger med."""

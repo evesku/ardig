@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from math import floor, hypot
 
 from ..sosi import Document
@@ -36,8 +36,13 @@ class VertexFinder:
     def world(self, ne: tuple[int, int]) -> tuple[float, float]:
         return self._origin[0] + ne[0] * self._scale, self._origin[1] + ne[1] * self._scale
 
-    def nearest(self, n: float, e: float, reach: float) -> tuple[int, int] | None:
-        """Serienummeret til kurven og punktnummeret fra 0, eller None utenfor ``reach``."""
+    def nearest(
+        self, n: float, e: float, reach: float, allow: Callable[[int, tuple[int, int]], bool] | None = None
+    ) -> tuple[int, int] | None:
+        """Serienummeret til kurven og punktnummeret fra 0, eller None utenfor ``reach``.
+
+        Med ``allow`` telles bare punktene den sier ja til, gitt gruppenummeret til kurven og stedet.
+        """
         low, high = self._cell(n - reach, e - reach), self._cell(n + reach, e + reach)
         curves: set[int] = set()
         for row in range(low[0], high[0] + 1):
@@ -49,7 +54,7 @@ class VertexFinder:
             for i, ne in enumerate(group.coordinates):
                 pn, pe = self.world(ne)
                 distance = hypot(pn - n, pe - e)
-                if distance < best:
+                if distance < best and (allow is None or allow(index, ne)):
                     best, found = distance, (group.serial, i)
         return found
 
