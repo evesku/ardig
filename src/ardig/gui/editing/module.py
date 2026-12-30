@@ -23,7 +23,7 @@ from ...sosi import Document, Group, SosiError
 from ...topology import CURVES, is_area_point, is_point, surface_area
 from ..common import REACH, reason
 from ..keys import FieldKey, KeyLine
-from ..module import Module, Page
+from ..module import Function, Module, Page
 from ..theme import Theme, icon
 from ..view.panels import PROPERTIES
 from ..view.style import area_text
@@ -31,7 +31,7 @@ from ..workspace import Workspace
 from .copy_tool import CopyDialog, CopyTool, group_name
 from .island_tool import IslandTool
 from .line_tool import LineTool, SurfaceTool
-from .loose_tools import BoundaryTool, PointTool
+from .loose_tools import BoundaryTool, FormTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
 from .quick_classes import COUNT, Class, QuickClasses
@@ -55,6 +55,7 @@ class Editing(Module):
         self.island_tool: IslandTool | None = None
         self.boundary_tool: BoundaryTool | None = None
         self.point_tool: PointTool | None = None
+        self.form_tool: FormTool | None = None
         self.copy_tool: CopyTool | None = None
         self._editing = False
         """Om egenskapene til det som er valgt, kan endres."""
@@ -107,6 +108,13 @@ class Editing(Module):
         self.registration.dates_wanted.connect(workspace.photo_dates_wanted)
         self.registration.suggested.connect(self.use_photo_date)
         workspace.photo_dates_found.connect(self.registration.suggest)
+
+    def hand_over_forming(self) -> list[Function]:
+        """Funksjonene for flatedanning, som står i modulen Topologi. De virker fortsatt herfra."""
+        forming = {self.form, self.form_one, self.dissolve_one}
+        given = [function for function in self.functions if function.action in forming]
+        self.functions = [function for function in self.functions if function.action not in forming]
+        return given
 
     def _add_functions(self) -> None:
         add = self.function
@@ -173,6 +181,16 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
+        self.form_one = add(
+            "Dann flate",
+            self._form_one_changed,
+            "Dann bare flaten du klikker i, av punktet der",
+            icon="form",
+            key="dann_flate",
+            default="Shift+F",
+            checkable=True,
+            mode=True,
+        )
         self.copy = add(
             "Kopier alle egenskaper fra …",
             lambda: self._copy_changed(self.copy),
@@ -208,6 +226,7 @@ class Editing(Module):
             self.island,
             self.boundary,
             self.new_point,
+            self.form_one,
             self.copy,
             self.copy_some,
         )
@@ -220,6 +239,14 @@ class Editing(Module):
             repeats=False,
         )
         self.form = add("Dann flater", self._form_or_dissolve, icon="form", key="dann_flater")
+        self.dissolve_one = add(
+            "Flate til punkt",
+            self._dissolve_chosen,
+            "Gjør den valgte flaten, eller den under pekeren, om til punkt med de samme egenskapene",
+            icon="unformed",
+            key="flate_til_punkt",
+            repeats=False,
+        )
         self.class_actions = {
             number: add(
                 f"Hurtigklasse {number}",
@@ -286,6 +313,8 @@ class Editing(Module):
         self.boundary_tool.finished.connect(self._after_loose)
         self.point_tool = PointTool(self.canvas, session, finder, layers)
         self.point_tool.finished.connect(self._after_point)
+        self.form_tool = FormTool(self.canvas, session, finder, layers)
+        self.form_tool.finished.connect(self._after_form_one)
         self.copy_tool = CopyTool(self.canvas, layers, self._group_at)
         self.copy_tool.picked.connect(self._copy_from)
         for tool in self._drawing_tools:
@@ -303,6 +332,7 @@ class Editing(Module):
             self.island_tool,
             self.boundary_tool,
             self.point_tool,
+            self.form_tool,
             self.copy_tool,
         )
         return tools if self.move_tool else ()
@@ -313,7 +343,7 @@ class Editing(Module):
             tool.dispose()
         self.move_tool = None
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
-        self.boundary_tool = self.point_tool = self.copy_tool = None
+        self.boundary_tool = self.point_tool = self.form_tool = self.copy_tool = None
         self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
@@ -332,6 +362,8 @@ class Editing(Module):
         loose = session is not None and (points or not surfaces or self._incomplete)
         for action in (self.boundary, self.new_point):
             action.setVisible(loose)
+        self.form_one.setVisible(points)
+        self.dissolve_one.setVisible(surfaces)
         for action in (self.split, self.merge, self.island):
             action.setVisible(surfaces or not loose)
         self.form.setText("Dann flater" if loose else "Fjern flater")
@@ -347,6 +379,8 @@ class Editing(Module):
             (self.island, surfaces),
             (self.boundary, loose),
             (self.new_point, loose),
+            (self.form_one, points),
+            (self.dissolve_one, surfaces),
             (self.delete, loose),
             (self.form, points or surfaces),
             (self.undo_action, session is not None and session.can_undo),
@@ -390,6 +424,7 @@ class Editing(Module):
         self.redraw_tool.cancel()
         self.island_tool.cancel()
         self.boundary_tool.cancel()
+        self.form_tool.cancel()
         before = self.session.document
         action()
         self.workspace.edited.emit(before)
@@ -660,6 +695,45 @@ class Editing(Module):
         self._after_loose(result)
         self.workspace.select(len(self.session.document.groups) - 2)  # det nye punktet står rett foran .SLUTT
         self.show_surface()
+
+    def _form_one_changed(self) -> None:
+        if not self.form_one.isChecked():
+            self.stop_tool()
+            return
+        self._release(self.form_one)
+        self._choose_class(None)
+        self.form_tool.start()
+
+    def _after_form_one(self, result: ToolRun) -> None:
+        """Velg flaten, så hurtigklassene gjelder den. Verktøyet er fortsatt på."""
+        before = self.session.previous
+        serial = int(result.messages[0].split()[1])
+        self.workspace.edited.emit(before)
+        if not self.form_one.isEnabled():  # Det var det siste punktet. Før meldingen, for dette tømmer den.
+            self.stop_tool()
+        index = next(i for i, group in enumerate(result.document.groups) if group.serial == serial)
+        self.workspace.select(index)
+        self.show_surface()
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        text = f"{result.messages[0]}, på {area_text(self.workspace.layers.areas[index])}"
+        self.workspace.message.emit(". ".join([text, *result.messages[1:], *findings]))
+
+    def _dissolve_chosen(self) -> None:
+        if not self.session or self._busy():
+            return
+        areas = self.workspace.layers.areas
+        indexes = [index for index in self.workspace.chosen if index in areas]
+        if not indexes and self.workspace.pointer:
+            found = self.workspace.layers.surface_at(self.workspace.pointer)
+            indexes = [] if found is None else [found]
+        serials = [self.session.document.groups[index].serial for index in indexes]
+        try:
+            result = self.session.run("fjern-flate", {"flate": serials})
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke gjort om. {reason(error)}")
+            return
+        self.workspace.select(None)
+        self._after_loose(result)
 
     def _delete_chosen(self) -> None:
         if not self.session or self._busy():
@@ -1219,6 +1293,8 @@ class Editing(Module):
         tool = self.canvas.mapTool()
         ready = tool is self.move_tool and not (self.move_tool and self.move_tool.dragging)
         ready |= tool is self.redraw_tool and not (tool and tool.drawing)
+        # Flaten som nettopp ble dannet, skal kunne få en klasse med en gang.
+        ready |= tool is not None and tool is self.form_tool
         ready |= self._surface_tool is not None
         if not ready:
             self.workspace.message.emit("Avslutt verktøyet med Esc før du endrer flaten")

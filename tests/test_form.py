@@ -7,7 +7,7 @@ from loose_data import FRAME, curve, document, point
 
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
-from ardig.form import dissolve_surfaces, form_surfaces
+from ardig.form import dissolve_surfaces, form_surface, form_surfaces
 from ardig.loose import delete_objects
 from ardig.sosi import Document, SosiError
 from ardig.topology import check, surface_area
@@ -117,3 +117,28 @@ def test_the_tools_tell_what_happened():
     formed = run_tool(registry, "dann-flater", without, {})
     assert formed.messages[0] == "2 flater er dannet"
     assert [text for text, _ in formed.places] == ["Området på 0,40 daa mangler punkt"]
+
+
+def test_one_surface_is_formed_and_only_its_boundaries_are_cut():
+    # To områder til venstre, og en linje i det østre som stikker ut fra rammen.
+    middle = curve(2, (0, 10000), (10000, 10000))
+    crossing = curve(5, (5000, 15000), (5000, 25000))
+    before = document(FRAME, middle, point(3, 5000, 5000), point(4, 2000, 15000), crossing)
+    after, serial, cut = form_surface(before, (before.by_serial[3].coordinates[0]))
+    assert serial == 3 and after.by_serial[3].name == "FLATE" and after.by_serial[4].name == "PUNKT"
+    assert cut == (1,) and after.by_serial[5].text == before.by_serial[5].text
+    assert not check(after) and surface_area(after, after.by_serial[3]) == 10000
+
+    back, serials = dissolve_surfaces(after, {3})
+    assert serials == (3,) and back.by_serial[3].name == "PUNKT"
+
+
+def test_one_surface_tells_why_it_cannot_be_formed():
+    middle = curve(2, (0, 10000), (10000, 10000))
+    both = document(FRAME, middle, point(3, 5000, 5000), point(4, 2000, 2000))
+    for place, text in (((5000, 5000), "har 2 punkt: 3, 4"), ((5000, 15000), "mangler punkt"), ((20000, 0), "lukket")):
+        with pytest.raises(SosiError, match=text):
+            form_surface(both, place)
+    formed, _, _ = form_surface(document(FRAME, middle, point(3, 5000, 5000)), (5000, 5000))
+    with pytest.raises(SosiError, match="allerede en flate"):
+        form_surface(formed, (5000, 5000))

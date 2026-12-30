@@ -17,7 +17,7 @@ def press(window, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
 
 
 def rows(window) -> list[str]:
-    panel = window.control.topology.list
+    panel = window.topology.panel.list
     return [panel.item(row).text().strip() for row in range(panel.count())]
 
 
@@ -26,7 +26,7 @@ def opened(window, tmp_path, *groups):
     document(FRAME, *groups).write(path)
     assert window.open(path)
     window.canvas.refresh()
-    return window.control.topology
+    return window.topology.panel
 
 
 @pytest.fixture
@@ -121,9 +121,9 @@ def test_tolerance_is_remembered_and_finds_again(window, panel):
     panel.tolerance.setValue(0.25)
     kinds = [fault.kind for fault in panel.faults]
     assert f.GAP not in kinds and kinds.count(f.LOOSE) == 2
-    from ardig.gui.control.topology_panel import TopologyPanel
+    from ardig.gui.topology.topology_panel import TopologyPanel
 
-    again = TopologyPanel(window.canvas, *window.control._topology_actions)
+    again = TopologyPanel(window.canvas, *window.topology._actions)
     assert again.tolerance.value() == 0.25
     again.deleteLater()
 
@@ -144,9 +144,9 @@ def test_from_faults_to_surfaces(window, panel):
 def test_hidden_file_cannot_be_repaired_and_has_no_marks(window, panel):
     press(window, Qt.Key.Key_J)
     window.visualisation.hide_file.trigger()
-    assert not window.control.fix_fault.isEnabled() and not panel._rings.isVisible()
+    assert not window.topology.fix_fault.isEnabled() and not panel._rings.isVisible()
     window.visualisation.hide_file.trigger()
-    assert window.control.fix_fault.isEnabled() and panel._rings.isVisible()
+    assert window.topology.fix_fault.isEnabled() and panel._rings.isVisible()
 
 
 def test_new_file_starts_without_the_old_faults(window, panel, tmp_path):
