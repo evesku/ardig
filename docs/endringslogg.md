@@ -2,6 +2,10 @@
 
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
 
+## 01.01.2027
+
+- Vis alle forslag til videre grenseføring (beta) i gult, også dem fra bildemodellen
+
 ## 31.12.2026
 
 - Rett at kartet av og til viste et lag slik det var før endringen, til det ble tegnet på nytt
