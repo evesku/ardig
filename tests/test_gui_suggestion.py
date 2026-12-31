@@ -135,5 +135,5 @@ def test_the_choice_is_under_the_arrow_on_new_boundary(window):
     buttons = {button.defaultAction(): button for button in window.module_tools.rows["Redigering"].buttons}
     editing = window.editing
     assert editing.suggest not in buttons
-    assert buttons[editing.boundary].menu().actions() == [editing.suggest]
+    assert buttons[editing.boundary].menu().actions() == [editing.suggest, editing.use_model]
     assert buttons[editing.boundary].popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup

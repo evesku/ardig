@@ -11,7 +11,7 @@ from typing import Any
 from qgis.core import QgsGeometry, QgsPointXY, QgsSettings
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
-from qgis.PyQt.QtWidgets import QLabel
+from qgis.PyQt.QtWidgets import QLabel, QMessageBox
 
 from ...copying import copyable
 from ...details import CODE, detail, kind_of, leaf, optional_properties, other_properties, parsed, required_properties
@@ -35,6 +35,7 @@ from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, FormTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
+from .pattern_model import INSTALL, MEGABYTES, PatternModel, patterns_available
 from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
@@ -44,6 +45,8 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
+MODEL = "ardig/forslag_modell"
+"""Om forslagene også bruker bildemodellen. Huskes."""
 
 
 class Editing(Module):
@@ -185,6 +188,19 @@ class Editing(Module):
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
+        self.model = PatternModel(self)
+        self.model.fetched.connect(self._model_fetched)
+        self.model.failed.connect(self._model_failed)
+        wanted = QgsSettings().value(MODEL, False, type=bool)
+        self.use_model = add(
+            "Bildemodell i forslagene (beta)",
+            self._model_changed,
+            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag. Forslagene fra den er oransje",
+            key="bildemodell",
+            default="Shift+G",
+            checkable=True,
+            checked=wanted and self.model.present and patterns_available(),
+        )
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -234,7 +250,7 @@ class Editing(Module):
             repeats=False,
         )
         # Valget ligger under pilen på «Ny grense», men gjelder alle tegneverktøyene.
-        self._set_options(self.boundary, self.suggest)
+        self._set_options(self.boundary, self.suggest, self.use_model)
         self.drawing_actions = (
             self.split,
             self.merge,
@@ -366,13 +382,63 @@ class Editing(Module):
             "Forslag er på. Ha et flybilde på, tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
         )
 
+    def _model_changed(self) -> None:
+        on = self.use_model.isChecked()
+        if on and not (patterns_available() and self.model.present):
+            self.use_model.setChecked(False)  # Slås på når modellen er klar.
+            self._get_model()
+            return
+        self._keep_model(on)
+
+    def _keep_model(self, on: bool) -> None:
+        QgsSettings().setValue(MODEL, on)
+        self.use_model.setChecked(on)
+        if on and not self.suggest.isChecked():
+            self.suggest.setChecked(True)
+            QgsSettings().setValue(SUGGEST, True)
+        self._use_suggestions()
+        self.workspace.message.emit(
+            "Bildemodellen er på. Forslagene fra den er oransje" if on else "Bildemodellen er av"
+        )
+
+    def _get_model(self) -> None:
+        """Hent modellen, når brukeren sier ja til det."""
+        if self.session is None:
+            self.workspace.message.emit("Åpne en fil før du slår på bildemodellen")
+        elif not patterns_available():
+            self.error("Bildemodellen mangler onnxruntime", INSTALL)
+        elif self.model.fetching:
+            self.workspace.message.emit("Bildemodellen hentes …")
+        elif self._may_fetch():
+            self.workspace.message.emit("Henter bildemodellen …")
+            self.model.fetch()
+
+    def _may_fetch(self) -> bool:
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self.parent(),
+            "Hent bildemodellen?",
+            f"Modellen DINOv2 small fra Meta ({MEGABYTES} MB, lisens Apache 2.0) hentes fra huggingface.co og "
+            "lagres på maskinen. Den går på denne maskinen, og ingen bilder eller data sendes ut.",
+            buttons.Yes | buttons.No,
+        )
+        return answer == buttons.Yes
+
+    def _model_fetched(self) -> None:
+        self._keep_model(True)
+
+    def _model_failed(self, text: str) -> None:
+        self.workspace.message.emit(text)
+
     def _use_suggestions(self) -> None:
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool):
                 tool.suggest = self.suggest.isChecked()
+                tool.model = self.model if self.use_model.isChecked() else None
                 tool.propose()
 
     def close(self) -> None:
+        self.model.dispose()
         for tool in (self.move_tool, *self._drawing_tools):
             self.canvas.unsetMapTool(tool)
             tool.dispose()

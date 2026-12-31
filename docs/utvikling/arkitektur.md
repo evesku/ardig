@@ -30,6 +30,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [loose.py](../../src/ardig/loose.py) | Redigere grenser og punkt der flatene ikke er dannet. |
 | [merge.py](../../src/ardig/merge.py) | Sammenslåing av to naboflater. |
 | [newparts.py](../../src/ardig/newparts.py) | Gi bare den nye delen av en grense nye verdier. |
+| [patterns.py](../../src/ardig/patterns.py) | Mønstrene i et flybilde, sett av en ferdigtrent bildemodell. Valgfritt. |
 | [properties.py](../../src/ardig/properties.py) | Endring av egenskaper, med reglene i en spesifikasjon kontrollert samtidig. |
 | [query.py](../../src/ardig/query.py) | Spørringer: finn objektene som passer med det brukeren skriver. |
 | [redraw.py](../../src/ardig/redraw.py) | Tegne en del av grensen på nytt. |

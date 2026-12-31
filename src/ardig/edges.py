@@ -1,18 +1,22 @@
 """En linje som følger den synlige kanten i et bilde.
 
-Metoden er vanlig bildebehandling, uten KI-modell: linjen legges der fargen skifter
-mest. ``follow_edge`` går mellom steder brukeren har klikket, og ``ahead`` foreslår
-hvordan en påbegynt linje går videre. Krever numpy, som følger med QGIS.
+Metoden er vanlig bildebehandling: linjen legges der fargen skifter mest.
+``follow_edge`` går mellom steder brukeren har klikket, og ``ahead`` foreslår hvordan
+en påbegynt linje går videre. ``ahead`` kan også få trekk fra en bildemodell, se
+``patterns``. Krever numpy, som følger med QGIS.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 
 from .habits import Style, draw_like
+
+if TYPE_CHECKING:
+    from .patterns import Traits
 
 XY = tuple[float, float]
 
@@ -54,6 +58,8 @@ TURN = 1.0
 """Prisen for å endre retning. Å gå på skrå koster ingenting, så slake svinger følges."""
 DOUBTFUL = 0.7
 """Prisen på kanten bak og kanten framover til sammen. Over dette stopper forslaget. 0 er en tydelig kant."""
+DOUBTFUL_TRAITS = 0.5
+"""Det samme når en bildemodell er med. Den ser kanter overalt, så den må være sikrere."""
 LOST = 0.5
 """Steder på enden av forslaget med høyere pris enn dette kuttes. Der er det ingen kant."""
 UNSURE = 2.0
@@ -91,6 +97,44 @@ class Picture(NamedTuple):
         return (
             margin <= x <= columns * self.resolution - margin and margin <= y <= rows * self.resolution - margin
         )
+
+
+def blend(values: np.ndarray, column: np.ndarray, row: np.ndarray) -> np.ndarray:
+    """Verdiene på steder mellom rutene, jevnet mellom de fire nærmeste. Utenfor brukes den nærmeste."""
+    rows, columns = values.shape[:2]
+    column, row = np.clip(column, 0, columns - 1), np.clip(row, 0, rows - 1)
+    left, top = np.minimum(column.astype(int), columns - 2), np.minimum(row.astype(int), rows - 2)
+    across, down = ((at - low).astype(np.float32)[..., None] for at, low in ((column, left), (row, top)))
+    upper = values[top, left] * (1 - across) + values[top, left + 1] * across
+    lower = values[top + 1, left] * (1 - across) + values[top + 1, left + 1] * across
+    return upper * (1 - down) + lower * down
+
+
+class Likeness(NamedTuple):
+    """Hvor mye stedene i et bilde ligner på hver side av linjen: 1 som venstre, og -1 som høyre."""
+
+    picture: Picture
+    traits: Traits | None
+    middle: np.ndarray
+    scale: np.ndarray
+
+    def sample(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        result = self.of(_look(self.picture, self.traits, x, y))
+        missing = self.picture.missing()
+        if missing is not None:
+            # Ligner ikke på noen av sidene, så forslaget stopper der.
+            result[self.picture._replace(pixels=missing[..., None]).sample(x, y)[..., 0] > 0] = 0
+        return result
+
+    def of(self, looks: np.ndarray) -> np.ndarray:
+        # Skygger og hus skal ikke veie mer enn flere vanlige piksler.
+        return np.clip((looks - self.middle) @ self.scale, -2, 2)[..., None]
+
+
+def _look(picture: Picture, traits: Traits | None, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Fargene på stedene, og trekkene fra bildemodellen når de er med."""
+    colors = picture.sample(x, y)
+    return colors if traits is None else np.concatenate([colors, traits.sample(x, y)], axis=-1)
 
 
 def follow_edge(picture: Picture, clicks: Sequence[XY]) -> list[XY]:
@@ -135,21 +179,24 @@ def _between(picture: Picture, start: XY, end: XY) -> list[XY]:
     return [start, *map(tuple, places[1:-1].tolist()), end]
 
 
-def ahead(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
+def ahead(
+    picture: Picture, line: Sequence[XY], style: Style | None = None, traits: Traits | None = None
+) -> list[XY]:
     """Forslag til hvordan linjen går videre, uten stedet den slutter nå. Tom når kanten ikke er tydelig.
 
     Slutten på linjen viser hvordan det ser ut på hver side av kanten. Så følges
     skillet mellom de to en etappe om gangen, og hver etappe ser i retningen den
     forrige endte i. Med ``style`` settes punktene slik de vanligvis settes der,
-    ellers så få som mulig.
+    ellers så få som mulig. Med ``traits`` brukes også det en bildemodell ser.
     """
     tail = _every(line, RESOLUTION, BEHIND)
     if len(tail) * RESOLUTION < SHORTEST:
         return []
-    edge = _learn(picture, tail)
+    edge = _learn(picture, tail, traits)
     if edge is None:
         return []
     likeness, aside, behind = edge
+    doubtful = DOUBTFUL if traits is None else DOUBTFUL_TRAITS
     band = round(BAND / RESOLUTION)
     reach = round(WIDTH / RESOLUTION)
     stage = round(STAGE / RESOLUTION)
@@ -168,12 +215,12 @@ def ahead(picture: Picture, line: Sequence[XY], style: Style | None = None) -> l
         start[center - 1 : center + 2] = 1, 0, 1
         rows = _steady_path(cost, start + cost[:, 0])
         price = cost[rows, np.arange(len(rows))]
-        if behind + price[: 2 * stage + 1].mean() > DOUBTFUL:
+        if behind + price[: 2 * stage + 1].mean() > doubtful:
             break
         path = np.vstack([path, places[rows + band, np.arange(len(rows))][1 : stage + 1]])
         paid.extend(price[1 : stage + 1])
         center = reach
-        if not likeness.covers(path[-1], SHORTEST):
+        if not picture.covers(path[-1], SHORTEST):
             break
     sure = np.flatnonzero(np.array(paid) <= LOST)
     if not len(sure):
@@ -212,13 +259,12 @@ def _direction(places: np.ndarray) -> np.ndarray:
     return forward / max(float(np.hypot(*forward)), 1e-9)
 
 
-def _learn(picture: Picture, tail: np.ndarray) -> tuple[Picture, int, float] | None:
+def _learn(picture: Picture, tail: np.ndarray, traits: Traits | None) -> tuple[Likeness, int, float] | None:
     """Skillet mellom de to sidene av linjen, eller None når de er for like.
 
-    Gir et bilde der hver piksel er 1 når den ligner på venstre side og -1 når den
-    ligner på høyre, hvor mange steg til venstre for linjen kanten ligger, og
-    prisen for å følge kanten langs linjen. Fargene veies etter hvor godt de
-    skiller sidene (lineær diskriminantanalyse).
+    Gir likheten med hver side, hvor mange steg til venstre for linjen kanten
+    ligger, og prisen for å følge kanten langs linjen. Fargene og trekkene veies
+    etter hvor godt de skiller sidene (lineær diskriminantanalyse).
     """
     along = np.gradient(tail, axis=0)
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
@@ -226,18 +272,18 @@ def _learn(picture: Picture, tail: np.ndarray) -> tuple[Picture, int, float] | N
     band = round(BAND / RESOLUTION)
     across = np.arange(-SLACK - band, SLACK + band + 1) * RESOLUTION
     places = tail + normal * across[:, None, None]
-    colors = picture.sample(places[..., 0], places[..., 1]).astype(float)
+    looks = _look(picture, traits, places[..., 0], places[..., 1]).astype(float)
     best = 0.0
     for shift in range(2 * SLACK + 1):
         right, left = (
-            colors[first : first + band].reshape(-1, 3) for first in (shift, shift + band + 1)
+            looks[first : first + band].reshape(-1, looks.shape[-1]) for first in (shift, shift + band + 1)
         )
         change = left.mean(axis=0) - right.mean(axis=0)
         if np.linalg.norm(change) < WEAKEST:
             continue
-        # Tillegget gjør at en farge som nesten ikke varierer, ikke bestemmer alt.
+        # Tillegget gjør at en farge eller et trekk som nesten ikke varierer, ikke bestemmer alt.
         varies = (np.cov(left.T) + np.cov(right.T)) / 2
-        varies += np.eye(3) * (0.05 * np.trace(varies) / 3 + 4)
+        varies += np.eye(len(varies)) * (0.05 * np.trace(varies) / len(varies) + 4)
         weights = np.linalg.solve(varies, change)
         strength = float(change @ weights)
         if strength > best:
@@ -246,19 +292,14 @@ def _learn(picture: Picture, tail: np.ndarray) -> tuple[Picture, int, float] | N
     if not best:
         return None
 
-    def liken(pixels: np.ndarray) -> np.ndarray:
-        # Skygger og hus skal ikke veie mer enn flere vanlige piksler.
-        return np.clip((pixels - middle.astype(np.float32)) @ scale.astype(np.float32), -2, 2)[..., None]
-
-    # Stedet kanten ligger, måles på samme måte som langs forslaget.
-    prices = _doubt(*_sides(liken(colors.astype(np.float32)), band)).mean(axis=1)
-    chosen = int(prices.argmin())
-    likeness = picture._replace(pixels=liken(picture.pixels[..., :3]))
     missing = picture.missing()
     if missing is not None:
-        likeness.pixels[missing] = 0  # Ligner ikke på noen av sidene, så forslaget stopper der.
         if (picture._replace(pixels=missing[..., None]).sample(places[..., 0], places[..., 1]) > 0).any():
             return None
+    likeness = Likeness(picture, traits, middle.astype(np.float32), scale.astype(np.float32))
+    # Stedet kanten ligger, måles på samme måte som langs forslaget.
+    prices = _doubt(*_sides(likeness.of(looks.astype(np.float32)), band)).mean(axis=1)
+    chosen = int(prices.argmin())
     return likeness, chosen - SLACK, float(prices[chosen])
 
 
