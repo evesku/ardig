@@ -8,7 +8,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 - **Endre klassen:** Klikk på et punkt for å velge det. Panelet, hurtigklassene, arbeidslisten og skanningen virker som for flater.
 - **Flytte:** Klikk på punktet eller grensen først, og dra etterpå i punktet, eller i et punkt på grensen.
-- **«Ny grense» (G)** tegner en grense. Grensene den møter, deles der. «Tegn om» virker også.
+- **«Ny grense» (G)** tegner en grense. Klikker du på startpunktet etter minst tre punkt, lukkes den til en ring og er ferdig. Grensene den møter, deles der. «Tegn om» virker også.
 - **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V. Signaturen til klassen står ved siden av pekeren, og klassen er framhevet blant hurtigklassene, så du ser hva du setter før du klikker. Verktøyet begynner med klassen du brukte sist.
 - **Delete** sletter grensen eller punktet du har klikket på.
 
