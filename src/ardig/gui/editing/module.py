@@ -40,6 +40,7 @@ from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
 from .remove_point_tool import RemovePointTool
 from .registration_panel import RegistrationPanel
+from .split_boundary_tool import SplitBoundaryTool
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
@@ -64,6 +65,7 @@ class Editing(Module):
         self.merge_tool: MergeTool | None = None
         self.redraw_tool: RedrawTool | None = None
         self.remove_tool: RemovePointTool | None = None
+        self.cut_tool: SplitBoundaryTool | None = None
         self.island_tool: IslandTool | None = None
         self.boundary_tool: BoundaryTool | None = None
         self.point_tool: PointTool | None = None
@@ -199,6 +201,17 @@ class Editing(Module):
             mode=True,
             group=ANY,
         )
+        self.split_boundary = add(
+            "Splitt grense",
+            self._cut_changed,
+            "Klikk på en grense for å dele den i to. Flatene og egenskapene er de samme",
+            icon="split_boundary",
+            key="splitt_grense",
+            default="Shift+D",
+            checkable=True,
+            mode=True,
+            group=ANY,
+        )
         self.island = add(
             "Ny flate",
             self._island_changed,
@@ -290,6 +303,7 @@ class Editing(Module):
             self.merge,
             self.redraw,
             self.remove_point,
+            self.split_boundary,
             self.island,
             self.boundary,
             self.new_point,
@@ -387,6 +401,8 @@ class Editing(Module):
         self.remove_tool = RemovePointTool(self.canvas, session, finder, layers)
         self.remove_tool.finished.connect(self._after_redraw)
         self.remove_tool.previewed.connect(self._show_remove)
+        self.cut_tool = SplitBoundaryTool(self.canvas, session, finder, layers)
+        self.cut_tool.finished.connect(self._after_redraw)
         self.island_tool = IslandTool(self.canvas, session, finder, layers)
         self.island_tool.finished.connect(self._after_island)
         self.island_tool.previewed.connect(self._show_island)
@@ -414,6 +430,7 @@ class Editing(Module):
             self.merge_tool,
             self.redraw_tool,
             self.remove_tool,
+            self.cut_tool,
             self.island_tool,
             self.boundary_tool,
             self.point_tool,
@@ -509,6 +526,7 @@ class Editing(Module):
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
         self.boundary_tool = self.point_tool = self.form_tool = self.copy_tool = None
         self.remove_tool = None
+        self.cut_tool = None
         self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
@@ -540,6 +558,7 @@ class Editing(Module):
         for action, on in (
             (self.redraw, session is not None),
             (self.remove_point, session is not None),
+            (self.split_boundary, session is not None),
             (self.split, surfaces),
             (self.merge, surfaces),
             (self.island, surfaces),
@@ -589,6 +608,7 @@ class Editing(Module):
         self.merge_tool.cancel()
         self.redraw_tool.cancel()
         self.remove_tool.cancel()
+        self.cut_tool.cancel()
         self.island_tool.cancel()
         self.boundary_tool.cancel()
         self.form_tool.cancel()
@@ -812,6 +832,14 @@ class Editing(Module):
             self.show_surface()
             return
         self.workspace.message.emit(f"Klikk for å fjerne punktet. {self._describe(result)}")
+
+    def _cut_changed(self) -> None:
+        if not self.split_boundary.isChecked():
+            self.stop_tool()
+            return
+        self._release(self.split_boundary)
+        self._choose_class(None)
+        self.cut_tool.start()
 
     def _island_changed(self) -> None:
         if not self.island.isChecked():

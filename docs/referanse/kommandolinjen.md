@@ -31,6 +31,7 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 | `slå-sammen` | slå sammen to naboflater |
 | `tegn-om` | tegn en del av en grense på nytt |
 | `fjern-punkt` | fjern et punkt på en grense |
+| `del-grense` | del en grense i to, uten å endre flatene |
 | `ny-flate` | tegn en ny flate over dem som finnes |
 | `kopier` | kopier egenskaper fra en gruppe til andre, også mellom punkt, kurver og flater |
 | `dann-flater` | dann flater av grenser og punkt med egenskaper |
@@ -96,6 +97,12 @@ Punktene der den felles grensen møtte de andre grensene blir stående, så gren
 
 ```
 ardig-sosi fjern-punkt dinfil.sos ny.sos --kurve 1 --punkt 3
+```
+
+`del-grense` deler en grense i to med de samme egenskapene, der den går nærmest stedet. Stedet må ligge innenfor en meter fra grensen:
+
+```
+ardig-sosi del-grense dinfil.sos ny.sos --kurve 1 --sted 6600030 100102
 ```
 
 `tegn-om` bytter ut en del av grensen med en ny linje, tegnet over den gamle. Linjen må krysse eller berøre grensen minst to steder:

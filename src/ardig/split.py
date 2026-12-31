@@ -87,6 +87,58 @@ def split_surface(
     return SplitResult(editor.finish(), tuple(surfaces), tuple(new))
 
 
+# Dele en grense
+
+
+@dataclass(frozen=True)
+class BoundarySplit:
+    document: Document
+    curves: tuple[int, int]
+    """Delene. Den første beholder objektet."""
+    surfaces: tuple[int, ...]
+    """Flatene som bruker grensen."""
+
+
+def split_boundary(document: Document, serial: int, place: NE) -> BoundarySplit:
+    """Del kurven der den går nærmest ``place``. Delene får de samme egenskapene, og flatene er de samme.
+
+    Ligger stedet midt i et linjestykke, settes det inn et punkt der, avrundet til filens enhet.
+    """
+    curve = document.by_serial.get(serial)
+    if curve is None or curve.name not in CURVES:
+        raise SosiError(f"Kurve {serial} finnes ikke eller kan ikke redigeres")
+    points = curve.coordinates
+    cut = _nearest_cut(points, place)
+    if not cut.along and cut.index in (0, len(points) - 1):
+        raise SosiError(f"{curve} slutter her fra før, så det er ingenting å dele")
+    editor = _Editor(document)
+    editor.cut(serial, [cut])
+    first, second = editor.refs((serial,))
+    surfaces = (document.groups[i].serial for i in document.surfaces_by_curve.get(serial, ()))
+    return BoundarySplit(editor.finish(), (first, second), tuple(sorted(surfaces)))
+
+
+def _nearest_cut(points: Sequence[NE], place: NE) -> _Cut:
+    """Stedet på linjen nærmest ``place``, i hele enheter."""
+    best = None
+    for i, (a, b) in enumerate(zip(points, points[1:])):
+        length = _dot(a, b, b)
+        if not length:
+            continue
+        share = Fraction(min(max(_dot(a, b, place), 0), length), length)
+        foot = (a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1]))
+        distance = (foot[0] - place[0]) ** 2 + (foot[1] - place[1]) ** 2
+        if best is None or distance < best[0]:
+            best = distance, i, (round(foot[0]), round(foot[1]))
+    if best is None:
+        raise SosiError("Grensen har ingen lengde")
+    _, i, found = best
+    for index in (i, i + 1):
+        if points[index] == found:
+            return _Cut(index, found)
+    return _Cut(i, found, _dot(points[i], points[i + 1], found))
+
+
 # Klippe linjen mot grensen
 
 

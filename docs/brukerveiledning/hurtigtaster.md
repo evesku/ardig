@@ -20,6 +20,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Tegn om | T |
 | Fjern punkt | Shift+N |
 | Del flate | D |
+| Splitt grense | Shift+D |
 | Ny flate | F |
 | Ny grense | G |
 | Bildemodell i forslagene (beta) | Shift+G |
