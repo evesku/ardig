@@ -303,6 +303,7 @@ class Window(QMainWindow):
         session, hidden = self.workspace.session, bool(self.workspace.hidden)
         for module in self.modules:
             module.refresh(hidden)
+        self.module_bar.refresh(self.workspace.layer_keys)
         self.setWindowTitle(f"{session.path.name}[*] – ARDig" if session else "ARDig")
         self.setWindowModified(session is not None and session.modified)
 

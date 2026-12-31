@@ -78,7 +78,7 @@ class ModuleBar(QToolBar):
             action.setToolTip(f"Vis eller skjul funksjonene i {module.name} over kartet")
             action.setAutoRepeat(False)
             action.changed.connect(partial(self._show_tip, button, action))
-            self.functions.append(Function(action, key=f"modul_{module.name.lower()}", default=f"Alt+{number}"))
+            self.functions.append(Function(action, key=f"modul_{module.name.lower()}", default=str(number)))
             CornerKey(button, action)
             self.buttons[module.name] = button
             self._icons[module.name] = module.icon
@@ -86,6 +86,11 @@ class ModuleBar(QToolBar):
             for action in modes:
                 action.toggled.connect(partial(self._show_active, button, modes))
         tools.changed.connect(lambda name, on: self.buttons[name].setChecked(on))
+
+    def refresh(self, layer_keys: bool) -> None:
+        """La tastene være i fred mens talltastene slår kartlag av og på."""
+        for function in self.functions:
+            function.action.setEnabled(not layer_keys)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

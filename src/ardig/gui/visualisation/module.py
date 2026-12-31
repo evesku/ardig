@@ -185,7 +185,7 @@ class Visualisation(Module):
         self.pick_layers = add(
             "Slå kartlag av og på med tall",
             self._layer_keys_changed,
-            "La 1 til 9 slå lagene i «Kartlag» av og på, i stedet for å sette klassen",
+            "La 1 til 9 slå lagene i «Kartlag» av og på, i stedet for å åpne modulene",
             key="velg_kartlag",
             default="X",
             checkable=True,
@@ -214,7 +214,7 @@ class Visualisation(Module):
         for number, action in enumerate(self.layer_actions, 1):
             action.setShortcut(QKeySequence(str(number)))
             action.setAutoRepeat(False)
-            action.setEnabled(False)  # Ellers kolliderer de med hurtigklassene.
+            action.setEnabled(False)  # Ellers kolliderer de med modulene.
         self.parent().addActions(self.layer_actions)
 
     # Modulen
@@ -312,12 +312,12 @@ class Visualisation(Module):
         self.services_action.setChecked(self.background.services_on)
 
     def _layer_keys_changed(self) -> None:
-        """La talltastene gjelde kartlagene, eller hurtigklassene igjen."""
+        """La talltastene gjelde kartlagene, eller modulene igjen."""
         on = self.workspace.layer_keys = self.pick_layers.isChecked()
         self._mode_end.watch(on)
         self.workspace.actions_outdated.emit()
         self._show_layer_keys()
-        self.workspace.message.emit("Talltastene slår kartlag av og på" if on else "Talltastene setter klassen igjen")
+        self.workspace.message.emit("Talltastene slår kartlag av og på" if on else "Talltastene åpner modulene igjen")
 
     def _end_layer_keys(self) -> None:
         self.pick_layers.setChecked(False)

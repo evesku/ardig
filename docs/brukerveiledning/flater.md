@@ -9,7 +9,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 - **Endre klassen:** Klikk på et punkt for å velge det. Panelet, hurtigklassene, arbeidslisten og skanningen virker som for flater.
 - **Flytte:** Klikk på punktet eller grensen først, og dra etterpå i punktet, eller i et punkt på grensen.
 - **«Ny grense» (G)** tegner en grense. Grensene den møter, deles der. «Tegn om» virker også.
-- **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V. Signaturen til klassen står ved siden av pekeren, og klassen er framhevet blant hurtigklassene, så du ser hva du setter før du klikker. Verktøyet begynner med klassen du brukte sist.
+- **«Nytt punkt» (N)** setter et punkt med klassen du velger med Alt+1 til Alt+9, C eller V. Signaturen til klassen står ved siden av pekeren, og klassen er framhevet blant hurtigklassene, så du ser hva du setter før du klikker. Verktøyet begynner med klassen du brukte sist.
 - **Delete** sletter grensen eller punktet du har klikket på.
 
 «Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Et område som bare er omgitt av grenser med `LTEMA` 9101 eller `KantUtsnitt` hører ikke til kommunen, og skal ikke ha punkt. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.

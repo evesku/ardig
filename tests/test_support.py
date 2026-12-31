@@ -291,7 +291,8 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     window.workspace.pointer = QgsPointXY(100030, 6600050)
     assert not any(action.isEnabled() for action in (window.workflow.approve, window.workflow.forward, window.workflow.back, window.workflow.make_list))
     approved = window.workflow.worklist_panel.status.text()
-    for key in (Qt.Key.Key_1, Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_Z, Qt.Key.Key_F8, Qt.Key.Key_Delete):
+    QTest.keyClick(window.canvas, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
+    for key in (Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_Z, Qt.Key.Key_F8, Qt.Key.Key_Delete):
         QTest.keyClick(window.canvas, key)
     assert window.workspace.session.document is before and not window.workspace.session.can_undo
     assert window.canvas.mapTool() is window.editing.move_tool and window.workspace.chosen == []
@@ -349,6 +350,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     press(window, key.Key_1, key.Key_2)
     assert [layer.name() for layer in panel.layers] == ["b"]
     assert window.workspace.session.document is before  # klassen er ikke rørt
+    assert window.module_tools.opened == []  # og ingen modul er åpnet
 
     # Numrene følger rekkefølgen i listen.
     move(panel, "a", 0)
@@ -369,7 +371,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     press(window, key.Key_Escape)
     assert not window.visualisation.layer_box.isVisible() and window.workspace.chosen
     press(window, key.Key_4)
-    assert window.editing.class_actions[4].isEnabled() and len(panel.layers) == 1  # tallene setter klassen igjen
+    assert window.module_tools.opened == ["Kontroll"] and len(panel.layers) == 1  # tallene åpner modulene igjen
 
 
 def test_another_key_or_a_click_ends_the_layer_keys(window):
@@ -389,6 +391,10 @@ def test_another_key_or_a_click_ends_the_layer_keys(window):
 
     click(window, 6600050, 100030)
     assert not part.pick_layers.isChecked() and window.workspace.chosen
+    # Alt og et tall setter klassen som vanlig, også rett fra modusen.
+    press(window, key.Key_X)
+    QTest.keyClick(window.canvas, key.Key_4, Qt.KeyboardModifier.AltModifier)
+    assert not part.pick_layers.isChecked() and window.workspace.session.can_undo
     assert window.editing.class_actions[1].isEnabled() and not part.layer_actions[0].isEnabled()
 
     # Knappen til modusen slår den av, og ikke av og på igjen.
