@@ -28,3 +28,4 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 - Bildemodellen i forslagene (DINOv2 small, Apache 2.0) er av fra start, fordi den bare gir litt flere forslag og noen flere bom. Den prøves bare der fargene ikke gir noe, så resten er likt med og uten. Filen ligger ikke i repoet, men hentes av brukeren og kontrolleres med SHA-256. Modellen trenes ikke videre her.
 - Krappe svinger tilbake prøves bare der det ikke er noe forslag rett fram, så de andre forslagene er like med og uten. En skygge over veien ligner på en veiende, så svingen droppes når det er tydelig blåere forbi den.
 - Et forslag som bommer, koster mer enn et som mangler. Er kanten utydelig, foreslås det ikke noe.
+- Linjen som tegnes, følger alltid pekeren med en gang. Tar kontrollen av den mer enn 30 ms, venter den til pekeren har hvilt et øyeblikk. Et klikk kontrollerer alltid med en gang, og alt kontrolleres når linjen brukes.
