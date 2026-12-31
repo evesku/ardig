@@ -20,6 +20,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [copying.py](../../src/ardig/copying.py) | Kopier egenskaper fra en gruppe til andre, også mellom punkt, kurver og flater. |
 | [details.py](../../src/ardig/details.py) | Egenskapene et objekt har i tillegg til klassen: datoer, opphav, metode, kvalitet og informasjon. |
 | [edges.py](../../src/ardig/edges.py) | En linje som følger den synlige kanten i et bilde. |
+| [habits.py](../../src/ardig/habits.py) | Punktavstanden og knekkene i grensene som er tegnet fra før. |
 | [evaluation.py](../../src/ardig/evaluation.py) | Kontroll av et dokument, og av det et verktøy har endret. |
 | [extensions.py](../../src/ardig/extensions.py) | Pluginer: nye verktøy, kontroller, regeltyper og spesifikasjoner. |
 | [faults.py](../../src/ardig/faults.py) | Finne feil i topologien: det som hindrer at flatene kan dannes, eller som er galt i dem. |
