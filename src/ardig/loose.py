@@ -8,6 +8,7 @@ deles, så der blir linjen avvist.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
@@ -15,7 +16,7 @@ from itertools import pairwise
 
 from .form import surface_around
 from .rules import NewBoundary
-from .sosi import Document, SosiError, quote
+from .sosi import Document, Group, SosiError, quote
 from .split import _crosses_itself, _Cut, _Editor, _meetings, _near_segment, _without_repeats, property_rows
 from .topology import CURVES, NE, _extend_area, is_area_point
 
@@ -60,7 +61,7 @@ def add_boundary(
     for curve in curves:
         points = curve.coordinates
         cuts = set()
-        for at, (index, along, place) in _meetings(line, points):
+        for at, (index, along, place) in _meetings(line, points, curve.box):
             meetings.add((at, place))
             if along or 0 < index < len(points) - 1:
                 cuts.add(_Cut(index, place, along))
@@ -68,12 +69,11 @@ def add_boundary(
             editor.cut(curve.serial, sorted(cuts, key=lambda c: (c.index, c.along)))
             cut.append(curve.serial)
 
-    known = [segment for curve in curves for segment in pairwise(curve.coordinates)]
     pieces = _pieces(line, meetings)
     if closed and len(pieces) > 1 and all(place != line[0] for _, place in meetings):
         # Startpunktet er ikke et knutepunkt, så ringen skal ikke deles der.
         pieces = [pieces[-1] + pieces[0][1:], *pieces[1:-1]]
-    pieces = [piece for piece in pieces if not _drawn(piece, known)]
+    pieces = [piece for piece in pieces if not _drawn(piece, curves)]
     if not pieces:
         raise SosiError("Det er alt en grense her")
     middles = [(Fraction(a[0] + b[0], 2), Fraction(a[1] + b[1], 2)) for a, b, *_ in pieces]
@@ -149,20 +149,37 @@ def _through(line: list[NE], points: Sequence[NE]) -> list[NE]:
     Et sted på et skrått linjestykke er avrundet, så en linje derfra og ut forbi enden
     treffer ikke enden helt nøyaktig.
     """
+    ordered = sorted(set(points))
     result = [line[0]]
     for a, b in pairwise(line):
-        passed = {p for p in points if p not in (a, b) and _near_segment(p, a, b)}
+        # Bare punktene like ved linjestykket prøves, så en lang linje ikke gjør tegningen treg.
+        first = bisect_left(ordered, (min(a[0], b[0]) - 1,))
+        last = bisect_left(ordered, (max(a[0], b[0]) + 2,))
+        west, east = min(a[1], b[1]) - 1, max(a[1], b[1]) + 1
+        passed = [
+            p for p in ordered[first:last] if west <= p[1] <= east and p not in (a, b) and _near_segment(p, a, b)
+        ]
         result += sorted(passed, key=lambda p: (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]))
         result.append(b)
     return result
 
 
-def _drawn(piece: Sequence[NE], segments: Sequence[tuple[NE, NE]]) -> bool:
+def _drawn(piece: Sequence[NE], curves: Sequence[Group]) -> bool:
     """Om hele stykket går langs grenser som finnes."""
     return all(
-        any(all(p in (c, d) or _near_segment(p, c, d) for p in ends) for c, d in segments)
+        any(
+            all(p in (c, d) or _near_segment(p, c, d) for p in ends)
+            for curve in curves
+            if all(_near_box(p, curve.box) for p in ends)
+            for c, d in pairwise(curve.coordinates)
+        )
         for ends in pairwise(piece)
     )
+
+
+def _near_box(p: NE, box: tuple[NE, NE]) -> bool:
+    (south, west), (north, east) = box
+    return south - 1 <= p[0] <= north + 1 and west - 1 <= p[1] <= east + 1
 
 
 def _covering(document: Document, places: Iterable[NE]) -> Document:

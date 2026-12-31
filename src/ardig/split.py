@@ -151,14 +151,22 @@ def _touching(a: NE, b: NE, points: Sequence[NE]) -> Iterator[tuple[int, NE]]:
 
 
 def _meetings(
-    line: Sequence[NE], points: Sequence[NE]
+    line: Sequence[NE], points: Sequence[NE], box: tuple[NE, NE] | None = None
 ) -> Iterator[tuple[tuple[int, Fraction], tuple[int, int, NE]]]:
     """Stedene en linje møter en kurve.
 
     Hvert sted er oppgitt på linjen, og på kurven som punkt eller linjestykke,
-    hvor langt ut i linjestykket det er, og koordinatene.
+    hvor langt ut i linjestykket det er, og koordinatene. Med ``box``, rektangelet
+    rundt kurven, hoppes det over linjestykkene som ikke er i nærheten.
     """
     for i, (a, b) in enumerate(zip(line, line[1:])):
+        if box and (
+            max(a[0], b[0]) < box[0][0] - 1
+            or min(a[0], b[0]) > box[1][0] + 1
+            or max(a[1], b[1]) < box[0][1] - 1
+            or min(a[1], b[1]) > box[1][1] + 1
+        ):
+            continue
         for j, place in _touching(a, b, points):
             at = i, Fraction(_dot(a, b, place), _dot(a, b, b))
             if place == points[j + 1]:
@@ -196,8 +204,20 @@ def _crosses_itself(line: list[NE]) -> bool:
     for i, (a, b) in enumerate(segments):
         if i and (_on_segment(b, *segments[i - 1]) or _on_segment(segments[i - 1][0], a, b)):
             return True  # linjen snur og går tilbake
-        if any(_touch(a, b, c, d) for c, d in segments[: max(i - 1, 0)]):
-            return True
+    # Bare linjestykker som overlapper fra sør til nord, kan møtes, så de prøves i den rekkefølgen.
+    spans = sorted((min(a[0], b[0]), max(a[0], b[0]), i) for i, (a, b) in enumerate(segments))
+    open_: list[tuple[int, int]] = []
+    for low, high, i in spans:
+        open_ = [(end, j) for end, j in open_ if end >= low]
+        a, b = segments[i]
+        west, east = min(a[1], b[1]), max(a[1], b[1])
+        for _, j in open_:
+            c, d = segments[j]
+            if abs(i - j) < 2 or (c[1] < west and d[1] < west) or (c[1] > east and d[1] > east):
+                continue
+            if _touch(a, b, c, d):
+                return True
+        open_.append((high, i))
     return False
 
 

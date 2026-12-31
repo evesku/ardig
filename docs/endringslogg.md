@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Hold tegningen rask uansett hvor lang linjen er: linjen følger pekeren med en gang, og tar kontrollen tid, venter den til pekeren hviler
 - Velg selv tasten som godtar et forslag til videre grenseføring, og endre begge tastene for funksjoner som har to, som «Zoom inn»
 - La forslagene til videre grenseføring (beta) følge krappe svinger tilbake, som rundt enden av en vei
 - Slå på en liten bildemodell i forslagene til videre grenseføring med Shift+G (beta, av fra start)

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from time import perf_counter
 
 from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QPoint, Qt, QTimer, pyqtSignal
 
 from ...evaluation import FAILURES, ToolRun
 from ...habits import Habits
@@ -20,6 +21,10 @@ from .suggestion import Suggestion
 
 
 PAN_HELP = "Dra med midtre museknapp, eller hold Shift og dra, for å flytte kartet"
+SLOW = 0.03
+"""Tar kontrollen av linjen lenger enn dette, i sekunder, venter den til pekeren hviler."""
+REST = 80
+"""Så lenge må pekeren hvile, i millisekunder."""
 
 
 class LineTool(QgsMapTool):
@@ -60,7 +65,13 @@ class LineTool(QgsMapTool):
         self._pan_start: QPoint | None = None
         """Der kartet ble grepet med Shift og venstre knapp."""
         self.valid = False
-        """Om linjen kan brukes slik den er nå."""
+        """Om linjen kunne brukes sist den ble kontrollert."""
+        self._took = 0.0
+        """Hvor lang tid den siste kontrollen av linjen tok, i sekunder."""
+        self._resting = QTimer(self)
+        self._resting.setSingleShot(True)
+        self._resting.setInterval(REST)
+        self._resting.timeout.connect(self._rested)
         self._marker = QgsVertexMarker(canvas)
         self._marker.setIconType(QgsVertexMarker.IconType.ICON_CIRCLE)
         self._marker.setIconSize(14)
@@ -168,7 +179,16 @@ class LineTool(QgsMapTool):
         self._marker.setCenter(point)
         self._marker.setVisible(on_boundary)
         self._pointer = event.mapPoint()
-        self.refresh()
+        if self._points and self._took > SLOW:
+            # Linjen følger pekeren med en gang, uansett hvor lang den er.
+            self._draw(self.path(self._pointer))
+            self._resting.start()
+        else:
+            self.refresh()
+
+    def _rested(self) -> None:
+        if self._pointer is not None:
+            self.refresh()
 
     def refresh(self) -> None:
         """Vis linjen til pekeren på nytt."""
@@ -225,6 +245,8 @@ class LineTool(QgsMapTool):
 
     def cancel(self) -> None:
         self._points, self._pointer, self._pan_start, self.valid = [], None, None, False
+        self._resting.stop()
+        self._took = 0.0
         self._band.reset(Qgis.GeometryType.Line)
         self._marker.hide()
         self._accepted = []
@@ -262,7 +284,8 @@ class LineTool(QgsMapTool):
 
     def _preview(self, line: list[QgsPointXY]) -> None:
         """Vis linjen, og hel strek når den kan brukes."""
-        color, result = ALLOWED, None
+        self._resting.stop()
+        color, result, began = ALLOWED, None, perf_counter()
         try:
             result = self.sketch(line)
         except FAILURES as error:
@@ -271,12 +294,18 @@ class LineTool(QgsMapTool):
             if len(line) > 1:
                 self.message.emit(reason(error))
         self.valid = result is not None
-        self._band.reset(Qgis.GeometryType.Line)
         self._band.setStrokeColor(color)
         self._band.setLineStyle(Qt.PenStyle.SolidLine if self.valid else Qt.PenStyle.DashLine)
-        for point in self.shape(line):
-            self._band.addPoint(point)
+        self._draw(line)
         self.previewed.emit(result)
+        self._took = perf_counter() - began
+
+    def _draw(self, line: list[QgsPointXY]) -> None:
+        """Vis linjen med fargen og streken den har, uten å kontrollere den."""
+        self._band.reset(Qgis.GeometryType.Line)
+        points = self.shape(line)
+        for number, point in enumerate(points, 1):
+            self._band.addPoint(point, number == len(points))
 
 
 class SurfaceTool(LineTool):

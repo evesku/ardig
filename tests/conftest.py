@@ -59,11 +59,14 @@ def delete_window(window) -> None:
 def window(application, backups, monkeypatch):
     from qgis.core import QgsSettings
 
+    from ardig.gui.editing import line_tool
     from ardig.gui.visualisation import projects
     from ardig.gui.window import Window
 
     # Testene skal ikke spørre Norge i bilder på ordentlig.
     monkeypatch.setattr(projects, "PROJECTS_URL", "http://127.0.0.1:9/projects")
+    # En treg testmaskin skal ikke utsette kontrollen av linjen som tegnes.
+    monkeypatch.setattr(line_tool, "SLOW", 60.0)
     QgsSettings().remove("ardig")
     window = Window()
     window.show()
