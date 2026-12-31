@@ -26,4 +26,5 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 - Modulen «Topologi» har geometri, flater og flatedanning. Modulen «Kontroll» har egenskaper og verdier.
 - Forslag til videre grenseføring er en beta, og bruker ingen KI-modell med mindre brukeren slår den på. Fargene på hver side læres av slutten på linjen hver gang, så ingenting trenes på forhånd eller lagres, og det går på en vanlig PC.
 - Bildemodellen i forslagene (DINOv2 small, Apache 2.0) er av fra start, fordi den bare gir litt flere forslag og noen flere bom. Den prøves bare der fargene ikke gir noe, så resten er likt med og uten. Filen ligger ikke i repoet, men hentes av brukeren og kontrolleres med SHA-256. Modellen trenes ikke videre her.
+- Krappe svinger tilbake prøves bare der det ikke er noe forslag rett fram, så de andre forslagene er like med og uten. En skygge over veien ligner på en veiende, så svingen droppes når det er tydelig blåere forbi den.
 - Et forslag som bommer, koster mer enn et som mangler. Er kanten utydelig, foreslås det ikke noe.

@@ -8,6 +8,7 @@ np = pytest.importorskip("numpy")
 
 from ardig.edges import ahead  # noqa: E402
 
+from ardig.habits import Style  # noqa: E402
 from ardig.extensions import load_registry  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
 
@@ -157,4 +158,49 @@ def test_the_suggestion_stops_where_the_picture_does(edge):
     image.pixels[: int(40 / edge.RESOLUTION)] = 0  # Mangler nord for 60 m.
     assert 45 < ahead(image, line)[-1][1] < 60
     image.pixels[int(80 / edge.RESOLUTION) :] = 0  # Mangler også under linjen.
+    assert ahead(image, line) == []
+
+
+def road(edge, shade=False):
+    """En vei på 4 m fra sør som ender i en halvsirkel 60 m nord, eller som går videre bak en skygge."""
+    size = int(100 / edge.RESOLUTION)
+    east = np.arange(size) * edge.RESOLUTION
+    north = (100 - np.arange(size) * edge.RESOLUTION)[:, None]
+    inside = np.abs(east - 50) < 2
+    if not shade:
+        inside = np.where(north < 58, inside, np.hypot(east - 50, north - 58) < 2)
+    pixels = np.where(np.broadcast_to(inside, (size, size))[..., None], (185, 180, 170), (60, 75, 50)).astype(float)
+    if shade:
+        pixels[(inside & (north > 60) & (north < 70))] = (45, 60, 80)
+    pixels += np.random.default_rng(2).normal(0, 12, pixels.shape)
+    return edge.Picture(np.clip(pixels, 0, 255).astype(np.uint8), 0, 100, edge.RESOLUTION)
+
+
+@pytest.mark.parametrize("style", [None, Style(float(np.log(6)), 0.5, float(np.radians(15)))])
+@pytest.mark.parametrize("side", [-2, 2])
+def test_the_suggestion_turns_around_the_end_of_a_road(edge, side, style):
+    image = road(edge)
+    line = [(50.0 + side, 10.0), (50.0 + side, 30.0)]
+    first = ahead(image, line, style)
+    assert 45 < first[-1][1] < 61  # Det første forslaget stopper ved enden, og det neste snur.
+    line += first + ahead(image, line + first, style)
+    assert line[-1][1] < 50
+    assert line[-1][0] == pytest.approx(50 - side, abs=0.7)
+    norths = np.arange(0, 58, 0.2)
+    turn = np.linspace(0, np.pi, 50)
+    outline = np.vstack(
+        [
+            np.column_stack([np.full(len(norths), 48), norths]),
+            np.column_stack([50 + 2 * np.cos(turn), 58 + 2 * np.sin(turn)]),
+            np.column_stack([np.full(len(norths), 52), norths]),
+        ]
+    )
+    assert max(np.hypot(*(outline - place).T).min() for place in line) < 1.3
+
+
+def test_the_suggestion_does_not_turn_at_a_shadow_across_a_road(edge):
+    image = road(edge, shade=True)
+    line = [(52.0, 10.0), (52.0, 30.0)]
+    line += ahead(image, line)
+    assert 45 < line[-1][1] < 61
     assert ahead(image, line) == []
