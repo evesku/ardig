@@ -128,6 +128,32 @@ def test_tab_accepts_the_suggestion(window, drawing, application):
     assert window.canvas.hasFocus()
 
 
+def test_the_key_that_accepts_can_be_changed(window, drawing, application):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    shortcuts, suggested = window.settings.shortcuts, list(drawing._suggestion.points)
+    shortcuts.save(shortcuts.current() | {"godta_forslag": "Shift+E"})
+    window.activateWindow()
+    window.canvas.setFocus()
+    application.processEvents()
+    QTest.keyClick(window.canvas, Qt.Key.Key_E, Qt.KeyboardModifier.ShiftModifier)
+    assert drawing._points[2:] == suggested
+    drawing.cancel()
+    assert not window.editing.take.isEnabled()
+
+
+def test_the_key_works_only_in_the_map_while_a_suggestion_is_shown(window, drawing):
+    take = window.editing.take
+    assert take.isEnabled() and take not in window.actions() and take in window.canvas.actions()
+    window.editing.suggest.trigger()
+    assert not take.isEnabled()
+    window.editing.suggest.trigger()
+    assert take.isEnabled()  # Bildet er der alt, så forslaget kommer med en gang.
+    assert window.close_file()
+    assert not take.isEnabled()
+
+
 def test_the_choice_is_under_the_arrow_on_new_boundary(window):
     from qgis.PyQt.QtWidgets import QToolButton
 

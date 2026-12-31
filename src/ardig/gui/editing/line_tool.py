@@ -51,6 +51,8 @@ class LineTool(QgsMapTool):
     message = pyqtSignal(str)
     left = pyqtSignal()
     """Brukeren vil slutte å tegne."""
+    suggestion_changed = pyqtSignal()
+    """Et forslag vises, eller er borte."""
 
     def __init__(
         self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers
@@ -92,6 +94,17 @@ class LineTool(QgsMapTool):
             if self.SUGGESTS
             else None
         )
+        if self._suggestion:
+            self._suggestion.changed.connect(self.suggestion_changed)
+
+    @property
+    def suggesting(self) -> bool:
+        """Om det vises et forslag som kan godtas."""
+        return self._suggestion is not None and bool(self._suggestion.points)
+
+    def take_suggestion(self) -> None:
+        if self._suggestion:
+            self._suggestion.take()
 
     @property
     def drawing(self) -> bool:
