@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import traceback
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
@@ -121,11 +122,16 @@ class Files(Module):
         """Les filen. ``content`` er innholdet fra en sikkerhetskopi. None når den ikke kan åpnes."""
         try:
             session = Session(path, self._registry, content=content)
+            session.document.check()
             session.specification = specification_for(session.document, self._registry)
             return session, DocumentLayers(session.document, session.specification), VertexFinder(session.document)
         except (SosiError, OSError) as error:
             self.error("Filen kunne ikke åpnes", str(error))
-            return None
+        except Exception as error:
+            # En skadet fil kan feile på måter ingen har tenkt på. Da skal den forrige bli stående.
+            write(f"Kunne ikke åpne {path.name}\n{traceback.format_exc()}")
+            self.error("Filen kunne ikke åpnes", f"ARDig forstår ikke innholdet i filen. Feilen står i loggen.\n\n{error}")
+        return None
 
     def choose_file(self) -> None:
         self.workspace.leaving.emit()

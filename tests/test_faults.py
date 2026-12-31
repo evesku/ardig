@@ -336,3 +336,7 @@ def test_everything_that_is_given_is_fixed_at_once():
     assert count >= 2 and not [fault for fault in find_faults(after) if fault.safe]
     assert f.LOOSE in kinds(after) and f.GAP not in kinds(after)
     assert f.fix_all(after) == ([], 0)
+
+
+def test_a_file_with_only_points_can_be_checked():
+    assert [fault.kind.name for fault in find_faults(document(point(1, 5000, 5000)), 1)] == ["Punkt utenfor område"]

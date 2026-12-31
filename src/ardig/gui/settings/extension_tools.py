@@ -121,6 +121,8 @@ class ExtensionTools(QObject):
 
     def close_document(self) -> None:
         self.close()
+        if not self._pick:
+            return  # Filen ble aldri åpnet helt.
         self.form.pick.disconnect(self._pick.begin)
         self.form.edited.disconnect(self._pick.forget)
         self._canvas.unsetMapTool(self._pick)

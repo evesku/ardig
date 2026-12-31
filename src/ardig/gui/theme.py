@@ -146,7 +146,9 @@ def icon(name: str, theme: Theme, size: int = 20) -> QIcon:
 
 def apply(application: QApplication, theme: Theme) -> None:
     """Fargene gjelder hele programmet, også dialogene fra QGIS."""
-    application.setStyle("Fusion")
+    # Byttes stilen ut mens vinduet er i bruk, kan Qt krasje. Bare fargene skal endres.
+    if application.style().objectName().lower() != "fusion":
+        application.setStyle("Fusion")
     font = QFont()
     font.setFamilies(FONTS)
     font.setPointSizeF(SIZE)

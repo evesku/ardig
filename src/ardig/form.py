@@ -308,6 +308,8 @@ def _contacts(first: _Segment, second: _Segment) -> Iterator[tuple[int, int, NE]
 def _close_segments(curves: Mapping[int, Group]) -> Iterator[tuple[int, int, int, int]]:
     """Par av linjestykker som har rektangler med høyst én enhet mellom seg."""
     boxes = [curve.box for curve in curves.values()]
+    if not boxes:
+        return  # En fil kan ha bare punkt.
     low = min(box[0][0] for box in boxes) - 1, min(box[0][1] for box in boxes) - 1
     high = max(box[1][0] for box in boxes) + 1, max(box[1][1] for box in boxes) + 1
     size = max(high[0] - low[0], high[1] - low[1]) // GRID + 1

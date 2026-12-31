@@ -1305,7 +1305,7 @@ class Editing(Module):
         return tuple(values) if rule and rule is self.quick.rule and None not in values else None
 
     def _edit_quick_classes(self) -> None:
-        self.quick.edit(self.class_of(self.workspace.selected) if self.workspace.selected is not None else None, self).exec()
+        self.quick.edit(self.class_of(self.workspace.selected) if self.workspace.selected is not None else None, self.parent()).exec()
 
     def show_class_keys(self) -> None:
         form = QKeySequence.SequenceFormat.NativeText
