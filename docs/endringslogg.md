@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Snapp «Ny grense» til eget startpunkt, så den kan lukkes til en ring (#92)
 - Form forslaget som grensene som er tegnet fra før (#90)
 - Etabler dokumentasjonen i `docs/`, og krev at den følger med hver endring
 

@@ -37,7 +37,12 @@ def add_boundary(
     if len(line) < 2:
         raise SosiError("Linjen må ha minst to ulike punkt")
     closed = line[0] == line[-1] and len(line) > 3
-    if _crosses_itself(line[:-1] if closed else line):
+    if closed:
+        # Endene møtes, så ringen sjekkes uten det siste og uten det første stykket, og i skjøten.
+        crosses = any(map(_crosses_itself, (line[:-1], line[1:], [line[-2], line[0], line[1]])))
+    else:
+        crosses = _crosses_itself(line)
+    if crosses:
         raise SosiError("Linjen krysser seg selv")
     low = min(p[0] for p in line) - 1, min(p[1] for p in line) - 1
     high = max(p[0] for p in line) + 1, max(p[1] for p in line) + 1
@@ -64,7 +69,11 @@ def add_boundary(
             cut.append(curve.serial)
 
     known = [segment for curve in curves for segment in pairwise(curve.coordinates)]
-    pieces = [piece for piece in _pieces(line, meetings) if not _drawn(piece, known)]
+    pieces = _pieces(line, meetings)
+    if closed and len(pieces) > 1 and all(place != line[0] for _, place in meetings):
+        # Startpunktet er ikke et knutepunkt, så ringen skal ikke deles der.
+        pieces = [pieces[-1] + pieces[0][1:], *pieces[1:-1]]
+    pieces = [piece for piece in pieces if not _drawn(piece, known)]
     if not pieces:
         raise SosiError("Det er alt en grense her")
     middles = [(Fraction(a[0] + b[0], 2), Fraction(a[1] + b[1], 2)) for a, b, *_ in pieces]

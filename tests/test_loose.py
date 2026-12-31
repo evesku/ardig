@@ -47,6 +47,24 @@ def test_boundaries_that_are_refused(loose):
         add_point(formed, (100, 100), {"ARTYPE": "21"})
 
 
+def test_boundary_back_to_its_start_is_a_ring(loose):
+    ring = [(1000, 1000), (3000, 1000), (3000, 3000), (1000, 3000), (1000, 1000)]
+    result = add_boundary(loose, ring, PLAIN, {})
+    assert len(result.boundaries) == 1 and result.cut == ()
+    assert list(result.document.by_serial[result.boundaries[0]].coordinates) == ring
+    assert form_surfaces(result.document).cut == ()
+    # Det siste stykket krysser det andre.
+    with pytest.raises(SosiError, match="krysser seg selv"):
+        add_boundary(loose, [(1000, 1000), (3000, 1000), (3000, 3000), (500, 500), (1000, 1000)], PLAIN, {})
+
+
+def test_ring_over_a_boundary_is_only_cut_where_they_meet(loose):
+    # Ringen går over den nederste rammen, med startpunktet utenfor.
+    ring = [(-1000, 1000), (1000, 1000), (1000, 3000), (-1000, 3000), (-1000, 1000)]
+    result = add_boundary(document(FRAME, point(2, 5000, 5000)), ring, PLAIN, {})
+    assert len(result.boundaries) == 2
+
+
 def test_area_in_the_head_grows_with_new_objects(loose):
     new, _ = add_point(loose, (12000, 21000), {"OBJTYPE": "ArealressursFlate", "ARTYPE": "30"})
     assert "...MAX-NØ 6600120 100210" in new.head.text
