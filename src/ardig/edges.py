@@ -87,6 +87,10 @@ OUTSIDE = 0.3
 """Hvor likt utsiden det må være der: 1 er som langs linjen, og 0 er midt mellom sidene."""
 SHADE = 15.0
 """Er det så mye blåere forbi svingen enn på utsiden bak, ligger det trolig en skygge over veien der."""
+SAME = 1.5
+"""Så nær et annet forslag må et sted ligge for å være det samme, i meter."""
+LEAST_SAME = 0.7
+"""Er så stor del av et forslag det samme, er det en gjentakelse."""
 APART = 1.0
 """Avstanden mellom stedene et punkt kan settes på, i meter."""
 
@@ -398,6 +402,14 @@ def _around(
     x, y = (values[rows, np.arange(count + 1)][1:, None] for values in (x, y))
     onwards = np.cos(heading[-1]) * forward + np.sin(heading[-1]) * side
     return origin + x * forward + y * side, (first, last), onwards
+
+
+def repeats(suggestion: Sequence[XY], refused: Sequence[XY]) -> bool:
+    """Om forslaget, regnet fra stedet linjen slutter, går samme vei som et som ble avvist."""
+    places = _every(suggestion, RESOLUTION)[round(UNSURE / RESOLUTION) :]  # De første meterne er alltid like.
+    if not len(places):
+        return False
+    return bool((distance(places, np.asarray(refused, dtype=float)) < SAME).mean() > LEAST_SAME)
 
 
 def _every(line: Sequence[XY] | np.ndarray, step: float, length: float = np.inf) -> np.ndarray:

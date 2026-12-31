@@ -18,7 +18,7 @@ from qgis.gui import QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
-from ...edges import AHEAD, BEHIND, Picture, ahead
+from ...edges import AHEAD, BEHIND, Picture, ahead, repeats
 from ...habits import Habits
 from .. import edge_picture
 from .pattern_model import PatternModel
@@ -59,6 +59,10 @@ class Suggestion(QObject):
         """Forslaget som vises."""
         self._tail: list[tuple[float, float]] = []
         """Slutten på linjen som venter på et bilde."""
+        self._end: QgsPointXY | None = None
+        """Der linjen sluttet sist det ble spurt om et forslag."""
+        self._refused: list[tuple[float, float]] = []
+        """Forslaget brukeren klikket i stedet for å godta. Det vises ikke en gang til med det samme."""
         self._running: dict[QgsMapRendererParallelJob, tuple[tuple, tuple[float, float]]] = {}
         """Bildene som er på vei: hvilket flybilde det er, og midten av området."""
         self._pictures: list[tuple[tuple, Picture]] = []
@@ -87,6 +91,11 @@ class Suggestion(QObject):
 
     def propose(self, line: list[QgsPointXY]) -> None:
         """Finn et forslag etter denne linjen, når det finnes et flybilde å se i."""
+        if len(line) < 2 or line[-2] != self._end:
+            self._refused = []  # En ny linje, et godtatt forslag eller et punkt som er tatt bort.
+        elif self.points:
+            self._refused = [(point.x(), point.y()) for point in (self._end, *self.points)]
+        self._end = line[-1] if line else None
         self.clear()
         layer = edge_picture.background(self._canvas)
         if len(line) < 2 or layer is None:
@@ -129,6 +138,11 @@ class Suggestion(QObject):
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
         self._pictures = [kept for kept in self._pictures if kept[1].missing() is None]
         self._traits = [kept for kept in self._traits if kept[3]]
+        if self.points and self._refused:
+            suggested = [tail[-1], *((point.x(), point.y()) for point in self.points)]
+            refused, self._refused = self._refused, []
+            if repeats(suggested, refused):
+                self.points = []  # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
         if not self.points:
             return
         self._band.setStrokeColor(color)
@@ -194,6 +208,7 @@ class Suggestion(QObject):
         points = self.points
         if points:
             self.clear()
+            self._end = None  # Det neste punktet er godtatt, ikke klikket.
             self._accept(points)
 
     def dispose(self) -> None:

@@ -63,10 +63,36 @@ def test_the_next_suggestion_uses_the_picture_that_is_already_there(drawing, app
 
     tool = drawing
     assert wait(application, lambda: not tool._suggestion._running)
-    tool.add(QgsPointXY(100150, 6600020))
+    tool._points = [QgsPointXY(100150, 6600005), QgsPointXY(100150, 6600020)]
     tool.propose()
     assert tool._suggestion.points  # Med en gang, uten å vente på et nytt bilde.
     assert not tool._suggestion._running
+
+
+def test_a_refused_suggestion_is_not_repeated_at_once(drawing, application):
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    assert wait(application, lambda: not tool._suggestion._running)
+    assert tool._suggestion.points
+    tool.add(QgsPointXY(100150, 6600018))  # Brukeren klikker i stedet for å godta.
+    tool.propose()
+    assert not tool._suggestion.points
+    tool.add(QgsPointXY(100150, 6600021))  # Og følger kanten likevel, så det kommer igjen.
+    tool.propose()
+    assert tool._suggestion.points
+
+
+def test_removing_a_point_brings_the_suggestion_back(drawing, application):
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    assert wait(application, lambda: not tool._suggestion._running)
+    tool.add(QgsPointXY(100150, 6600018))
+    tool.propose()
+    assert not tool._suggestion.points
+    tool.remove_last()
+    assert tool._suggestion.points
 
 
 def test_the_picture_around_the_end_of_the_suggestion_is_fetched_beforehand(drawing, application, monkeypatch):
