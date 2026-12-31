@@ -29,3 +29,4 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 - Krappe svinger tilbake prøves bare der det ikke er noe forslag rett fram, så de andre forslagene er like med og uten. En skygge over veien ligner på en veiende, så svingen droppes når det er tydelig blåere forbi den.
 - Et forslag som bommer, koster mer enn et som mangler. Er kanten utydelig, foreslås det ikke noe.
 - Linjen som tegnes, følger alltid pekeren med en gang. Tar kontrollen av den mer enn 30 ms, venter den til pekeren har hvilt et øyeblikk. Et klikk kontrollerer alltid med en gang, og alt kontrolleres når linjen brukes.
+- Et forslag som brukeren klikket i stedet for å godta, vises ikke en gang til med det samme, for gjentakelser er som regel like gale. Det huskes bare til neste forslag, og ingenting lagres.

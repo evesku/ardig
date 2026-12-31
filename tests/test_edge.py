@@ -204,3 +204,12 @@ def test_the_suggestion_does_not_turn_at_a_shadow_across_a_road(edge):
     line += ahead(image, line)
     assert 45 < line[-1][1] < 61
     assert ahead(image, line) == []
+
+
+def test_a_suggestion_the_same_way_as_a_refused_one_is_a_repeat():
+    from ardig.edges import repeats
+
+    refused = [(0.0, 0.0), (40.0, 0.0)]
+    assert repeats([(5.0, 0.5), (45.0, 0.5)], refused)
+    assert not repeats([(5.0, 0.5), (8.0, 10.0), (8.0, 40.0)], refused)
+    assert not repeats([(5.0, 5.0), (45.0, 5.0)], refused)
