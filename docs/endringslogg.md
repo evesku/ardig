@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- La forslagene til videre grenseføring (beta) følge krappe svinger tilbake, som rundt enden av en vei
 - Slå på en liten bildemodell i forslagene til videre grenseføring med Shift+G (beta, av fra start)
 - Bedre forslag til videre grenseføring (beta): de følger svinger, går lenger, holder avstanden du har til kanten, og det neste kommer som regel med en gang
 - Rett krasj ved bytte mellom lyst og mørkt, «Endre hurtigklasser» som ikke åpnet, og feil ved åpning av skadede eller uvanlige filer
