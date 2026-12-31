@@ -142,7 +142,7 @@ class BackgroundPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(8)  # Panelet skal få plass uten å rulles, også med alle lagene i listen.
         layout.addWidget(self._list)
         layout.addWidget(self._digitise)
         for widgets in ((self._add_file, self._add), (self._style, self._remove, self._geoid)):
