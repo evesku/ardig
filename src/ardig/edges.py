@@ -44,6 +44,12 @@ DOUBTFUL = 0.45
 """Over denne prisen, i snitt over noen meter, stopper forslaget. 0 er en tydelig kant, 1 ingen."""
 MEMORY = 4.0
 """Så mange meter snittet tas over, og det korteste forslaget, i meter."""
+STEADY = 2.0
+"""Som ``BEND``, for forslaget. Det koster mer, så linjen ikke hopper mellom kanter tett i tett."""
+UNSURE = 3.0
+"""Så mange meter kuttes av enden på et forslag. Der er kanten dårligst bestemt."""
+EVEN = 5.0
+"""Forslaget glattes over så mange meter."""
 
 
 class Picture(NamedTuple):
@@ -147,8 +153,8 @@ def ahead(picture: Picture, line: Sequence[XY]) -> list[XY]:
 
     # Kanten kan ligge litt til siden for det siste klikket.
     start = np.full(len(cost), 1e9)
-    start[reach - SLACK : reach + SLACK + 1] = BEND * np.abs(np.arange(-SLACK, SLACK + 1))
-    best, chosen = _spread(cost, start + cost[:, 0])
+    start[reach - SLACK : reach + SLACK + 1] = STEADY * np.abs(np.arange(-SLACK, SLACK + 1))
+    best, chosen = _spread(cost, start + cost[:, 0], STEADY)
     path = _back(chosen, int(best.argmin()))
 
     # Der kanten tar slutt eller svinger brått, stopper forslaget.
@@ -160,10 +166,22 @@ def ahead(picture: Picture, line: Sequence[XY]) -> list[XY]:
         first = int(doubtful[0])
         sure = np.flatnonzero(paid[first : first + window] > DOUBTFUL)
         end = first + int(sure[0]) if len(sure) else first
+    end -= int(UNSURE / RESOLUTION)
     if end <= window:
         return []
-    found = last + forward * steps[1:end, None] + side * ((path[1:end] - reach) * RESOLUTION)[:, None]
+    aside = _even((path[:end] - reach) * RESOLUTION)
+    found = last + forward * steps[1:end, None] + side * aside[1:, None]
     return simplify([tuple(last.tolist()), *map(tuple, found.tolist())], TOLERANCE)[1:]
+
+
+def _even(aside: np.ndarray) -> np.ndarray:
+    """Avstanden til siden uten småhopp, og glidende fra 0 der linjen slutter nå."""
+    half = int(EVEN / RESOLUTION) // 2
+    # Medianen fjerner hakkene, og snittet etterpå runder av trappetrinnene.
+    for middle in (np.median, np.mean):
+        padded = np.pad(aside, half, mode="reflect", reflect_type="odd")
+        aside = middle(np.lib.stride_tricks.sliding_window_view(padded, 2 * half + 1), axis=1)
+    return aside - aside[0] * np.clip(1 - np.arange(len(aside)) / (2 * half), 0, 1)
 
 
 def _sides(strip: np.ndarray, band: int) -> tuple[np.ndarray, np.ndarray]:
@@ -198,14 +216,14 @@ def _best_path(cost: np.ndarray) -> np.ndarray:
     return _back(chosen, middle)
 
 
-def _spread(cost: np.ndarray, best: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _spread(cost: np.ndarray, best: np.ndarray, bend: float = BEND) -> tuple[np.ndarray, np.ndarray]:
     """Prisen for å nå hver rad i den siste kolonnen, fra prisene i den første, og veien dit."""
     rows, columns = cost.shape
     moves = range(-STEEPEST, STEEPEST + 1)
     chosen = np.zeros((columns, rows), dtype=np.int8)
     for column in range(1, columns):
         padded = np.pad(best, STEEPEST, constant_values=1e9)
-        options = np.stack([padded[STEEPEST + m : STEEPEST + m + rows] + BEND * abs(m) for m in moves])
+        options = np.stack([padded[STEEPEST + m : STEEPEST + m + rows] + bend * abs(m) for m in moves])
         pick = options.argmin(axis=0)
         chosen[column] = pick - STEEPEST
         best = options[pick, np.arange(rows)] + cost[:, column]
