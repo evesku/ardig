@@ -43,4 +43,4 @@ jobs:
           cache-environment: true
           cache-environment-key: forsok-${{ matrix.nr }}
       - run: python .github/finn_qgis.py
-      - run: python -m pytest -n 4 --count 400 tests/test_probe.py -q --tb=line
+      - run: python -m pytest -n 4 --count 700 tests/test_probe.py -q --tb=line

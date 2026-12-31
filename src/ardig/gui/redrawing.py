@@ -23,6 +23,8 @@ class Redrawing:
         self._canvas = canvas
         self._late: dict[str, QgsMapLayer] = {}
         self._aborted = float("-inf")
+        self._repeating = False
+        """Om lagene tegnes om herfra. Ellers ville de blitt tegnet om og om igjen."""
         canvas.mapRefreshCanceled.connect(self._abort)
         canvas.mapCanvasRefreshed.connect(self._finish)
 
@@ -38,11 +40,17 @@ class Redrawing:
         self._aborted = time.monotonic()
 
     def _changed(self, key: str, layer: QgsMapLayer, *_args) -> None:
+        if self._repeating:
+            return
         if self._canvas.isDrawing() or time.monotonic() - self._aborted < ABORTED:
             self._late[key] = layer
 
     def _finish(self) -> None:
         late, self._late = self._late, {}
-        self._aborted = float("-inf")  # Ellers ville laget bli tegnet om og om igjen.
-        for layer in late.values():
-            layer.triggerRepaint()
+        # Den avbrutte tegningen kan være i gang ennå, selv om en nyere er ferdig. Tiden må derfor løpe ut.
+        self._repeating = True
+        try:
+            for layer in late.values():
+                layer.triggerRepaint()
+        finally:
+            self._repeating = False
