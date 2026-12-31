@@ -24,6 +24,7 @@ class RedrawTool(LineTool):
 
     HELP = "Tegn den nye grensen over den gamle. Begynn og slutt på grensen, eller kryss den. Esc avslutter"
     REFUSED = "Ikke tegnet om"
+    STOPS = False  # Den nye linjen går ofte tett ved den gamle.
 
     def __init__(
         self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers

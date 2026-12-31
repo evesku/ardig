@@ -7,7 +7,7 @@ from datetime import date
 from functools import partial
 from typing import Any
 
-from qgis.core import QgsGeometry, QgsPointXY
+from qgis.core import QgsGeometry, QgsPointXY, QgsSettings
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QLabel
@@ -39,6 +39,10 @@ from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
+
+
+SUGGEST = "ardig/forslag"
+"""Om det foreslås hvordan linjen går videre. Huskes."""
 
 
 class Editing(Module):
@@ -170,6 +174,15 @@ class Editing(Module):
             default="G",
             checkable=True,
             mode=True,
+        )
+        self.suggest = add(
+            "Foreslå videre (beta)",
+            self._suggest_changed,
+            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. Tab godtar",
+            icon="next",
+            key="forslag",
+            checkable=True,
+            checked=QgsSettings().value(SUGGEST, False, type=bool),
         )
         self.new_point = add(
             "Nytt punkt",
@@ -320,6 +333,7 @@ class Editing(Module):
         for tool in self._drawing_tools:
             tool.message.connect(message)
             tool.left.connect(self.stop_tool)
+        self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
     @property
@@ -336,6 +350,20 @@ class Editing(Module):
             self.copy_tool,
         )
         return tools if self.move_tool else ()
+
+    def _suggest_changed(self) -> None:
+        on = self.suggest.isChecked()
+        QgsSettings().setValue(SUGGEST, on)
+        self._use_suggestions()
+        self.workspace.message.emit(
+            "Forslag er på. Tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
+        )
+
+    def _use_suggestions(self) -> None:
+        for tool in self._drawing_tools:
+            if isinstance(tool, LineTool):
+                tool.suggest = self.suggest.isChecked()
+                tool.propose()
 
     def close(self) -> None:
         for tool in (self.move_tool, *self._drawing_tools):
