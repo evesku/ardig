@@ -222,6 +222,16 @@ Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flyt
 
 ### Kartlag
 
+Visningene har hver sin tast på Ctrl og et tall:
+
+| Tast | Viser og skjuler |
+| --- | --- |
+| **Ctrl+1** | Flybildet fra Norge i bilder i kartet |
+| **Ctrl+2** (eller W) | «Sammenlign», med eldre og nyere flybilder. Q og E blar mellom dem |
+| **Ctrl+3** | Kartet i 3D |
+| **Ctrl+4** | Kartene du har lagt til med «WMS/WMTS …». Er det ingen, åpnes dialogen |
+| **Ctrl+5** (eller Æ) | Street View på stedet under pekeren |
+
 Under «Kartlag» kan du slå på flybilder fra Norge i bilder, og legge til egne lag å støtte deg til: datasett fra filer med «Legg til fil …», og kart fra andre tjenester med «WMS/WMTS …». Lagene er bare til å se på, og ARDig endrer dem aldri. SOSI-filen du redigerer, må oppgi EUREF89 UTM som koordinatsystem.
 
 - **Filer:** GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre formater QGIS kan lese. Har filen flere lag, velger du hvilke du vil ha. Lagene flyttes til koordinatsystemet i SOSI-filen din. Buer i SOSI-filer vises ikke.
@@ -248,7 +258,7 @@ ARDig husker lagene, rekkefølgen og stilen til neste gang. Dialogen for WMS og 
 
 ### Street View
 
-**Æ** åpner Google Street View i nettleseren på stedet under pekeren. Knappen «Street View» på linjen for visning venter på et klikk i kartet i stedet, og Esc eller høyreklikk avbryter. Det du tegner, blir stående.
+**Ctrl+5** (eller Æ) åpner Google Street View i nettleseren på stedet under pekeren. Knappen «Street View» på linjen for visning venter på et klikk i kartet i stedet, og Esc eller høyreklikk avbryter. Det du tegner, blir stående.
 
 Det trengs ingen konto eller nøkkel. Google får koordinaten til stedet. Bildene finnes stort sett bare langs veier, og viser stedet slik det var da de ble tatt.
 

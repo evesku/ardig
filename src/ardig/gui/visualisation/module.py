@@ -114,13 +114,24 @@ class Visualisation(Module):
             checkable=True,
             checked=QgsSettings().value(SUPPORT_INFO, True, type=bool),
         )
+        self.aerial_action = add(
+            "Flybilde",
+            self._toggle_aerial,
+            "Vis og skjul flybildet fra Norge i bilder i kartet",
+            icon="scan",
+            key="flybilde",
+            default="Ctrl+1",
+            checkable=True,
+            repeats=False,
+        )
         self.compare_action = add(
             "Sammenlign",
             self._compare_changed,
             "Vis eldre og nyere flybilder ved siden av kartet",
             icon="compare",
             key="sammenlign",
-            default="W",
+            default="Ctrl+2",
+            alternative="W",
             checkable=True,
         )
         self.older = add(
@@ -149,13 +160,24 @@ class Visualisation(Module):
             checkable=True,
             repeats=False,
         )
+        self.services_action = add(
+            "WMS/WMTS",
+            self._toggle_services,
+            "Vis og skjul kartene du har lagt til fra WMS og WMTS. Er det ingen, kan du legge til et",
+            icon="layers",
+            key="wms",
+            default="Ctrl+4",
+            checkable=True,
+            repeats=False,
+        )
         self.street_action = add(
             "Street View",
             lambda: self.street.use(self.workspace.pointer),
             "Åpne Google Street View i nettleseren, der pekeren er. Fra knappen klikker du i kartet etterpå",
             icon="street",
             key="street_view",
-            default="Æ",
+            default="Ctrl+5",
+            alternative="Æ",
             checkable=True,
             mode=True,
             repeats=False,
@@ -232,7 +254,7 @@ class Visualisation(Module):
 
     def refresh(self, hidden: bool) -> None:
         opened = self.session is not None
-        for action in (self.hide_file, self.street_action, self.pick_layers):
+        for action in (self.hide_file, self.street_action, self.pick_layers, self.aerial_action, self.services_action):
             action.setEnabled(opened)
         for action in self.layer_actions:
             action.setEnabled(opened and self.workspace.layer_keys)
@@ -276,6 +298,19 @@ class Visualisation(Module):
 
     # Kartlagene
 
+    def _toggle_aerial(self) -> None:
+        self.background.toggle_aerial()
+        self._show_maps_on()
+
+    def _toggle_services(self) -> None:
+        self.background.toggle_services()
+        self._show_maps_on()
+
+    def _show_maps_on(self) -> None:
+        """Knappene skal vise det som faktisk er på, også når innloggingen avbrytes eller laget slås av i listen."""
+        self.aerial_action.setChecked(self.background.aerial_on)
+        self.services_action.setChecked(self.background.services_on)
+
     def _layer_keys_changed(self) -> None:
         """La talltastene gjelde kartlagene, eller hurtigklassene igjen."""
         on = self.workspace.layer_keys = self.pick_layers.isChecked()
@@ -317,6 +352,7 @@ class Visualisation(Module):
 
     def _show_background(self) -> None:
         hidden = self.background.hidden and self.background.has_support
+        self._show_maps_on()
         self._show_hidden()
         gone = bool(self.workspace.hidden)
         shown = [*(["filen er skjult"] if gone else []), *self.background.names]

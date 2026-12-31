@@ -95,6 +95,8 @@ class BackgroundPanel(QWidget):
         self._loaded: dict[Source, QgsRasterLayer | Support] = {}
         self._hidden = False
         """Om støttelagene er skjult med hurtigtasten."""
+        self._parked: set[str] = set()
+        """Kartene fra WMS og WMTS som sist ble slått av samlet."""
         self.dialog: QWidget | None = None
         self.login = NibLogin()
         self._renewal = QTimer(self)
@@ -201,6 +203,46 @@ class BackgroundPanel(QWidget):
         else:
             item.setCheckState(Qt.CheckState.Unchecked if on else Qt.CheckState.Checked)
         return True
+
+    @property
+    def aerial_on(self) -> bool:
+        """Om flybildet fra Norge i bilder er slått på."""
+        return any(on and source == NIB for source, on in self._sources())
+
+    def toggle_aerial(self) -> None:
+        if self._ready():
+            self.toggle([source for source, _ in self._sources()].index(NIB))
+
+    @property
+    def services_on(self) -> bool:
+        """Om noen av kartene fra WMS og WMTS vises."""
+        return not self._hidden and any(on and _service(source) for source, on in self._sources())
+
+    def toggle_services(self) -> None:
+        """Slå alle kartene brukeren har lagt til fra WMS og WMTS av eller på. Er det ingen, legger man til ett."""
+        if not self._ready():
+            return
+        services = [(row, source, on) for row, (source, on) in enumerate(self._sources()) if _service(source)]
+        if not services:
+            self.choose()
+            return
+        lit = [(row, source) for row, source, on in services if on]
+        if lit and self._hidden:
+            self.hide_support(False)  # De er på, men skjult sammen med de andre støttelagene.
+            return
+        if lit:
+            self._parked = {source.key for _, source in lit}
+            rows, state = [row for row, _ in lit], Qt.CheckState.Unchecked
+        else:
+            parked = [row for row, source, _ in services if source.key in self._parked]
+            rows, state = parked or [row for row, _, _ in services], Qt.CheckState.Checked
+        for row in rows:
+            self._list.item(row).setCheckState(state)
+
+    def _ready(self) -> bool:
+        if not self._system.isValid():
+            self.message.emit("Åpne en fil med EUREF89 UTM for å vise bakgrunnskart")
+        return self._system.isValid()
 
     @property
     def has_support(self) -> bool:
@@ -610,6 +652,11 @@ def _load(text: str) -> list:
 def _own(source: Source) -> bool:
     """Om brukeren har lagt til laget selv."""
     return bool(source.uri)
+
+
+def _service(source: Source) -> bool:
+    """Om laget er et kart brukeren har lagt til fra WMS eller WMTS."""
+    return _own(source) and not source.from_file
 
 
 def _slider(value: int) -> QSlider:
