@@ -20,7 +20,7 @@ regler:
     egenskaper: [ARTYPE, ARGRUNNF]
     lovlige:
       - [21, [44, 45]]   # en liste betyr at hver av verdiene er lovlig
-    hurtigklasser:       # klassene på tastene 1 til 9 i kartvinduet
+    hurtigklasser:       # klassene på Alt+1 til Alt+9 i kartvinduet
       - [21, 44]
   - id: MINSTEAREAL
     type: minsteareal

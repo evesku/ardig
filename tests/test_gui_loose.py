@@ -87,7 +87,7 @@ def test_points_are_found_and_selected_from_a_search(loose):
 def test_selected_point_can_be_edited_with_lists_and_quick_classes(loose):
     click(loose, 6600050, 100050)
     assert "Punkt 3" in shown(loose) and choices(loose)[0] == "Fulldyrka jord"
-    QTest.keyClick(loose.canvas, Qt.Key.Key_3)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_3, Qt.KeyboardModifier.AltModifier)
     assert loose.workspace.session.document.by_serial[3].values("ARTYPE") == ["23"]
     assert message(loose).startswith("Punkt 3 er endret")
     loose.editing.undo()
@@ -100,7 +100,7 @@ def test_only_black_boundaries_are_left_with_one_key(loose):
     assert [stroke.name for stroke in loose.workspace.layers.strokes] == ["Grense"]
     click(loose, 6600050, 100050)
     assert "Punkt 3" in shown(loose)
-    QTest.keyClick(loose.canvas, Qt.Key.Key_3)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_3, Qt.KeyboardModifier.AltModifier)
     assert loose.workspace.session.document.by_serial[3].values("ARTYPE") == ["23"]
     assert [layer.name() for layer in loose.canvas.layers()] == ["Grenser"]
     loose.view.plain.trigger()
@@ -120,7 +120,7 @@ def test_new_point_needs_a_class_and_can_be_deleted(loose):
     loose.editing.new_point.trigger()
     click(loose, 6600050, 100150)
     assert message(loose).startswith("Velg klassen til punktet først")
-    QTest.keyClick(loose.canvas, Qt.Key.Key_2)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
     click(loose, 6600050, 100150)
     assert set(points(loose)) == {3, 4}
     assert loose.workspace.session.document.by_serial[4].values("ARTYPE") == ["22"]
@@ -151,13 +151,13 @@ def test_sign_of_the_chosen_class_follows_the_pointer(loose):
     editing.new_point.trigger()
     assert not sign.isVisible() and marked(loose) == []
     # Signaturen kommer med tasten, uten at musen må flyttes.
-    QTest.keyClick(loose.canvas, key.Key_1)
+    QTest.keyClick(loose.canvas, key.Key_1, Qt.KeyboardModifier.AltModifier)
     assert sign_colors(loose, 6600050, 100150) == {"#ffff00"} and [s.text for s in editing.point_tool.signs] == ["=", "j"]
     assert marked(loose) == [1] and editing.class_label.text().startswith("Nye punkt blir: 21, 98, 98, 44 (Fulldyrka jord")
     # Samme tast en gang til beholder klassen, for et punkt må ha en.
-    QTest.keyClick(loose.canvas, key.Key_1)
+    QTest.keyClick(loose.canvas, key.Key_1, Qt.KeyboardModifier.AltModifier)
     assert marked(loose) == [1] and sign.isVisible()
-    QTest.keyClick(loose.canvas, key.Key_9)
+    QTest.keyClick(loose.canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     assert sign_colors(loose, 6600050, 100150) == {"#ff0080"} and marked(loose) == [9]
     move_mouse(loose, (6600030, 100130))
     place = sign.place
@@ -180,7 +180,7 @@ def test_sign_of_the_chosen_class_follows_the_pointer(loose):
 def test_uncertain_classification_is_seen_in_the_sign(loose):
     move_mouse(loose, (6600050, 100150))
     loose.editing.new_point.trigger()
-    QTest.keyClick(loose.canvas, Qt.Key.Key_1)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
     tool = loose.editing.point_tool
     loose.workspace.session.registration = {"KLASSIFISERINGSMETODE": "uAnnen"}
     assert {sign.color for sign in tool.signs} == {fysak.ORANGE}
@@ -237,7 +237,7 @@ def test_forming_reports_places_and_can_be_undone(loose):
     # Resten kan rettes og dannes uten å begynne på nytt.
     assert loose.editing.new_point.isEnabled()
     loose.editing.new_point.trigger()
-    QTest.keyClick(loose.canvas, Qt.Key.Key_1)
+    QTest.keyClick(loose.canvas, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
     click(loose, 6600050, 100150)
     loose.editing.form.trigger()
     assert list(areas(loose).values()) == pytest.approx([10000, 10000])
@@ -299,7 +299,7 @@ def test_controls_are_drawn_until_they_no_longer_apply(window, tmp_path):
     assert controls.marks not in window.canvas.layers() and controls.fills not in window.canvas.layers()
     window.view.remarks.trigger()
     click(window, 6600050, 100050)
-    QTest.keyClick(window.canvas, Qt.Key.Key_2)  # samme type som før
+    QTest.keyClick(window.canvas, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)  # samme type som før
     assert "Endret til fulldyrka" not in {m.name for m in controls.used}
     window.editing.undo()
     window.editing.undo()

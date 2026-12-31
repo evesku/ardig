@@ -110,7 +110,7 @@ class Workspace(QObject):
         self.hidden = ""
         """Hvorfor filen ikke kan endres nå, når den er skjult. Tom når den vises."""
         self.layer_keys = False
-        """Om talltastene slår kartlag av og på, i stedet for å sette klassen."""
+        """Om talltastene slår kartlag av og på, i stedet for å åpne modulene."""
         self.outline = QgsRubberBand(canvas, Qgis.GeometryType.Polygon)
         self.outline.setFillColor(QColor(0, 0, 0, 0))
         self.outline.setWidth(3)

@@ -268,7 +268,7 @@ class Editing(Module):
                 f"Hurtigklasse {number}",
                 partial(self.use_quick_class, number),
                 key=f"klasse_{number}",
-                default=str(number),
+                default=f"Alt+{number}",
                 repeats=False,
                 listed=False,
             )
@@ -1367,7 +1367,7 @@ class Editing(Module):
                 if values and self.new_point.isChecked()
                 else f"Nye flater blir {name}. Samme tast en gang til slår det av"
                 if values
-                else "Velg klassen til punktet, med 1 til 9, C eller V"
+                else "Velg klassen til punktet, med Alt+1 til Alt+9, C eller V"
                 if self.new_point.isChecked()
                 else "Nye flater får samme klasse som flaten de kommer fra"
             )

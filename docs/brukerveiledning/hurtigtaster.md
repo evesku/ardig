@@ -25,7 +25,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Slå sammen | S |
 | Dann flate | Shift+F |
 | Slett | Delete |
-| Hurtigklasse 1 til 9 | 1 til 9 |
+| Hurtigklasse 1 til 9 | Alt+1 til Alt+9 |
 | Hent klasse | C |
 | Gjenta klasse | V |
 | Skriv streng | K |
@@ -99,6 +99,6 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 
 | Funksjon | Tast |
 | --- | --- |
-| Åpne og lukke modulene | Alt+1 til Alt+8 |
+| Åpne og lukke modulene | 1 til 8 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |

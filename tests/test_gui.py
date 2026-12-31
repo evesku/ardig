@@ -466,7 +466,7 @@ def test_one_key_sets_the_whole_class(window, only_areas):
     canvas, key = window.canvas, Qt.Key
     assert window.open(only_areas)
     click(window, 6600050, 100030)
-    QTest.keyClick(canvas, key.Key_4)
+    QTest.keyClick(canvas, key.Key_4, Qt.KeyboardModifier.AltModifier)
     assert values(window, 5) == "30 31 13 44"
     assert message(window).startswith("Flate 5 er endret: 30 (Skog), 31 (Barskog), 13 (Middels)")
     window.editing.undo()
@@ -475,10 +475,10 @@ def test_one_key_sets_the_whole_class(window, only_areas):
     # Uten en valgt flate gjelder tasten den under pekeren, men ikke etter at pekeren har forlatt kartet.
     QTest.keyClick(canvas, key.Key_Escape)
     move_mouse(window, (6600050, 100030))
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     assert values(window, 5) == "11 98 98 98" and window.workspace.selected is None
     QgsApplication.sendEvent(canvas, QEvent(QEvent.Type.Leave))
-    QTest.keyClick(canvas, key.Key_1)
+    QTest.keyClick(canvas, key.Key_1, Qt.KeyboardModifier.AltModifier)
     assert values(window, 5) == "11 98 98 98" and message(window).startswith("Velg en flate først")
 
     # V gjentar den forrige på begge de valgte flatene.
@@ -514,22 +514,22 @@ def test_class_is_not_set_in_the_middle_of_something_else(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)
     window.editing.merge.trigger()
-    QTest.keyClick(canvas, key.Key_4)
+    QTest.keyClick(canvas, key.Key_4, Qt.KeyboardModifier.AltModifier)
     assert not window.workspace.session.can_undo and message(window).startswith("Avslutt verktøyet")
     # «Tegn om» kan stå på mens klassen endres, men ikke midt i en linje.
     window.editing.redraw.trigger()
     draw(window, (6600050, 100120))
-    QTest.keyClick(canvas, key.Key_4)
+    QTest.keyClick(canvas, key.Key_4, Qt.KeyboardModifier.AltModifier)
     assert not window.workspace.session.can_undo and window.editing.redraw_tool.drawing
     QTest.keyClick(canvas, key.Key_Escape)
-    QTest.keyClick(canvas, key.Key_4)
+    QTest.keyClick(canvas, key.Key_4, Qt.KeyboardModifier.AltModifier)
     assert values(window, 5) == "30 31 13 44" and window.editing.redraw.isChecked()
 
 
 def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     assert window.open(only_areas)
     panel = window.editing.quick
-    assert panel.list.item(3).text() == "4  30, 31, 13, 44 (Barskog)"
+    assert panel.list.item(3).text() == "Alt+4  30, 31, 13, 44 (Barskog)"
     assert panel.list.item(3).toolTip() == "30, 31, 13, 44 (Skog, barskog, middels, jorddekt)"
     click(window, 6600050, 100150)
     dialog = panel.edit(window.editing.class_of(window.workspace.selected), window)
@@ -546,7 +546,7 @@ def test_quick_classes_can_be_changed_and_are_remembered(window, only_areas):
     expected = {1: ("60", "39", "11", "45"), 4: ("30", "31", "14", "44")}
     assert expected.items() <= panel.classes.items() and 2 not in panel.classes
     assert panel.list.count() == 8
-    assert panel.list.item(2).text().startswith("4  30, 31, 14, 44 (")
+    assert panel.list.item(2).text().startswith("Alt+4  30, 31, 14, 44 (")
 
     again = Window()
     assert again.open(only_areas) and again.editing.quick.classes == panel.classes
@@ -807,7 +807,7 @@ def test_several_surfaces_are_drawn_in_a_row_with_the_same_class(window, only_ar
     canvas, key = window.canvas, Qt.Key
     assert window.open(only_areas)
     QTest.keyClick(canvas, key.Key_D)
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     assert window.editing.class_label.text() == "Nye flater blir: 11, 98, 98, 98 (Bebygd)" and not window.workspace.session.can_undo
     # To klikk er nok for en rett linje, og den kan ligge i en flate som ikke er valgt.
     draw(window, (6600080, 99990))
@@ -820,12 +820,12 @@ def test_several_surfaces_are_drawn_in_a_row_with_the_same_class(window, only_ar
     assert "11" in {category.value() for category in window.workspace.layers.surfaces.renderer().categories()}
     # Klassen kan også byttes midt i en linje, og flaten som er ferdig beholder sin.
     draw(window, (6600020, 99990))
-    QTest.keyClick(canvas, key.Key_1)
+    QTest.keyClick(canvas, key.Key_1, Qt.KeyboardModifier.AltModifier)
     right_click(window, 6600020, 100110)
     new = max(areas(window))
     assert values(window, new) == "21 98 98 44" and values(window, 12) == "11 98 98 98"
     window.editing.island.trigger()
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     draw(window, (6600040, 100020), (6600040, 100040))
     right_click(window, 6600060, 100040)
     assert values(window, max(areas(window))) == "11 98 98 98"
@@ -833,9 +833,9 @@ def test_several_surfaces_are_drawn_in_a_row_with_the_same_class(window, only_ar
     for _ in range(3):
         window.editing.undo()
     assert window.workspace.session.document.to_bytes() == only_areas.read_bytes()
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     assert window.editing.new_class is None and window.editing.class_label.text() == ""
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     QTest.keyClick(canvas, key.Key_Escape)
     assert window.editing.new_class is None and window.canvas.mapTool() is window.editing.move_tool
 
@@ -846,7 +846,7 @@ def test_class_chosen_after_drawing_is_only_for_that_surface(window, only_areas)
     QTest.keyClick(canvas, key.Key_D)
     draw(window, (6600080, 99990))
     right_click(window, 6600080, 100110)
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     assert values(window, 12) == "11 98 98 98" and window.editing.new_class is None
     draw(window, (6600020, 99990))
     right_click(window, 6600020, 100110)
@@ -1097,7 +1097,7 @@ def test_new_surface_is_drawn_across_several(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
     QTest.keyClick(canvas, key.Key_F)
-    QTest.keyClick(canvas, key.Key_9)
+    QTest.keyClick(canvas, key.Key_9, Qt.KeyboardModifier.AltModifier)
     draw(window, (6600070, 100080), (6600070, 100130), (6600090, 100130))
     move_mouse(window, (6600090, 100080))
     # Panelet viser hva som er igjen av begge flatene.
