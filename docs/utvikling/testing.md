@@ -13,7 +13,7 @@ Uten skjerm kjøres testene med `QT_QPA_PLATFORM=offscreen`. Visningen i 3D tren
 
 Noen tester krasjer ARDig med vilje, og det kan gi et varsel på maskinen. De hoppes over hvis du ikke kjører `pytest --krasj`. GitHub kjører dem alltid.
 
-GitHub kjører testene for hver pull request, på Linux og Windows, med QGIS 3.44 og 4.4. På Linux kjøres de også med QGIS 3.34, som er den eldste versjonen ARDig støtter. GitHub sjekker også at [dokumentasjonen](dokumentasjon.md) følger med.
+GitHub kjører testene for hver pull request, på Linux og Windows, med QGIS 3.44 og 4.4. På Linux kjøres de også med QGIS 3.34, som er den eldste versjonen ARDig støtter. På Windows mellomlagres QGIS, så det ikke installeres hver gang. Nye utgaver av pakkene hentes når tallet i `cache-environment-key` økes i [tester.yml](../../.github/workflows/tester.yml). GitHub sjekker også at [dokumentasjonen](dokumentasjon.md) følger med.
 
 ## Pakke til Windows
 
