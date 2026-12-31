@@ -200,6 +200,28 @@ def test_new_boundary_is_drawn_and_deleted(loose):
     assert new[0].serial not in loose.workspace.session.document.by_serial and loose.workspace.curve is None
 
 
+@pytest.mark.parametrize("button", ["venstre", "høyre", "forslag"])
+def test_new_boundary_snaps_to_its_own_start(loose, button):
+    loose.editing.boundary.trigger()
+    corners = [(6600030, 100030), (6600030, 100070), (6600070, 100070), (6600070, 100030)]
+    draw(loose, *corners)
+    near = (6600030.3, 100030.3)
+    move_mouse(loose, near)
+    tool = loose.canvas.mapTool()
+    assert tool.snap(tool.toMapCoordinates(pixel(loose, *near))) == (tool._points[0], True)
+    if button == "venstre":
+        draw(loose, near)
+    elif button == "høyre":
+        right_click(loose, *near)
+    else:  # Et forslag som kommer nær startpunktet, slutter på det, og lukker ringen.
+        found, on_boundary = tool.stops_at(tool.toMapCoordinates(pixel(loose, *near)), 1.5)
+        assert on_boundary and found == tool._points[0]
+        tool._accept([found])
+    (new,) = [g for g in loose.workspace.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
+    assert len(new.coordinates) == 5 and new.coordinates[0] == new.coordinates[-1]
+    assert not tool.drawing
+
+
 def test_forming_reports_places_and_can_be_undone(loose):
     before = loose.workspace.session.document
     loose.editing.form.trigger()

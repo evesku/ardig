@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from math import hypot
+
 from qgis.core import Qgis, QgsPointXY, QgsRenderContext
 from qgis.gui import QgsMapCanvas, QgsMapCanvasItem
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
@@ -11,7 +13,7 @@ from ... import fysak
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
 from ...session import Session
-from ..common import reason
+from ..common import REACH, reason
 from ..vertices import VertexFinder
 from ..view.layers import DocumentLayers
 from ..view.style import FYSAK_CANVAS, point_symbol, sign_places
@@ -25,8 +27,55 @@ ASIDE = 14
 
 
 class BoundaryTool(LineTool):
-    HELP = "Klikk ut den nye grensen. Høyreklikk der den skal slutte. Esc avslutter"
+    HELP = "Klikk ut den nye grensen. Høyreklikk der den skal slutte, eller klikk på startpunktet. Esc avslutter"
     REFUSED = "Ingen ny grense"
+
+    def _start_near(self, point: QgsPointXY, reach: float) -> QgsPointXY | None:
+        """Linjens eget startpunkt, når den kan lukkes til en ring og stedet er like ved."""
+        if len(self._points) < 3:
+            return None
+        start = self._points[0]
+        return start if hypot(point.x() - start.x(), point.y() - start.y()) < reach else None
+
+    @property
+    def closed(self) -> bool:
+        return len(self._points) > 3 and self._points[0] == self._points[-1]
+
+    def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
+        start = self._start_near(point, REACH * self.canvas().mapUnitsPerPixel())
+        return (start, True) if start is not None else super().snap(point)
+
+    def stops_at(self, point: QgsPointXY, reach: float) -> tuple[QgsPointXY, bool]:
+        start = self._start_near(point, reach)
+        return (start, True) if start is not None else super().stops_at(point, reach)
+
+    def add(self, point: QgsPointXY) -> None:
+        before = len(self._points)
+        super().add(point)
+        self._use_ring(before)
+
+    def _accept(self, points: list[QgsPointXY]) -> None:
+        before = len(self._points)
+        super()._accept(points)
+        self._use_ring(before)
+
+    def _use_ring(self, before: int) -> None:
+        """En ring kan ikke tegnes videre, så den brukes med en gang."""
+        if not self.closed:
+            return
+        super().finish()
+        if self._points:  # ringen kunne ikke brukes, så det siste tas tilbake
+            del self._points[before:]
+            self._accepted = [span for span in self._accepted if span[1] <= before]
+            self._preview(self.path())
+            self.propose()
+
+    def finish(self, last: QgsPointXY | None = None) -> None:
+        # Ellers ville et høyreklikk på startpunktet brukt linjen uten å lukke den.
+        if last is not None and self._points and self.snap(last)[0] == self._points[0] and len(self._points) > 2:
+            self.add(last)
+        else:
+            super().finish(last)
 
     def sketch(self, line: list[QgsPointXY]) -> ToolResult:
         return self._session.sketch("ny-grense", {"linje": line_values(line)})
