@@ -10,12 +10,20 @@ from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
 from ...evaluation import FAILURES
 from ...session import Session
+from ...sosi import Document, Group
 from ...topology import CURVES
 from ..common import ALLOWED, REACH, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
 
-HELP = "Klikk på grensen der den skal deles. Ctrl+Z angrer. Esc avslutter"
+HELP = "Klikk på grensen der den skal deles. Alt+klikk deler uten knutepunkt. Ctrl+Z angrer. Esc avslutter"
+
+
+LOOSE = "del-grense-løs"
+
+
+def _tool(event: QgsMapMouseEvent) -> str:
+    return LOOSE if event.modifiers() & Qt.KeyboardModifier.AltModifier else "del-grense"
 
 
 class SplitBoundaryTool(QgsMapTool):
@@ -67,7 +75,7 @@ class SplitBoundaryTool(QgsMapTool):
         if event.buttons() & Qt.MouseButton.LeftButton:
             self.canvas().panAction(event)
         else:
-            self._point_at(event.mapPoint())
+            self._point_at(event.mapPoint(), _tool(event))
 
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self._start is None:
@@ -81,7 +89,7 @@ class SplitBoundaryTool(QgsMapTool):
             self.message.emit(HELP)
             return
         try:
-            result = self._session.run("del-grense", values)
+            result = self._session.run(_tool(event), values)
         except FAILURES as error:
             self.message.emit(f"Ikke delt. {reason(error)}")
             return
@@ -131,7 +139,7 @@ class SplitBoundaryTool(QgsMapTool):
         found = near[serial].closestSegmentWithContext(point)[1]
         return {"kurve": serial, "sted": [Decimal(repr(found.y())), Decimal(repr(found.x()))]}
 
-    def _point_at(self, point: QgsPointXY) -> None:
+    def _point_at(self, point: QgsPointXY, tool: str) -> None:
         values = self._values(point)
         self.setCursor(Qt.CursorShape.OpenHandCursor if values is None else Qt.CursorShape.PointingHandCursor)
         self._clear()
@@ -139,18 +147,31 @@ class SplitBoundaryTool(QgsMapTool):
             self.message.emit(HELP)
             return
         try:
-            result = self._session.preview("del-grense", values)
+            result = self._session.preview(tool, values)
         except FAILURES as error:
             self.message.emit(f"Kan ikke deles her. {reason(error)}")
             return
-        new = max(result.document.by_serial)
-        parts = [result.document.by_serial[serial] for serial in (values["kurve"], new)]
+        parts = self._parts(result.document, values["kurve"])
         for band, part in zip(self._bands, parts):
             for ne in part.coordinates:
                 band.addPoint(self._map_point(ne))
-        self._marker.setCenter(self._map_point(parts[0].coordinates[-1]))
+        first, second = (part.coordinates for part in parts)
+        node = next(ne for ne in (first[-1], first[0]) if ne in (second[0], second[-1]))
+        self._marker.setCenter(self._map_point(node))
         self._marker.show()
-        self.message.emit("Klikk for å dele grensen her. Flatene er de samme")
+        self.message.emit(
+            "Klikk for å dele grensen her, uten knutepunkt"
+            if tool == LOOSE
+            else "Klikk for å dele grensen her. Flatene er de samme. Alt+klikk deler uten knutepunkt"
+        )
+
+    def _parts(self, after: Document, serial: int) -> list[Group]:
+        """De to grensene som møtes der det deles eller løsnes."""
+        before = self._session.document
+        if len(after.by_serial) > len(before.by_serial):
+            return [after.by_serial[serial], after.by_serial[max(after.by_serial)]]
+        changed = [new for old, new in zip(before.groups, after.groups) if old is not new]
+        return sorted(changed, key=lambda group: group.serial != serial)
 
     def _clear(self) -> None:
         self._marker.hide()

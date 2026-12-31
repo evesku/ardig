@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from itertools import pairwise
 
-from qgis.core import Qgis, QgsPointXY
+from qgis.core import Qgis, QgsGeometry, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
 from ...evaluation import FAILURES, ToolRun
 from ...session import Session
 from ...sosi import Document
+from ...topology import CURVES, is_loose_end
 from ..common import ALLOWED, REACH, REJECTED, reason
 from ..vertices import VertexFinder
 from ..view.layers import DocumentLayers
@@ -112,7 +113,29 @@ class RemovePointTool(QgsMapTool):
             self.left.emit()
 
     def _hit(self, point: QgsPointXY) -> tuple[int, int] | None:
-        return self._finder.nearest(point.y(), point.x(), REACH * self.canvas().mapUnitsPerPixel())
+        found = self._finder.nearest(point.y(), point.x(), REACH * self.canvas().mapUnitsPerPixel())
+        if found is None:
+            return None
+        # Ligger flere løse ender oppå hverandre, gjelder det den grensen pekeren er nærmest.
+        document = self._session.document
+        ne = document.by_serial[found[0]].coordinates[found[1]]
+        ends = [
+            (document.groups[number].serial, index)
+            for number in document.groups_at(ne)
+            if document.groups[number].name in CURVES
+            for index, other in enumerate(document.groups[number].coordinates)
+            if other == ne and is_loose_end(document, number, index)
+        ]
+        if found not in ends or len(ends) < 2:
+            return found
+        return min(ends, key=lambda end: self._distance(point, *end))
+
+    def _distance(self, point: QgsPointXY, serial: int, index: int) -> float:
+        """Avstanden fra pekeren til linjestykket som ender i punktet."""
+        points = self._session.document.by_serial[serial].coordinates
+        inner = points[1] if index == 0 else points[-2]
+        line = QgsGeometry.fromPolylineXY([self._map_point(points[index]), self._map_point(inner)])
+        return line.distance(QgsGeometry.fromPointXY(point))
 
     def _values(self, found: tuple[int, int]) -> dict:
         return {"kurve": found[0], "punkt": found[1] + 1}
