@@ -1,0 +1,28 @@
+# Tegne og endre
+
+Grenser, flater og punkter. Tastene står samlet i [hurtigtastene](hurtigtaster.md).
+
+## Tegn om
+
+«Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
+
+## Del flate, ny flate og slå sammen
+
+«Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.
+
+«Ny flate» lager en flate over dem som finnes, for eksempel et tun på et jorde eller et byggefelt over både jorde og skog. Klikk ut hjørnene, og avslutt med høyreklikk, dobbeltklikk eller Enter. Linjen lukkes av seg selv, og festes til grenser du klikker like ved. Panelet viser arealet av den nye flaten, og hva som er igjen av de andre. Flater som ligger helt innenfor linjen er urørt, og du kan slå dem sammen med den nye etterpå. Skal den nye flaten følge en grense som finnes, bruker du «Del flate».
+
+Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter hverandre. Du kan gi de nye flatene klasse på to måter:
+
+- **Klassen først:** Trykk 1 til 9, C eller V før eller mens du tegner. Alle flatene du tegner etterpå får klassen, til du velger en annen, trykker samme tast igjen eller avslutter verktøyet. Klassen står nederst til høyre i vinduet, og minstearealet vurderes etter den mens du tegner.
+- **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den tar mest av.
+
+Er flere flater valgt, slår **«Slå sammen»** dem sammen med en gang, i ett steg. De må henge sammen, og den nye flaten får egenskapene til den du valgte først. Ellers utvider verktøyet en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
+
+## Foreslå videre (beta)
+
+**Foreslå videre (beta).** Forslagene er på fra start, og slås av og på med «Foreslå videre (beta)» under pilen på «Ny grense», eller i menyen til modulen «Redigering». Ha et flybilde på. Når du tegner med «Ny grense», «Del flate», «Ny flate» eller «Tegn om», vises et gult, stiplet forslag til hvordan linjen går videre langs kanten i bildet, fra det andre punktet. **Tab** godtar det, og neste forslag kommer derfra. Passer det ikke, klikker du selv, og forslaget regnes på nytt fra punktet ditt. Backspace tar bort et godtatt forslag i ett. Forslaget går høyst 37 meter, glattes så småhakk forsvinner, så skarpe hjørner kan bli litt avrundet, og stopper der kanten blir utydelig eller svinger brått, og der det møter en grense (ikke i «Tegn om»). Metoden bruker ingen KI-modell, så skygger kan lure den.
+
+## Registrering: dato, opphav og metode
+
+Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil. Under datoen står forslag fra Norge i bilder: de nyeste flybildene som dekker midten av kartet, høyst fem i bakgrunnskartet og fem andre. Du kan fortsatt velge hvilken som helst dato i kalenderen. Listen hentes bare mens «Registrering» er åpen, og krever ingen innlogging. Et prosjekt har bare én dato i listen, og noen gamle har trolig bare årstall.
