@@ -111,7 +111,7 @@ def test_a_key_match_comes_first_and_follows_unsaved_changes(window):
     dialog.find.setText("F6")
     assert first() == "punkter"
     # Det som er skjult av søket, blir også lagret.
-    assert len(dialog.chosen()) == len(window.settings.shortcuts.commands)
+    assert dialog.chosen().keys() == window.settings.shortcuts.defaults.keys()
     QTest.keyClick(dialog.find, Qt.Key.Key_Escape)
     assert dialog.isVisible() and not dialog.find.text()
     dialog.reject()
@@ -132,6 +132,34 @@ def test_a_chosen_key_goes_before_the_alternative(window):
     QTest.keyClick(window.canvas, Qt.Key.Key_PageUp)
     assert window.canvas.scale() == scale and window.view.vertices.isChecked() != shown
     assert "PgUp" not in window.view.zoom_in.toolTip()
+
+
+def test_both_keys_can_be_changed(window):
+    dialog = ShortcutDialog(window.settings.shortcuts, window.settings.theme, window)
+    dialog.show()
+    first, second = dialog.edits["zoom_inn"], dialog.edits["zoom_inn#2"]
+    assert (first.keySequence().toString(), second.keySequence().toString()) == ("Ctrl++", "PgUp")
+    assert "punkter#2" not in dialog.edits
+    second.setKeySequence(QKeySequence("Ctrl++"))
+    assert dialog.problem.text() == "Ctrl++ er valgt to ganger for Zoom inn." and not dialog.save_button.isEnabled()
+    second.setKeySequence(QKeySequence("P"))
+    assert dialog.problem.text() == "P er valgt for både Punkter og Zoom inn."
+    first.setKeySequence(QKeySequence("F6"))
+    second.setKeySequence(QKeySequence("F7"))
+    dialog.edits["zoom_ut#2"].setKeySequence(QKeySequence())
+    dialog.save_button.click()
+    assert [key.toString() for key in window.view.zoom_in.shortcuts()] == ["F6", "F7"]
+    assert [key.toString() for key in window.view.zoom_out.shortcuts()] == ["Ctrl+-"]
+    for key in (Qt.Key.Key_F6, Qt.Key.Key_F7):
+        before = window.canvas.scale()
+        QTest.keyClick(window.canvas, key)
+        assert window.canvas.scale() == pytest.approx(before / 2)
+
+    again = ShortcutDialog(window.settings.shortcuts, window.settings.theme, window)
+    assert again.edits["zoom_inn#2"].keySequence().toString() == "F7"
+    again.reset_button.click()
+    assert again.edits["zoom_inn#2"].keySequence().toString() == "PgUp"
+    again.reject()
 
 
 def test_all_buttons_have_the_same_font_size(application, backups):

@@ -171,7 +171,9 @@ class Window(QMainWindow):
 
     def _add_shortcuts(self) -> None:
         for function in (*self.module_bar.functions, *self.functions):
-            self.addAction(function.action)
+            if function.place:
+                function.action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            (function.place or self).addAction(function.action)
             function.action.setIconVisibleInMenu(False)
             if function.key:
                 self.settings.shortcuts.add(function.key, function.action, function.default, function.alternative)

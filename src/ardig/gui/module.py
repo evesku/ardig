@@ -31,13 +31,15 @@ class Function:
     default: str = ""
     """Hurtigtasten til brukeren velger en annen."""
     alternative: str = ""
-    """En fast tast som virker i tillegg."""
+    """En tast til for det samme, til brukeren velger en annen."""
     listed: bool = True
     """Om den står i menyen til modulen."""
     mode: bool = False
     """Om den er på til brukeren avslutter den. Da er knappen til modulen framhevet."""
     options: tuple[QAction, ...] = ()
     """Valg som ligger under pilen på knappen, og derfor ikke har egen knapp i verktøylinjen."""
+    place: QWidget | None = None
+    """Der hurtigtasten virker. Uten et sted virker den i hele vinduet."""
 
 
 @dataclass(frozen=True)
@@ -83,15 +85,17 @@ class Module(QObject):
         repeats: bool = True,
         listed: bool = True,
         mode: bool = False,
+        place: QWidget | None = None,
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
-        action = QAction(text, self.parent(), triggered=lambda: call())
+        # Stedet må eie den. Ellers fjernes den fra et sted som er i ferd med å slettes når vinduet lukkes.
+        action = QAction(text, place or self.parent(), triggered=lambda: call())
         if tip:
             action.setToolTip(tip)
         action.setCheckable(checkable)
         action.setChecked(checked)
         action.setAutoRepeat(repeats)
-        self.functions.append(Function(action, icon, key, default, alternative, listed, mode))
+        self.functions.append(Function(action, icon, key, default, alternative, listed, mode, place=place))
         return action
 
     @property

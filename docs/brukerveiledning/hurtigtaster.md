@@ -1,6 +1,6 @@
 # Hurtigtaster
 
-Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vinduet viser alle, og der kan du endre dem.
+Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vinduet viser alle, og der kan du endre dem. Noen funksjoner har to taster, som «Zoom inn». Da har de to felt, og begge kan endres eller fjernes hver for seg.
 
 ## Filer og angring
 
@@ -22,6 +22,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Ny flate | F |
 | Ny grense | G |
 | Bildemodell i forslagene (beta) | Shift+G |
+| Godta forslag | Tab |
 | Nytt punkt | N |
 | Slå sammen | S |
 | Dann flate | Shift+F |
@@ -34,7 +35,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Velg egenskaper å kopiere fra … | Ctrl+Shift+C |
 | Kopier det samme igjen | Ctrl+V |
 
-Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, **Tab** godtar et forslag, og **Esc** avbryter.
+Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» virker bare i kartet, og bare mens et forslag vises. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha den tilbake etter et bytte, velger du standardtasten med pilen ved feltet.
 
 ## Topologi og kontroll
 
