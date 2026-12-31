@@ -222,11 +222,43 @@ class _Moved:
         )
 
 
+def is_loose_end(document: Document, number: int, index: int) -> bool:
+    """Om punktet er en løs ende (KP 999) på en grense uten flate. Den henger ikke sammen med noe."""
+    group = document.groups[number]
+    return (
+        index in (0, len(group.points) - 1)
+        and group.points[index].kp == LEGAL_END
+        and group.serial not in document.surfaces_by_curve
+    )
+
+
+def moving_points(document: Document, number: int, index: int) -> list[tuple[int, int]]:
+    """Gruppenummer og punktnummer for alt som følger med når punktet på kurve ``number`` flyttes."""
+    if is_loose_end(document, number, index):
+        return [(number, index)]
+    old = document.groups[number].coordinates[index]
+    return [
+        (other, i)
+        for other in document.groups_at(old)
+        if document.groups[other].name in CURVES
+        for i, ne in enumerate(document.groups[other].coordinates)
+        if ne == old and not is_loose_end(document, other, i)
+    ]
+
+
+def _kp_token(group: Group, index: int) -> Token:
+    """Verdien til ...KP på punktet."""
+    first, last, _ = _point_span(group, index)
+    tokens = group.tokens[first : last + 1]
+    return next(value for name, value in zip(tokens, tokens[1:]) if name.kind == "name" and name.name == "KP")
+
+
 def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult:
     """Flytt punkt nummer ``index`` (fra 0) på en kurve til ``to``.
 
     Alle kurver som har et punkt på nøyaktig samme sted flyttes sammen, slik at
-    knutepunkt holder. Høyder endres ikke. Gir EditRejected hvis flyttingen
+    knutepunkt holder. En løs ende (KP 999) flyttes for seg selv, og får knutepunkt
+    igjen når den slippes på en annen grense. Høyder endres ikke. Gir EditRejected hvis flyttingen
     skaper en feil som ikke var der fra før. Dokumentet inn endres aldri.
     """
     group = document.by_serial.get(curve)
@@ -239,19 +271,28 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
     changes: dict[int, list[tuple[Token, str]]] = {}
     left: list[int] = []
     swept = {old, to}
+    own = document.groups.index(group)
     for number in document.groups_at(old):
         other = document.groups[number]
         if other.name in UNSUPPORTED_CURVES:
             raise SosiError(f"{other} møter punktet, og den kurvetypen kan ikke flyttes ennå")
-        if other.name not in CURVES:
-            if other.serial is not None:
-                left.append(other.serial)
-            continue
-        changes[number] = []
-        for i, point in enumerate(other.points):
-            if point.ne == old:
-                changes[number] += [(point.n_token, str(to[0])), (point.e_token, str(to[1]))]
-                swept.update(other.coordinates[max(i - 1, 0) : i + 2])
+        if other.name not in CURVES and other.serial is not None:
+            left.append(other.serial)
+    for number, i in moving_points(document, own, index):
+        other = document.groups[number]
+        point = other.points[i]
+        changes.setdefault(number, []).extend([(point.n_token, str(to[0])), (point.e_token, str(to[1]))])
+        swept.update(other.coordinates[max(i - 1, 0) : i + 2])
+
+    if is_loose_end(document, own, index):
+        met = [n for n in document.groups_at(to) if n != own and document.groups[n].name in CURVES]
+        if met:  # Den er ikke løs lenger, og det er heller ikke endene den møter.
+            changes[own].append((_kp_token(group, index), "1"))
+            for number in met:
+                other = document.groups[number]
+                for i, ne in enumerate(other.coordinates):
+                    if ne == to and is_loose_end(document, number, i):
+                        changes.setdefault(number, []).append((_kp_token(other, i), "1"))
 
     curves = {document.groups[number].serial for number in changes} - {None}
     extension = _extend_area(document, to)
@@ -300,6 +341,12 @@ def remove_point(document: Document, curve: int, index: int) -> MoveResult:
                 visits[-1][1].append(i)
             else:
                 visits.append((number, [i]))
+
+    own = document.groups.index(group)
+    if is_loose_end(document, own, index):
+        visits = [(own, [index])]
+    else:
+        visits = [v for v in visits if not any(is_loose_end(document, v[0], i) for i in v[1])]
 
     def at_start(visit) -> bool:
         return visit[1][0] == 0

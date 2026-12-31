@@ -18,7 +18,7 @@ from functools import cmp_to_key
 
 from .rules import NewBoundary
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group, quote
-from .topology import CURVES, NE, _on_segment, _Ring, _side, _touch, ring_coordinates
+from .topology import CURVES, LEGAL_END, NE, _Ring, _on_segment, _side, _touch, ring_coordinates
 
 
 @dataclass(frozen=True)
@@ -99,23 +99,61 @@ class BoundarySplit:
     """Flatene som bruker grensen."""
 
 
-def split_boundary(document: Document, serial: int, place: NE) -> BoundarySplit:
+def split_boundary(document: Document, serial: int, place: NE, loose: bool = False) -> BoundarySplit:
     """Del kurven der den går nærmest ``place``. Delene får de samme egenskapene, og flatene er de samme.
 
     Ligger stedet midt i et linjestykke, settes det inn et punkt der, avrundet til filens enhet.
+
+    Med ``loose`` får delene ikke noe knutepunkt, men hver sin lovlige løse ende (KP 999), så de kan
+    flyttes og kortes inn hver for seg. Det går ikke med grensen til en flate. Møtes to grenser
+    allerede ende mot ende på stedet, løsnes de fra hverandre.
     """
     curve = document.by_serial.get(serial)
     if curve is None or curve.name not in CURVES:
         raise SosiError(f"Kurve {serial} finnes ikke eller kan ikke redigeres")
     points = curve.coordinates
     cut = _nearest_cut(points, place)
-    if not cut.along and cut.index in (0, len(points) - 1):
+    at_end = not cut.along and cut.index in (0, len(points) - 1)
+    others = []
+    if loose:
+        if document.surfaces_by_curve.get(serial):
+            raise SosiError(f"{curve} går rundt en flate, så delene må henge sammen. Klikk uten Alt")
+        others = [
+            other
+            for other in (document.groups[i] for i in document.groups_at(cut.place))
+            if other.name in CURVES and other is not curve
+        ]
+        if at_end and len(others) == 1 and _ends_at(others[0], cut.place):
+            if document.surfaces_by_curve.get(others[0].serial):
+                raise SosiError(f"{others[0]} går rundt en flate, så grensene må henge sammen")
+            curves = (serial, others[0].serial)
+            return BoundarySplit(_loosen_ends(document, curves, cut.place), curves, ())
+        if others:
+            raise SosiError("Her møtes flere grenser, så delene kan ikke løsnes")
+    if at_end:
         raise SosiError(f"{curve} slutter her fra før, så det er ingenting å dele")
     editor = _Editor(document)
     editor.cut(serial, [cut])
     first, second = editor.refs((serial,))
     surfaces = (document.groups[i].serial for i in document.surfaces_by_curve.get(serial, ()))
-    return BoundarySplit(editor.finish(), (first, second), tuple(sorted(surfaces)))
+    result = editor.finish()
+    if loose:
+        result = _loosen_ends(result, (first, second), cut.place)
+    return BoundarySplit(result, (first, second), tuple(sorted(surfaces)))
+
+
+def _ends_at(curve: Group, place: NE) -> bool:
+    return place in (curve.coordinates[0], curve.coordinates[-1])
+
+
+def _loosen_ends(document: Document, curves: Sequence[int], place: NE) -> Document:
+    """Merk endene på stedet som lovlige løse ender."""
+    for serial in curves:
+        group = document.by_serial[serial]
+        for number in (0, len(group.points) - 1):
+            if document.by_serial[serial].coordinates[number] == place:
+                document = set_kp(document, document.by_serial[serial], number, LEGAL_END)
+    return document
 
 
 def _nearest_cut(points: Sequence[NE], place: NE) -> _Cut:
@@ -593,6 +631,29 @@ class _Editor:
     def _expand_text(self, match: re.Match) -> str:
         ref = int(match[1])
         return " ".join(f":{part}" for part in self._expand(ref)) if abs(ref) in self._parts else match[0]
+
+
+def _resume(text: str, number: int) -> str:
+    group = parse_group(text)
+    if number == len(group.points) - 1:
+        return text
+    _, after, _ = _around(group, number)
+    if text.startswith("..", after):
+        return text
+    eol = "\r\n" if "\r\n" in text else "\n"
+    return f"{text[:after]}..NØ{eol}{text[after:]}"
+
+
+def set_kp(document: Document, curve: Group, number: int, value: int) -> Document:
+    point = curve.points[number]
+    stop, _, has_kp = _around(curve, number)
+    index = document.groups.index(curve)
+    if has_kp:
+        start = point.e_token.end
+        rows = re.sub(r"(\.\.\.KP[ \t]+)\d+", rf"\g<1>{value}", curve.text[start:stop], count=1, flags=re.IGNORECASE)
+        return document.rewrite({index: curve.text[:start] + rows + curve.text[stop:]})
+    text = f"{curve.text[:stop]} ...KP {value}{curve.text[stop:]}"
+    return document.rewrite({index: _resume(text, number)})
 
 
 def _around(curve: Group, index: int) -> tuple[int, int, bool]:

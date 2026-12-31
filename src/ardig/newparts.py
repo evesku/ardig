@@ -19,7 +19,7 @@ from .details import _find
 from .properties import set_registration
 from .sosi import COORDINATE_NAMES, Document, Group, quote
 from .split import _Cut, _Editor, _identity, _near_segment, _properties, _splice
-from .topology import CURVES, NE
+from .topology import CURVES, LEGAL_END, NE
 
 
 def register_changes(
@@ -165,6 +165,8 @@ def _joinable(document: Document, serial: int) -> tuple[int, list[NE]] | None:
     if points[0] == points[-1]:
         return None
     for node, at_end in ((points[-1], True), (points[0], False)):
+        if curve.points[-1 if at_end else 0].kp == LEGAL_END:
+            continue  # Delt uten knutepunkt, så den skal ikke slås sammen.
         others = [document.groups[i] for i in document.groups_at(node) if document.groups[i] is not curve]
         if len(others) != 1:
             continue

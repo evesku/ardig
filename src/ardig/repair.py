@@ -17,7 +17,7 @@ from .evaluation import affected_groups
 from .form import _as_point
 from .loose import delete_objects
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group
-from .split import _around, _Cut, _dot, _Editor, _near_segment, _properties
+from .split import _around, _Cut, _dot, _Editor, _near_segment, _properties, _resume, set_kp
 from .topology import CURVES, LEGAL_END, NE, EditRejected, _on_segment, check_surface
 
 NODE, END, DELETE, PIECE = "knutepunkt", "ende", "slett", "del"
@@ -113,7 +113,7 @@ def _move_end(document: Document, serial: int, last: int, *to: int) -> Document:
     curve = _curve(document, serial)
     number = len(curve.points) - 1 if last else 0
     if curve.points[number].kp == LEGAL_END:  # Den er ikke løs lenger.
-        document = _set_kp(document, curve, number, 1)
+        document = set_kp(document, curve, number, 1)
         curve = _curve(document, serial)
     point = curve.points[number]
     stop, _, has_kp = _around(curve, number)
@@ -127,32 +127,9 @@ def _move_end(document: Document, serial: int, last: int, *to: int) -> Document:
     return document.rewrite({document.groups.index(curve): text})
 
 
-def _resume(text: str, number: int) -> str:
-    group = parse_group(text)
-    if number == len(group.points) - 1:
-        return text
-    _, after, _ = _around(group, number)
-    if text.startswith("..", after):
-        return text
-    eol = "\r\n" if "\r\n" in text else "\n"
-    return f"{text[:after]}..NØ{eol}{text[after:]}"
-
-
-def _set_kp(document: Document, curve: Group, number: int, value: int) -> Document:
-    point = curve.points[number]
-    stop, _, has_kp = _around(curve, number)
-    index = document.groups.index(curve)
-    if has_kp:
-        start = point.e_token.end
-        rows = re.sub(r"(\.\.\.KP[ \t]+)\d+", rf"\g<1>{value}", curve.text[start:stop], count=1, flags=re.IGNORECASE)
-        return document.rewrite({index: curve.text[:start] + rows + curve.text[stop:]})
-    text = f"{curve.text[:stop]} ...KP {value}{curve.text[stop:]}"
-    return document.rewrite({index: _resume(text, number)})
-
-
 def _legal(document: Document, serial: int, last: int) -> Document:
     curve = _curve(document, serial)
-    return _set_kp(document, curve, len(curve.points) - 1 if last else 0, LEGAL_END)
+    return set_kp(document, curve, len(curve.points) - 1 if last else 0, LEGAL_END)
 
 
 def _snap(document: Document, *numbers: int) -> Document:

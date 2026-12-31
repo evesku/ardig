@@ -2,6 +2,10 @@
 
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
 
+## 01.01.2027
+
+- Del en grense uten knutepunkt med Alt+klikk i «Splitt grense», så endene kan flyttes og kortes inn hver for seg
+
 ## 31.12.2026
 
 - Rett at kartet av og til viste et lag slik det var før endringen, til det ble tegnet på nytt

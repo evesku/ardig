@@ -73,6 +73,17 @@ def register(registry: Registry) -> None:
     )
     registry.add_tool(
         Tool(
+            "del-grense-løs",
+            "del en grense i to uten knutepunkt, så endene kan flyttes for seg",
+            divide_loose,
+            (
+                Parameter("kurve", int, "serienummeret til kurven"),
+                Parameter("sted", number, "stedet på grensen", count=2, labels=("NORD", "ØST")),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
             "endre",
             "endre egenskaper på ett eller flere objekter",
             edit,
@@ -371,12 +382,23 @@ def remove(document: Document, kurve: int, punkt: int) -> ToolResult:
 
 
 def divide_boundary(document: Document, kurve: int, sted: list[Decimal]) -> ToolResult:
+    return _divide(document, kurve, sted, loose=False)
+
+
+def divide_loose(document: Document, kurve: int, sted: list[Decimal]) -> ToolResult:
+    return _divide(document, kurve, sted, loose=True)
+
+
+def _divide(document: Document, kurve: int, sted: list[Decimal], loose: bool) -> ToolResult:
     place = document.from_world(*sted)
-    result = split_boundary(document, kurve, place)
-    node = result.document.by_serial[result.curves[0]].coordinates[-1]
-    if max(abs(a - b) for a, b in zip(node, place)) * document.unit > 1:
+    result = split_boundary(document, kurve, place, loose)
+    first, second = (result.document.by_serial[serial].coordinates for serial in result.curves)
+    shared = {first[0], first[-1]} & {second[0], second[-1]}
+    if min(max(abs(a - b) for a, b in zip(node, place)) for node in shared) * document.unit > 1:
         raise SosiError(f"Stedet ligger ikke på kurve {kurve}")
     messages = [f"Grensen er delt i kurve {_list(result.curves)}"]
+    if loose:
+        messages = [f"Kurve {_list(result.curves)} har hver sin løse ende"]
     if result.surfaces:
         messages.append(f"Flatene er de samme: {_list(result.surfaces)}")
     return ToolResult(result.document, tuple(messages), result.curves[:1])

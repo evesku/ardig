@@ -22,6 +22,8 @@ Fjernes punktet mens noe under «Registrering» er valgt, gjelder verdiene bare 
 
 En grense kan ikke deles der den allerede slutter, og en grense med høyder kan ikke deles ennå.
 
+**Alt+klikk** deler uten knutepunkt, så de to endene kan flyttes hver for seg. Velg den ene delen og dra i enden, så blir den andre liggende. «Fjern punkt» på en slik ende korter inn bare den linjen. Alt+klikk virker også der to grenser allerede møtes ende mot ende, og løsner dem fra hverandre. Endene merkes som lovlige løse ender (`KP` 999), så «Topologi» melder dem ikke. Slipper du en løs ende på en annen grense, får den knutepunkt igjen. Grensen rundt en flate kan ikke deles slik, for da ville flaten blitt åpen.
+
 ## Deling av verktøylinjen
 
 Verktøylinjen til modulen «Redigering», og menyen den har, er delt etter hva filen må ha:

@@ -14,7 +14,7 @@ from qgis.PyQt.QtGui import QColor
 from ...evaluation import FAILURES, ToolRun
 from ...session import Session
 from ...sosi import Group
-from ...topology import CURVES, is_area_point
+from ...topology import CURVES, is_area_point, moving_points
 from ..common import ADDING, ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
@@ -228,21 +228,21 @@ class MoveTool(QgsMapTool):
         what = {"punkt": serial} if self._grabbed_point else {"kurve": serial, "punkt": index + 1}
         return {**what, "til": til}
 
+    def _moving_points(self) -> list[tuple[int, int]]:
+        document = self._session.document
+        serial, index = self._grabbed
+        return moving_points(document, document.groups.index(document.by_serial[serial]), index)
+
     def _snap(self, place: QgsPointXY) -> tuple[int, int] | None:
         """Punktet på en annen grense som det dratte punktet skal knyttes til, om noen er nær nok."""
         document = self._session.document
         if document.by_serial[self._grabbed[0]].name not in CURVES:
             return None
         moving, blocked = set(), {self._old}
-        for number in document.groups_at(self._old):
-            curve = document.groups[number]
-            if curve.name not in CURVES:
-                continue
+        for number, i in self._moving_points():
             moving.add(number)
             # Nabopunktene på grensen selv ville gitt to like punkt etter hverandre.
-            for a, b in zip(curve.coordinates, curve.coordinates[1:]):
-                if self._old in (a, b):
-                    blocked.update((a, b))
+            blocked.update(document.groups[number].coordinates[max(i - 1, 0) : i + 2])
         found = self._finder.nearest(
             place.y(), place.x(), REACH * self.canvas().mapUnitsPerPixel(),
             lambda number, ne: number not in moving and ne not in blocked,
@@ -258,17 +258,15 @@ class MoveTool(QgsMapTool):
             Qt.PenStyle.SolidLine if color is ALLOWED else Qt.PenStyle.DashLine
         )
         part = 0
-        for number in () if self._grabbed_point else document.groups_at(self._old):
-            curve = document.groups[number]
-            if curve.name not in CURVES:
-                continue
-            points = curve.coordinates
-            for a, b in zip(points, points[1:]):
-                if self._old in (a, b):
-                    for ne in (a, b):
-                        point = to if ne == self._old else self._map_point(ne)
-                        self._band.addPoint(point, True, part)
-                    part += 1
+        for number, i in () if self._grabbed_point else self._moving_points():
+            points = document.groups[number].coordinates
+            for first in (i - 1, i):
+                if first < 0 or first + 1 >= len(points):
+                    continue
+                for ne in points[first : first + 2]:
+                    point = to if ne == self._old else self._map_point(ne)
+                    self._band.addPoint(point, True, part)
+                part += 1
         self._marker.setCenter(to)
         self._marker.setColor(color)
         self._marker.show()
