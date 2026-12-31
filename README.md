@@ -74,7 +74,7 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 - **«Nytt punkt» (N)** setter et punkt med klassen du velger med 1 til 9, C eller V. Signaturen til klassen står ved siden av pekeren, og klassen er framhevet blant hurtigklassene, så du ser hva du setter før du klikker. Verktøyet begynner med klassen du brukte sist.
 - **Delete** sletter grensen eller punktet du har klikket på.
 
-«Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
+«Dann flater» lager en flate rundt hvert punkt. Grenser som krysser eller treffer hverandre, deles først. Et område uten punkt, eller med flere, blir stående. Et område som bare er omgitt av grenser med `LTEMA` 9101 eller `KantUtsnitt` hører ikke til kommunen, og skal ikke ha punkt. Er det noe som må rettes, åpnes «Topologi» med feilene. Rett dem, og trykk «Dann flater» en gang til. Arealer og minstearealer vises først når flatene er dannet.
 
 Du kan også ta ett område om gangen:
 
