@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Form forslaget som grensene som er tegnet fra før (#90)
 - Etabler dokumentasjonen i `docs/`, og krev at den følger med hver endring
 
 - Glatt ut forslaget til videre grenseføring (#89)
