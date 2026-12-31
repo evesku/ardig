@@ -27,8 +27,6 @@ if TYPE_CHECKING:
     from ...patterns import Traits
 
 COLOR = QColor("#ffd400")
-MODEL_COLOR = QColor("#ff8c1a")
-"""Forslag fra bildemodellen har en egen farge, så det går an å se hva den gir."""
 SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
@@ -73,6 +71,7 @@ class Suggestion(QObject):
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
         """Stedene modellen ser på nå."""
         self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
+        self._band.setStrokeColor(COLOR)
         self._band.setWidth(3)
         self._band.setLineStyle(Qt.PenStyle.DashLine)
 
@@ -125,14 +124,14 @@ class Suggestion(QObject):
             self._fetch(layer, source, tail[-1])
             return
         style = self._habits.near(tail[-1])
-        line, color = ahead(picture, tail, style), COLOR
+        line = ahead(picture, tail, style)
         if not line and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
                 self._look(source, picture, tail[-1])
                 return
             if seen[2] is not None:
-                line, color = ahead(picture, tail, style, seen[2]), MODEL_COLOR
+                line = ahead(picture, tail, style, seen[2])
         self._tail = []
         self.points = self._until_boundary(tail[-1], line)
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
@@ -145,7 +144,6 @@ class Suggestion(QObject):
                 self.points = []  # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
         if not self.points:
             return
-        self._band.setStrokeColor(color)
         for point in (QgsPointXY(*tail[-1]), *self.points):
             self._band.addPoint(point)
         self.changed.emit()

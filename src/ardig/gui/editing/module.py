@@ -151,7 +151,7 @@ class Editing(Module):
         self.use_model = add(
             "Bildemodell i forslagene (beta)",
             self._model_changed,
-            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag. Forslagene fra den er oransje",
+            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag",
             key="bildemodell",
             default="Shift+G",
             checkable=True,
@@ -478,7 +478,7 @@ class Editing(Module):
             QgsSettings().setValue(SUGGEST, True)
         self._use_suggestions()
         self.workspace.message.emit(
-            "Bildemodellen er på. Forslagene fra den er oransje" if on else "Bildemodellen er av"
+            "Bildemodellen er på" if on else "Bildemodellen er av"
         )
 
     def _get_model(self) -> None:
