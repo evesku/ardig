@@ -7,7 +7,7 @@ from collections.abc import Iterable
 
 from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QMenu, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ..keys import ROW_UNDER, ButtonKey
 from ..module import Module
@@ -88,8 +88,9 @@ class ToolRow(QWidget):
         flow.addWidget(name)
         self.buttons: list[QToolButton] = []
         self._keys = []  # Uten dette slutter tastene å følge med.
+        options = {action for function in module.functions for action in function.options}
         for function in module.functions:
-            if not function.listed:
+            if not function.listed or function.action in options:
                 continue
             button = QToolButton()
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -99,6 +100,12 @@ class ToolRow(QWidget):
             button.setDefaultAction(function.action)
             if function.action.menu():
                 button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            elif function.options:
+                # Et klikk på knappen velger funksjonen, og pilen viser valgene.
+                menu = QMenu(button)
+                menu.addActions(function.options)
+                button.setMenu(menu)
+                button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             flow.addWidget(button)
             self.buttons.append(button)
             self._keys.append(ButtonKey(button, function.action))

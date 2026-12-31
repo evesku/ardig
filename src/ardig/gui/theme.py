@@ -199,6 +199,7 @@ def stylesheet(t: Theme) -> str:
     #moduletools, #moduletoolrows {{ background: {t.panel}; }}
     #toolrow {{ background: {t.panel}; border-bottom: 1px solid {t.line}; }}
     #toolrow QToolButton {{ padding-left: 6px; }}
+    #toolrow QToolButton::menu-button {{ border: 0; width: 14px; }}
     #rowname {{ color: {t.muted}; font-weight: 600; padding-right: 6px; }}
 
     QMainWindow::separator {{ background: {t.line}; width: 4px; height: 4px; }}

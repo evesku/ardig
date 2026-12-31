@@ -59,14 +59,12 @@ class Suggestion(QObject):
         self._band.reset(Qgis.GeometryType.Line)
         self._key.setEnabled(False)
 
-    def propose(self, line: list[QgsPointXY]) -> bool:
-        """Finn et forslag etter denne linjen. False når det ikke finnes noe flybilde å se i."""
+    def propose(self, line: list[QgsPointXY]) -> None:
+        """Finn et forslag etter denne linjen, når det finnes et flybilde å se i."""
         self.clear()
-        if len(line) < 2:
-            return True
         layer = edge_picture.background(self._canvas)
-        if layer is None:
-            return False
+        if len(line) < 2 or layer is None:
+            return
         # Bare slutten av linjen brukes, og bildet må dekke den og stedene foran.
         tail, length = [line[-1]], 0.0
         for point in reversed(line[:-1]):
@@ -88,7 +86,6 @@ class Suggestion(QObject):
         self._running.add(job)
         job.finished.connect(partial(self._arrived, job, [(point.x(), point.y()) for point in tail], left, top))
         job.start()
-        return True
 
     def take(self) -> None:
         points = self.points

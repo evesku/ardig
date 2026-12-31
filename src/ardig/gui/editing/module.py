@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import date
 from functools import partial
 from typing import Any
@@ -182,7 +183,7 @@ class Editing(Module):
             icon="next",
             key="forslag",
             checkable=True,
-            checked=QgsSettings().value(SUGGEST, False, type=bool),
+            checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
         self.new_point = add(
             "Nytt punkt",
@@ -232,6 +233,8 @@ class Editing(Module):
             default="Ctrl+V",
             repeats=False,
         )
+        # Valget ligger under pilen på «Ny grense», men gjelder alle tegneverktøyene.
+        self._set_options(self.boundary, self.suggest)
         self.drawing_actions = (
             self.split,
             self.merge,
@@ -297,6 +300,10 @@ class Editing(Module):
         )
         self.edit_classes = add("Endre hurtigklasser", self._edit_quick_classes, icon="edit")
 
+    def _set_options(self, action: QAction, *options: QAction) -> None:
+        place = next(i for i, function in enumerate(self.functions) if function.action is action)
+        self.functions[place] = replace(self.functions[place], options=options)
+
     # Modulen
 
     def open(self, saved: Mapping[str, Any]) -> None:
@@ -356,7 +363,7 @@ class Editing(Module):
         QgsSettings().setValue(SUGGEST, on)
         self._use_suggestions()
         self.workspace.message.emit(
-            "Forslag er på. Tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
+            "Forslag er på. Ha et flybilde på, tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
         )
 
     def _use_suggestions(self) -> None:

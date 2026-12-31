@@ -103,7 +103,8 @@ def test_a_click_opens_and_closes_the_tools_above_the_map(window, application):
     application.processEvents()
     row = tools.rows["Redigering"]
     assert row.isVisible() and button.isChecked() and window.canvas.height() < height
-    listed = [function.action for function in window.editing.functions if function.listed]
+    under_arrow = {action for function in window.editing.functions for action in function.options}
+    listed = [f.action for f in window.editing.functions if f.listed and f.action not in under_arrow]
     assert [tool.defaultAction() for tool in row.buttons] == listed
     split = next(tool for tool in row.buttons if tool.defaultAction() is window.editing.split)
     QTest.mouseClick(split, Qt.MouseButton.LeftButton)
