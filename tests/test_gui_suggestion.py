@@ -37,8 +37,7 @@ def drawing(window, application, tmp_path):
     window.visualisation.background.add_file(tmp_path / "bilde.tif")
     window.canvas.setExtent(QgsRectangle(100050, 6599990, 100250, 6600110))
     editing = window.editing
-    editing.suggest.setChecked(False)
-    editing.suggest.trigger()
+    assert editing.suggest.isChecked()  # På fra start.
     editing.island.trigger()
     tool = window.canvas.mapTool()
     for north in (6600005, 6600015):
@@ -85,3 +84,14 @@ def test_tab_accepts_the_suggestion(window, drawing, application):
     QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     assert drawing._points[2:] == suggested
     assert window.canvas.hasFocus()
+
+
+def test_the_choice_is_under_the_arrow_on_new_boundary(window):
+    from qgis.PyQt.QtWidgets import QToolButton
+
+    window.module_tools.toggle("Redigering") if "Redigering" not in window.module_tools.opened else None
+    buttons = {button.defaultAction(): button for button in window.module_tools.rows["Redigering"].buttons}
+    editing = window.editing
+    assert editing.suggest not in buttons
+    assert buttons[editing.boundary].menu().actions() == [editing.suggest]
+    assert buttons[editing.boundary].popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup

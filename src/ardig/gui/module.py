@@ -36,6 +36,8 @@ class Function:
     """Om den står i menyen til modulen."""
     mode: bool = False
     """Om den er på til brukeren avslutter den. Da er knappen til modulen framhevet."""
+    options: tuple[QAction, ...] = ()
+    """Valg som ligger under pilen på knappen, og derfor ikke har egen knapp i verktøylinjen."""
 
 
 @dataclass(frozen=True)

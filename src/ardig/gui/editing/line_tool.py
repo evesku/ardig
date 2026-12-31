@@ -128,8 +128,8 @@ class LineTool(QgsMapTool):
             return
         if not self.suggest:
             self._suggestion.clear()
-        elif not self._suggestion.propose(self._points):
-            self.message.emit("Slå på et flybilde under «Kartlag» for å få forslag")
+        else:
+            self._suggestion.propose(self._points)  # Uten et flybilde kommer det ikke noe forslag.
 
     def _accept(self, points: list[QgsPointXY]) -> None:
         before = len(self._points)
