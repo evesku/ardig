@@ -16,11 +16,17 @@ Grenser, flater og punkter. Tastene står samlet i [hurtigtastene](hurtigtaster.
 
 Fjernes punktet mens noe under «Registrering» er valgt, gjelder verdiene bare den nye delen av grensen, som ved flytting.
 
+## Splitt grense
+
+«Splitt grense» (**Shift+D**) deler en grense i to. Pek på grensen, så viser en ring hvor den deles, med den ene delen heltrukken og den andre stiplet. Klikk for å dele den. Begge delene får de samme egenskapene, den første beholder IDENT, og flatene på begge sider er de samme. Nær et punkt på grensen deles den i punktet. Ellers settes det inn et nytt punkt på linjen. Verktøyet er på til du trykker Esc, og **Ctrl+Z** angrer.
+
+En grense kan ikke deles der den allerede slutter, og en grense med høyder kan ikke deles ennå.
+
 ## Deling av verktøylinjen
 
 Verktøylinjen til modulen «Redigering», og menyen den har, er delt etter hva filen må ha:
 
-- **Alle filer:** virker både med og uten flater, som «Tegn om», «Fjern punkt», kopiering og klasser.
+- **Alle filer:** virker både med og uten flater, som «Tegn om», «Fjern punkt», «Splitt grense», kopiering og klasser.
 - **Krever flater:** «Del flate», «Slå sammen» og «Ny flate».
 - **Uten flater:** «Ny grense», «Nytt punkt» og «Slett», der flatene ikke er dannet.
 

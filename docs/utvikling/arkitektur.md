@@ -39,7 +39,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [scan.py](../../src/ardig/scan.py) | Skanning av hele kartet, rute for rute, og hva som er sett. |
 | [session.py](../../src/ardig/session.py) | En åpen fil med angring og lagring, uten brukergrensesnitt. |
 | [sosi.py](../../src/ardig/sosi.py) | Tapsfri lesing og redigering av SOSI-filer. |
-| [split.py](../../src/ardig/split.py) | Deling av en flate langs en linje. |
+| [split.py](../../src/ardig/split.py) | Deling av en flate langs en linje, og av en grense i to. |
 | [topology.py](../../src/ardig/topology.py) | Felles grenser: kontroll av flater, og flytting og fjerning av punkt. |
 | [worklist.py](../../src/ardig/worklist.py) | Arbeidsliste: treffene i et søk, som brukeren blar seg gjennom ett etter ett. |
 

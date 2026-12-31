@@ -18,7 +18,8 @@ MODULES = {
     "filer": """gui.files.__init__ gui.files.backup gui.files.progress gui.files.file_label gui.files.module""",
     "redigering": """gui.editing.__init__ gui.editing.copy_tool gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
         gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.pattern_model gui.editing.properties_panel
-        gui.editing.quick_classes gui.editing.redraw_tool gui.editing.remove_point_tool gui.editing.registration_panel gui.editing.split_tool
+        gui.editing.quick_classes gui.editing.redraw_tool gui.editing.remove_point_tool gui.editing.registration_panel gui.editing.split_boundary_tool
+        gui.editing.split_tool
         gui.editing.suggestion
         gui.editing.surface_panel""",
     "topologi": """gui.topology.__init__ gui.topology.join_tool gui.topology.module

@@ -21,7 +21,7 @@ from .redraw import redraw_boundary
 from .repair import NODE, Step, apply_steps, parse_step
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
-from .split import split_surface
+from .split import split_boundary, split_surface
 from .topology import CURVES, move_point, remove_point
 
 
@@ -57,6 +57,17 @@ def register(registry: Registry) -> None:
             (
                 Parameter("kurve", int, "serienummeret til kurven"),
                 Parameter("punkt", int, "punktnummer på kurven, fra 1"),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "del-grense",
+            "del en grense i to, uten å endre flatene",
+            divide_boundary,
+            (
+                Parameter("kurve", int, "serienummeret til kurven"),
+                Parameter("sted", number, "stedet på grensen", count=2, labels=("NORD", "ØST")),
             ),
         )
     )
@@ -357,6 +368,18 @@ def remove(document: Document, kurve: int, punkt: int) -> ToolResult:
     if result.points_left:
         messages.append(f"Punktobjekter på stedet, ikke flyttet: {_list(result.points_left)}")
     return ToolResult(result.document, tuple(messages), result.curves)
+
+
+def divide_boundary(document: Document, kurve: int, sted: list[Decimal]) -> ToolResult:
+    place = document.from_world(*sted)
+    result = split_boundary(document, kurve, place)
+    node = result.document.by_serial[result.curves[0]].coordinates[-1]
+    if max(abs(a - b) for a, b in zip(node, place)) * document.unit > 1:
+        raise SosiError(f"Stedet ligger ikke på kurve {kurve}")
+    messages = [f"Grensen er delt i kurve {_list(result.curves)}"]
+    if result.surfaces:
+        messages.append(f"Flatene er de samme: {_list(result.surfaces)}")
+    return ToolResult(result.document, tuple(messages), result.curves[:1])
 
 
 def merge(document: Document, flate: int, med: int, specification: Specification | None) -> ToolResult:
