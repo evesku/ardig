@@ -42,6 +42,8 @@ class Habits:
     def __init__(self, document: Document):
         self._document = document
         self._lines: list[np.ndarray] | None = None
+        self._boxes = np.empty((0, 4))
+        """Det minste rektangelet rundt hver grense, så de som er langt unna ikke må prøves."""
 
     def near(self, place: XY) -> Style | None:
         """Slik det er tegnet rundt stedet, eller None når filen har for lite å lære av."""
@@ -52,7 +54,10 @@ class Habits:
                 for group in document.groups
                 if group.name in CURVES and len(group.coordinates) > 1
             ]
-        close = [line for line in self._lines if np.abs(line - place).max(axis=1).min() < AROUND]
+            self._boxes = np.array([[*line.min(axis=0), *line.max(axis=0)] for line in self._lines]).reshape(-1, 4)
+        low, high = self._boxes[:, :2], self._boxes[:, 2:]
+        nearby = np.flatnonzero(((low - AROUND < place) & (high + AROUND > place)).all(axis=1))
+        close = [self._lines[i] for i in nearby if np.abs(self._lines[i] - place).max(axis=1).min() < AROUND]
         return learn(close) or learn(self._lines)
 
 

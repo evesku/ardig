@@ -24,4 +24,5 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 
 - Bare den nye delen av en flyttet eller omtegnet grense får ny dato.
 - Modulen «Topologi» har geometri, flater og flatedanning. Modulen «Kontroll» har egenskaper og verdier.
-- Forslag til videre grenseføring er en beta, uten KI-modell.
+- Forslag til videre grenseføring er en beta, uten KI-modell. Fargene på hver side læres av slutten på linjen hver gang, så ingenting trenes på forhånd eller lagres, og det går på en vanlig PC.
+- Et forslag som bommer, koster mer enn et som mangler. Er kanten utydelig, foreslås det ikke noe.

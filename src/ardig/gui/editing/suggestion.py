@@ -1,7 +1,8 @@
 """Beta: forslag til hvordan linjen brukeren tegner, går videre langs kanten i flybildet.
 
-Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Forslaget
-vises stiplet, og Tab godtar det.
+Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
+vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
+Forslaget vises stiplet, og Tab godtar det.
 """
 
 from __future__ import annotations
@@ -16,13 +17,15 @@ from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QColor, QKeySequence
 from qgis.PyQt.QtWidgets import QShortcut
 
-from ...edges import AHEAD, TAIL, WIDTH, ahead
+from ...edges import AHEAD, BEHIND, Picture, ahead
 from ...habits import Habits
 from .. import edge_picture
 
 COLOR = QColor("#ffd400")
-AROUND = AHEAD + WIDTH / 2
-"""Hvor langt fra det siste punktet bildet hentes, i meter."""
+SPARE = 40.0
+"""Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
+KEPT = 3
+"""Så mange bilder holdes i minnet."""
 MEET = 1.5
 """Kommer forslaget så nær en grense, i meter, slutter det på den."""
 CLEAR = 4.0
@@ -44,8 +47,12 @@ class Suggestion(QObject):
         self._habits = habits
         self.points: list[QgsPointXY] = []
         """Forslaget som vises."""
-        self._job: QgsMapRendererParallelJob | None = None
-        self._running: set[QgsMapRendererParallelJob] = set()
+        self._tail: list[tuple[float, float]] = []
+        """Slutten på linjen som venter på et bilde."""
+        self._running: dict[QgsMapRendererParallelJob, tuple[tuple, tuple[float, float]]] = {}
+        """Bildene som er på vei: hvilket flybilde det er, og midten av området."""
+        self._pictures: list[tuple[tuple, Picture]] = []
+        """De siste bildene, og hvilket flybilde de er fra."""
         self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
         self._band.setStrokeColor(COLOR)
         self._band.setWidth(3)
@@ -57,8 +64,8 @@ class Suggestion(QObject):
         self._key.setEnabled(False)
 
     def clear(self) -> None:
-        """Fjern forslaget, og se bort fra bildet som er på vei."""
-        self._job, self.points = None, []
+        """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
+        self._tail, self.points = [], []
         self._band.reset(Qgis.GeometryType.Line)
         self._key.setEnabled(False)
 
@@ -73,21 +80,59 @@ class Suggestion(QObject):
         for point in reversed(line[:-1]):
             last = tail[0]
             step = hypot(point.x() - last.x(), point.y() - last.y())
-            if length + step > TAIL:
-                share = (TAIL - length) / step
+            if length + step > BEHIND:
+                share = (BEHIND - length) / step
                 tail.insert(0, QgsPointXY(last.x() + (point.x() - last.x()) * share, last.y() + (point.y() - last.y()) * share))
                 break
             tail.insert(0, point)
             length += step
-        end = line[-1]
-        left = min(end.x() - AROUND, *(point.x() for point in tail))
-        bottom = min(end.y() - AROUND, *(point.y() for point in tail))
-        right = max(end.x() + AROUND, *(point.x() for point in tail))
-        top = max(end.y() + AROUND, *(point.y() for point in tail))
-        job = QgsMapRendererParallelJob(edge_picture.settings(self._canvas, layer, left, bottom, right, top))
-        self._job = job
-        self._running.add(job)
-        job.finished.connect(partial(self._arrived, job, [(point.x(), point.y()) for point in tail], left, top))
+        self._tail = [(point.x(), point.y()) for point in tail]
+        self._find()
+
+    def _find(self) -> None:
+        """Vis forslaget når det finnes et bilde av stedet, ellers hent bildet."""
+        layer = edge_picture.background(self._canvas)
+        if not self._tail or layer is None:
+            return
+        tail, source = self._tail, self._source(layer)
+        picture = self._picture(source, tail[-1])
+        if picture is None:
+            self._fetch(layer, source, tail[-1])
+            return
+        self._tail = []
+        self.points = self._until_boundary(tail[-1], ahead(picture, tail, self._habits.near(tail[-1])))
+        # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
+        self._pictures = [kept for kept in self._pictures if kept[1].missing() is None]
+        if not self.points:
+            return
+        for point in (QgsPointXY(*tail[-1]), *self.points):
+            self._band.addPoint(point)
+        self._key.setEnabled(True)
+        end = (self.points[-1].x(), self.points[-1].y())
+        if self._picture(source, end) is None:
+            self._fetch(layer, source, end)
+
+    def _source(self, layer) -> tuple:
+        """Det som skiller bildene fra et flybilde fra bildene fra et annet."""
+        return layer.id(), layer.source(), self._canvas.mapSettings().destinationCrs().authid()
+
+    def _picture(self, source: tuple, place: tuple[float, float]) -> Picture | None:
+        """Et bilde i minnet som dekker alt et forslag fra stedet kan nå."""
+        return next((picture for own, picture in self._pictures if own == source and picture.covers(place, AHEAD)), None)
+
+    def _fetch(self, layer, source: tuple, place: tuple[float, float]) -> None:
+        """Hent bildet rundt stedet, om det ikke alt er på vei."""
+        if any(
+            own == source and max(abs(x - place[0]), abs(y - place[1])) <= SPARE
+            for own, (x, y) in self._running.values()
+        ):
+            return
+        around = AHEAD + SPARE
+        left, top = place[0] - around, place[1] + around
+        settings = edge_picture.settings(self._canvas, layer, left, place[1] - around, place[0] + around, top)
+        job = QgsMapRendererParallelJob(settings)
+        self._running[job] = source, place
+        job.finished.connect(partial(self._arrived, job, left, top))
         job.start()
 
     def take(self) -> None:
@@ -102,26 +147,21 @@ class Suggestion(QObject):
             job.finished.disconnect()
             job.cancel()
         self._running.clear()
+        self._pictures.clear()
         self._canvas.scene().removeItem(self._band)
         self._key.setEnabled(False)
         self._key.deleteLater()
 
-    def _arrived(self, job: QgsMapRendererParallelJob, tail: list, left: float, top: float) -> None:
+    def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float) -> None:
         # Holdes til den er ferdig. En jobb som slippes mens den tegner, tar med seg programmet.
-        self._running.discard(job)
+        source, place = self._running.pop(job)
         job.deleteLater()
-        if job is not self._job:
-            return
-        self._job = None
-        picture = edge_picture.picture(job.renderedImage(), left, top)
-        if picture is None:
-            return
-        self.points = self._until_boundary(tail[-1], ahead(picture, tail, self._habits.near(tail[-1])))
-        if not self.points:
-            return
-        for point in (QgsPointXY(*tail[-1]), *self.points):
-            self._band.addPoint(point)
-        self._key.setEnabled(True)
+        picture = edge_picture.picture(job.renderedImage(), left, top, holes=True)
+        if picture is not None:
+            self._pictures = [(source, picture), *self._pictures][:KEPT]
+        elif self._tail and max(abs(a - b) for a, b in zip(self._tail[-1], place)) <= SPARE:
+            self._tail = []  # Flybildet mangler her. Neste punkt prøver på nytt.
+        self._find()
 
     def _until_boundary(self, start: tuple[float, float], line: list) -> list[QgsPointXY]:
         """Forslaget som kartpunkter, kuttet ved den første grensen det møter."""
