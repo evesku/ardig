@@ -147,7 +147,7 @@ regler:
     type: lovlige_kombinasjoner
     objekttype: ArealressursFlate
     egenskaper: [ARTYPE, ARTRESLAG, ARSKOGBON, ARGRUNNF]
-    # Klassene på tastene 1 til 9 i kartvinduet. Brukeren kan bytte dem ut.
+    # Klassene på Alt+1 til Alt+9 i kartvinduet. Brukeren kan bytte dem ut.
     hurtigklasser:
       - [21, 98, 98, 44]  # fulldyrka jord
       - [22, 98, 98, 44]  # overflatedyrka jord

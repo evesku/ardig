@@ -10,9 +10,9 @@ Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flat
 
 ## Hurtigklasser
 
-Tastene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
+Alt og tallene 1 til 9 setter hele klassen med ett trykk. De gjelder de valgte flatene, eller flaten under pekeren når ingen er valgt:
 
-- **1 til 9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med kodene for arealtype, treslag, bonitet og grunnforhold, og et kort navn i parentes, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
+- **Alt+1 til Alt+9** gir flaten hurtigklassen med det nummeret. Listen «Hurtigklasser» i panelet viser dem med kodene for arealtype, treslag, bonitet og grunnforhold, og et kort navn i parentes, og blyanten endrer dem. Hold pekeren over en for å se hele klassen.
 - **C** henter klassen fra flaten under pekeren, og gir den til de valgte flatene.
 - **V** gjentar klassen du sist satte eller hentet.
 

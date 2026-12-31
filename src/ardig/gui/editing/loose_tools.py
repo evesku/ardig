@@ -143,7 +143,7 @@ class PointerSign(QgsMapCanvasItem):
 class PointTool(SurfaceTool):
     """Hvert klikk setter et punkt med klassen som er valgt."""
 
-    HELP = "Klikk i området punktet gjelder. 1 til 9, C og V velger klassen. Esc avslutter"
+    HELP = "Klikk i området punktet gjelder. Alt+1 til Alt+9, C og V velger klassen. Esc avslutter"
     REFUSED = "Ikke noe nytt punkt"
     SUGGESTS = False
 
@@ -182,7 +182,7 @@ class PointTool(SurfaceTool):
 
     def add(self, point: QgsPointXY) -> None:
         if not self.new_class:
-            self.message.emit("Velg klassen til punktet først, med 1 til 9, C eller V")
+            self.message.emit("Velg klassen til punktet først, med Alt+1 til Alt+9, C eller V")
             return
         values = [f"{name}={value}" for name, value in self.new_class.items()]
         try:

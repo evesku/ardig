@@ -91,7 +91,7 @@ def test_the_view_without_surfaces_follows_changes(window):
     window.view.unformed.trigger()
     click(window, 6600050, 100050)
     assert "Flate 5" in shown(window)
-    QTest.keyClick(window.canvas, Qt.Key.Key_3)
+    QTest.keyClick(window.canvas, Qt.Key.Key_3, Qt.KeyboardModifier.AltModifier)
     key = {f["serie"]: f["stil"] for f in window.workspace.layers.places.layer.getFeatures()}[5]
     assert key.startswith("6-") and message(window).startswith("Flate 5 er endret")
     window.view.unformed.trigger()

@@ -152,12 +152,23 @@ def test_every_module_opens_with_its_key(window):
     window.canvas.setFocus()
     for number, (name, button) in enumerate(window.module_bar.buttons.items(), 1):
         key = next(child for child in button.children() if child.objectName() == "key")
-        assert key.isVisible() and key.text() == f"Alt+{number}" and button.rect().contains(key.geometry())
+        assert key.isVisible() and key.text() == str(number) and button.rect().contains(key.geometry())
         code = getattr(Qt.Key, f"Key_{number}")
-        QTest.keyClick(window.canvas, code, Qt.KeyboardModifier.AltModifier)
+        QTest.keyClick(window.canvas, code)
         assert window.module_tools.opened == [name] and button.isChecked()
-        QTest.keyClick(window.canvas, code, Qt.KeyboardModifier.AltModifier)
+        QTest.keyClick(window.canvas, code)
         assert window.module_tools.opened == [] and not button.isChecked()
+
+
+def test_digits_are_written_in_a_field(window):
+    window.module_tools.toggle("Arbeidsflyt")
+    field = window.workflow.search.field
+    field.setFocus()
+    assert field.hasFocus()
+    opened = list(window.module_tools.opened)
+    for number in range(1, 9):
+        QTest.keyClick(field, getattr(Qt.Key, f"Key_{number}"))
+    assert field.text() == "12345678" and window.module_tools.opened == opened
 
 
 def test_shortcuts_still_reach_the_map_after_a_click_in_the_tools(window):
@@ -174,7 +185,7 @@ def test_a_right_click_shows_the_menu(window):
     button, menu = window.module_bar.buttons["Redigering"], window.module_bar.menus["Redigering"]
     button.customContextMenuRequested.emit(button.rect().center())
     assert menu.isVisible() and not button.isChecked()
-    QTest.keyClick(menu, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    QTest.keyClick(menu, Qt.Key.Key_2)
     assert not menu.isVisible() and window.module_tools.opened == ["Redigering"]
 
 
