@@ -12,6 +12,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .habits import Style, draw_like
+
 XY = tuple[float, float]
 
 RESOLUTION = 0.4
@@ -111,8 +113,11 @@ def _between(picture: Picture, start: XY, end: XY) -> list[XY]:
     return [start, *map(tuple, places[1:-1].tolist()), end]
 
 
-def ahead(picture: Picture, line: Sequence[XY]) -> list[XY]:
-    """Forslag til hvordan linjen går videre, uten stedet den slutter nå. Tom når kanten ikke er tydelig."""
+def ahead(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
+    """Forslag til hvordan linjen går videre, uten stedet den slutter nå. Tom når kanten ikke er tydelig.
+
+    Med ``style`` settes punktene slik de vanligvis settes der, ellers så få som mulig.
+    """
     points = np.asarray(line, dtype=float)
     lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
     total = float(lengths[-1])
@@ -171,7 +176,10 @@ def ahead(picture: Picture, line: Sequence[XY]) -> list[XY]:
         return []
     aside = _even((path[:end] - reach) * RESOLUTION)
     found = last + forward * steps[1:end, None] + side * aside[1:, None]
-    return simplify([tuple(last.tolist()), *map(tuple, found.tolist())], TOLERANCE)[1:]
+    places = [tuple(last.tolist()), *map(tuple, found.tolist())]
+    if style:
+        return draw_like(places, style, points[-2])[1:]
+    return simplify(places, TOLERANCE)[1:]
 
 
 def _even(aside: np.ndarray) -> np.ndarray:

@@ -9,6 +9,7 @@ from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, 
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
 from ...evaluation import FAILURES, ToolRun
+from ...habits import Habits
 from ...session import Session
 from ...topology import EditRejected
 from ..common import ALLOWED, REACH, REJECTED, reason
@@ -73,7 +74,7 @@ class LineTool(QgsMapTool):
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
-            Suggestion(canvas, self._accept, layers.nearest_boundary if self.STOPS else None, self)
+            Suggestion(canvas, self._accept, layers.nearest_boundary if self.STOPS else None, Habits(session.document), self)
             if self.SUGGESTS
             else None
         )

@@ -17,6 +17,7 @@ from qgis.PyQt.QtGui import QColor, QKeySequence
 from qgis.PyQt.QtWidgets import QShortcut
 
 from ...edges import AHEAD, TAIL, WIDTH, ahead
+from ...habits import Habits
 from .. import edge_picture
 
 COLOR = QColor("#ffd400")
@@ -34,11 +35,13 @@ class Suggestion(QObject):
         canvas: QgsMapCanvas,
         accept: Callable[[list[QgsPointXY]], None],
         boundary: Callable[[QgsPointXY, float], tuple[QgsPointXY, bool]] | None,
+        habits: Habits,
         parent: QObject,
     ):
         """``accept`` får punktene brukeren godtar. ``boundary`` finner en grense forslaget skal stoppe på."""
         super().__init__(parent)
         self._canvas, self._accept, self._boundary = canvas, accept, boundary
+        self._habits = habits
         self.points: list[QgsPointXY] = []
         """Forslaget som vises."""
         self._job: QgsMapRendererParallelJob | None = None
@@ -113,7 +116,7 @@ class Suggestion(QObject):
         picture = edge_picture.picture(job.renderedImage(), left, top)
         if picture is None:
             return
-        self.points = self._until_boundary(tail[-1], ahead(picture, tail))
+        self.points = self._until_boundary(tail[-1], ahead(picture, tail, self._habits.near(tail[-1])))
         if not self.points:
             return
         for point in (QgsPointXY(*tail[-1]), *self.points):
