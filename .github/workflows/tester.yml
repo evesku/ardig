@@ -75,7 +75,8 @@ jobs:
           # Å installere QGIS er det tregeste på Windows. På Linux tar det bare et halvt minutt.
           # Miljøet er det samme til linjene over endres. Øk tallet for å hente nye utgaver av pakkene.
           cache-environment: ${{ runner.os == 'Windows' }}
-          cache-environment-key: qgis-${{ matrix.qgis }}-1
+          # Nøkkelen må være tom når mellomlagring er av.
+          cache-environment-key: ${{ runner.os == 'Windows' && format('qgis-{0}-1', matrix.qgis) || '' }}
       - run: python .github/finn_qgis.py
       # Uten QGIS hoppes testene av kartvinduet over, så da må jobben stoppe her.
       - name: Sjekk at QGIS virker
