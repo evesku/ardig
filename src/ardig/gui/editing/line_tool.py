@@ -15,6 +15,7 @@ from ...topology import EditRejected
 from ..common import ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
+from .pattern_model import PatternModel
 from .suggestion import Suggestion
 
 
@@ -71,6 +72,8 @@ class LineTool(QgsMapTool):
         canvas.keyPressed.connect(self._key_pressed)
         self.suggest = False
         """Om brukeren vil ha forslag."""
+        self.model: PatternModel | None = None
+        """Bildemodellen forslagene skal bruke, når brukeren vil det."""
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
@@ -131,6 +134,7 @@ class LineTool(QgsMapTool):
         """Foreslå fortsettelsen på nytt, eller fjern forslaget."""
         if self._suggestion is None:
             return
+        self._suggestion.use(self.model)
         if not self.suggest:
             self._suggestion.clear()
         else:

@@ -2,7 +2,8 @@
 
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
-Forslaget vises stiplet, og Tab godtar det.
+Forslaget vises stiplet, og Tab godtar det. Er bildemodellen slått på, prøves den der
+fargene ikke gir noe forslag.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 from math import hypot
+from typing import TYPE_CHECKING
 
 from qgis.core import Qgis, QgsMapRendererParallelJob, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
@@ -20,8 +22,14 @@ from qgis.PyQt.QtWidgets import QShortcut
 from ...edges import AHEAD, BEHIND, Picture, ahead
 from ...habits import Habits
 from .. import edge_picture
+from .pattern_model import PatternModel
+
+if TYPE_CHECKING:
+    from ...patterns import Traits
 
 COLOR = QColor("#ffd400")
+MODEL_COLOR = QColor("#ff8c1a")
+"""Forslag fra bildemodellen har en egen farge, så det går an å se hva den gir."""
 SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
@@ -53,8 +61,12 @@ class Suggestion(QObject):
         """Bildene som er på vei: hvilket flybilde det er, og midten av området."""
         self._pictures: list[tuple[tuple, Picture]] = []
         """De siste bildene, og hvilket flybilde de er fra."""
+        self._model: PatternModel | None = None
+        self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
+        """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
+        self._looking: set[tuple[tuple, tuple[float, float]]] = set()
+        """Stedene modellen ser på nå."""
         self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
-        self._band.setStrokeColor(COLOR)
         self._band.setWidth(3)
         self._band.setLineStyle(Qt.PenStyle.DashLine)
         # Tab flytter ellers fokuset bort fra kartet, så den tas bare mens et forslag vises.
@@ -62,6 +74,13 @@ class Suggestion(QObject):
         self._key.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._key.activated.connect(self.take)
         self._key.setEnabled(False)
+
+    def use(self, model: PatternModel | None) -> None:
+        """Bruk bildemodellen der fargene ikke gir noe forslag, eller la være når den er None."""
+        if model is not self._model:
+            self._model = model
+            self._traits.clear()
+            self._looking.clear()
 
     def clear(self) -> None:
         """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
@@ -99,18 +118,57 @@ class Suggestion(QObject):
         if picture is None:
             self._fetch(layer, source, tail[-1])
             return
+        style = self._habits.near(tail[-1])
+        line, color = ahead(picture, tail, style), COLOR
+        if not line and self._model is not None:
+            seen = self._seen(source, tail[-1])
+            if seen is None:
+                self._look(source, picture, tail[-1])
+                return
+            if seen[2] is not None:
+                line, color = ahead(picture, tail, style, seen[2]), MODEL_COLOR
         self._tail = []
-        self.points = self._until_boundary(tail[-1], ahead(picture, tail, self._habits.near(tail[-1])))
+        self.points = self._until_boundary(tail[-1], line)
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
         self._pictures = [kept for kept in self._pictures if kept[1].missing() is None]
+        self._traits = [kept for kept in self._traits if kept[3]]
         if not self.points:
             return
+        self._band.setStrokeColor(color)
         for point in (QgsPointXY(*tail[-1]), *self.points):
             self._band.addPoint(point)
         self._key.setEnabled(True)
+        self._prepare(layer, source)
+
+    def _prepare(self, layer, source: tuple) -> None:
+        """Hent bildet rundt enden av forslaget som vises, og la modellen se på det."""
         end = (self.points[-1].x(), self.points[-1].y())
-        if self._picture(source, end) is None:
+        picture = self._picture(source, end)
+        if picture is None:
             self._fetch(layer, source, end)
+        elif self._model is not None and self._seen(source, end) is None:
+            self._look(source, picture, end)
+
+    def _seen(self, source: tuple, place: tuple[float, float]) -> tuple | None:
+        """Det modellen har sett på stedet, eller None når den ikke har sett der."""
+        return next((kept for kept in self._traits if kept[:2] == (source, place)), None)
+
+    def _look(self, source: tuple, picture: Picture, place: tuple[float, float]) -> None:
+        """La modellen se på stedet i bakgrunnen, om den ikke alt gjør det."""
+        if (source, place) in self._looking:
+            return
+        self._looking.add((source, place))
+        model = self._model
+
+        def done(traits: Traits | None) -> None:
+            if model is not self._model:
+                return
+            self._looking.discard((source, place))
+            self._traits = [(source, place, traits, picture.missing() is None), *self._traits][:KEPT]
+            if self._tail and self._tail[-1] == place:
+                self._find()
+
+        model.look(picture, place, done)
 
     def _source(self, layer) -> tuple:
         """Det som skiller bildene fra et flybilde fra bildene fra et annet."""
@@ -143,6 +201,7 @@ class Suggestion(QObject):
 
     def dispose(self) -> None:
         self.clear()
+        self.use(None)
         for job in list(self._running):
             job.finished.disconnect()
             job.cancel()
@@ -162,6 +221,12 @@ class Suggestion(QObject):
         elif self._tail and max(abs(a - b) for a, b in zip(self._tail[-1], place)) <= SPARE:
             self._tail = []  # Flybildet mangler her. Neste punkt prøver på nytt.
         self._find()
+        layer = edge_picture.background(self._canvas)
+        if picture is not None and self._model is not None and self.points and layer is not None:
+            own = self._source(layer)
+            end = (self.points[-1].x(), self.points[-1].y())
+            if own == source and self._picture(source, end) is not None:
+                self._prepare(layer, source)
 
     def _until_boundary(self, start: tuple[float, float], line: list) -> list[QgsPointXY]:
         """Forslaget som kartpunkter, kuttet ved den første grensen det møter."""
