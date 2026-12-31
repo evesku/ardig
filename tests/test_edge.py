@@ -6,6 +6,8 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
+from ardig.edges import ahead  # noqa: E402
+
 from ardig.extensions import load_registry  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
 
@@ -74,3 +76,25 @@ def test_tools_need_the_map_window():
     tools = load_registry([EXAMPLE])[0].tools
     with pytest.raises(SosiError, match="kartvinduet"):
         tools["mål-kanter"].run(document)
+
+
+def test_the_suggestion_follows_the_edge_onwards(edge):
+    image = picture(edge, arc)
+    drawn = [(float(arc(np.array(n))), float(n)) for n in (5.0, 15.0, 25.0)]
+    found = ahead(image, drawn)
+    assert found[-1][1] > 55
+    assert max(abs(x - arc(np.array(y))) for x, y in found) < 1
+    assert len(found) < 15
+
+
+def test_the_suggestion_stops_where_the_edge_does(edge):
+    image = picture(edge, arc)
+    rows = int(50 / edge.RESOLUTION)
+    image.pixels[:rows] = (40, 60, 30)  # Ingen kant nord for 50 m.
+    found = ahead(image, [(float(arc(np.array(n))), float(n)) for n in (5.0, 25.0)])
+    assert 40 < found[-1][1] < 55
+
+
+def test_no_suggestion_without_an_edge(edge):
+    assert ahead(picture(edge, arc, light=(40, 60, 30)), [(50.0, 5.0), (52.0, 25.0)]) == []
+    assert ahead(picture(edge, arc), [(10.0, 5.0), (10.0, 25.0)]) == []
