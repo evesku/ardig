@@ -4,6 +4,8 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Fjern ett punkt på en grense med «Fjern punkt» (Shift+N)
+- Del verktøylinjen til «Redigering» i «Alle filer», «Krever flater» og «Uten flater», og skjul det som ikke gjelder filen
 - Ikke gjenta et forslag til videre grenseføring (beta) som du nettopp klikket i stedet for å godta
 - Hold tegningen rask uansett hvor lang linjen er: linjen følger pekeren med en gang, og tar kontrollen tid, venter den til pekeren hviler
 - Velg selv tasten som godtar et forslag til videre grenseføring, og endre begge tastene for funksjoner som har to, som «Zoom inn»

@@ -22,7 +22,7 @@ from .repair import NODE, Step, apply_steps, parse_step
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import split_surface
-from .topology import CURVES, move_point
+from .topology import CURVES, move_point, remove_point
 
 
 def number(text: str) -> Decimal:
@@ -46,6 +46,17 @@ def register(registry: Registry) -> None:
                 Parameter("kurve", int, "serienummeret til kurven"),
                 Parameter("punkt", int, "punktnummer på kurven, fra 1"),
                 Parameter("til", number, "ny plass", count=2, labels=("NORD", "ØST")),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "fjern-punkt",
+            "fjern et punkt på en grense",
+            remove,
+            (
+                Parameter("kurve", int, "serienummeret til kurven"),
+                Parameter("punkt", int, "punktnummer på kurven, fra 1"),
             ),
         )
     )
@@ -338,6 +349,14 @@ def split(
         (f"Flate {flate} er delt i {_list(result.surfaces)}", f"Nye grenser: {_list(result.boundaries)}"),
         (*result.surfaces, *result.boundaries),
     )
+
+
+def remove(document: Document, kurve: int, punkt: int) -> ToolResult:
+    result = remove_point(document, kurve, punkt - 1)
+    messages = [f"Punktet er fjernet fra kurve {_list(result.curves)}", f"Berørte flater: {_list(result.surfaces)}"]
+    if result.points_left:
+        messages.append(f"Punktobjekter på stedet, ikke flyttet: {_list(result.points_left)}")
+    return ToolResult(result.document, tuple(messages), result.curves)
 
 
 def merge(document: Document, flate: int, med: int, specification: Specification | None) -> ToolResult:

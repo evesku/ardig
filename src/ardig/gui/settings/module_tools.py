@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from functools import partial
 
 from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QMenu, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ..keys import ROW_UNDER, ButtonKey
@@ -64,8 +66,11 @@ class FlowLayout(QLayout):
         """Svaret er høyden knappene trenger."""
         x, y, height = area.x(), area.y(), self._line
         for item in self._items:
+            if item.isEmpty():
+                continue  # skjulte knapper tar ikke plass
             width = item.sizeHint().width()
-            if x > area.x() and x + width > area.x() + area.width():
+            heading = item.widget().objectName() == "rowgroup"  # hver del begynner på en ny linje
+            if x > area.x() and (heading or x + width > area.x() + area.width()):
                 x, y = area.x(), y + height + GAP
             if move:
                 item.setGeometry(QRect(QPoint(x, y), QSize(width, height)))
@@ -89,9 +94,16 @@ class ToolRow(QWidget):
         self.buttons: list[QToolButton] = []
         self._keys = []  # Uten dette slutter tastene å følge med.
         options = {action for function in module.functions for action in function.options}
+        self._groups: list[tuple[QLabel, list[QAction]]] = []
         for function in module.functions:
             if not function.listed or function.action in options:
                 continue
+            if function.group and (not self._groups or self._groups[-1][0].text() != function.group):
+                heading = QLabel(function.group)
+                heading.setObjectName("rowgroup")
+                heading.setContentsMargins(0, 0, 0, ROW_UNDER - 3)
+                flow.addWidget(heading)
+                self._groups.append((heading, []))
             button = QToolButton()
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setIconSize(QSize(18, 18))
@@ -109,6 +121,17 @@ class ToolRow(QWidget):
             flow.addWidget(button)
             self.buttons.append(button)
             self._keys.append(ButtonKey(button, function.action))
+            if function.group:
+                self._groups[-1][1].append(function.action)
+                function.action.changed.connect(partial(self._follow, button, function.action))
+                self._follow(button, function.action)
+
+    def _follow(self, button: QToolButton, action: QAction) -> None:
+        """En knapp som ikke gjelder filen skjules, og overskriften når ingen under den gjelder."""
+        button.setVisible(action.isVisible())
+        for heading, actions in self._groups:
+            if action in actions:
+                heading.setVisible(any(other.isVisible() for other in actions))
 
 
 class ModuleTools(QScrollArea):

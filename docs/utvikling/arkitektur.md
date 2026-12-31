@@ -40,7 +40,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [session.py](../../src/ardig/session.py) | En åpen fil med angring og lagring, uten brukergrensesnitt. |
 | [sosi.py](../../src/ardig/sosi.py) | Tapsfri lesing og redigering av SOSI-filer. |
 | [split.py](../../src/ardig/split.py) | Deling av en flate langs en linje. |
-| [topology.py](../../src/ardig/topology.py) | Felles grenser: kontroll av flater og flytting av punkt. |
+| [topology.py](../../src/ardig/topology.py) | Felles grenser: kontroll av flater, og flytting og fjerning av punkt. |
 | [worklist.py](../../src/ardig/worklist.py) | Arbeidsliste: treffene i et søk, som brukeren blar seg gjennom ett etter ett. |
 
 Reglene for FKB-AR5 står i [fkb-ar5.yaml](../../src/ardig/specs/fkb-ar5.yaml). Kartvinduet ligger i [gui](../../src/ardig/gui).
