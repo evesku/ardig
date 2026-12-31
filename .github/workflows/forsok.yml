@@ -15,11 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {navn: "før 1", ref: d542bc1de43481ef92f412ca74ca9638599a8f5b, nr: 1}
-          - {navn: "før 2", ref: d542bc1de43481ef92f412ca74ca9638599a8f5b, nr: 1}
           - {navn: "nå 1", ref: "", nr: 2}
           - {navn: "nå 2", ref: "", nr: 2}
           - {navn: "nå 3", ref: "", nr: 2}
+          - {navn: "nå 4", ref: "", nr: 2}
     defaults:
       run:
         shell: bash -el {0}
@@ -44,4 +43,4 @@ jobs:
           cache-environment: true
           cache-environment-key: forsok-${{ matrix.nr }}
       - run: python .github/finn_qgis.py
-      - run: python -m pytest -n 4 --count 500 tests/test_gui.py -k "test_vertices_can_be_hidden_and_still_dragged" -q --tb=line
+      - run: python -m pytest -n 4 --count 400 tests/test_probe.py -q --tb=line
