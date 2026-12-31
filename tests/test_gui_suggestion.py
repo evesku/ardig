@@ -58,6 +58,48 @@ def test_a_suggestion_is_accepted_and_removed_as_one(drawing, application):
     assert len(tool._points) == 2
 
 
+def test_the_next_suggestion_uses_the_picture_that_is_already_there(drawing, application):
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    assert wait(application, lambda: not tool._suggestion._running)
+    tool.add(QgsPointXY(100150, 6600020))
+    tool.propose()
+    assert tool._suggestion.points  # Med en gang, uten å vente på et nytt bilde.
+    assert not tool._suggestion._running
+
+
+def test_the_picture_around_the_end_of_the_suggestion_is_fetched_beforehand(drawing, application, monkeypatch):
+    from ardig.gui.editing import suggestion
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    monkeypatch.setattr(tool._suggestion, "_boundary", None)  # Ingen grense å stoppe på.
+    monkeypatch.setattr(suggestion, "SPARE", 5.0)
+    tool._suggestion._pictures.clear()
+    tool.propose()
+    assert wait(application, lambda: tool._suggestion.points)
+    assert tool._suggestion.points[-1].y() > 6600030
+    assert wait(application, lambda: not tool._suggestion._running)
+    tool._suggestion.take()
+    assert tool._suggestion.points
+
+
+def test_a_picture_with_holes_is_fetched_again(drawing, application):
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    tool._points = [QgsPointXY(100150, 6600190), QgsPointXY(100150, 6600205)]  # 45 m fra kanten av bildet.
+    tool.propose()
+    assert wait(application, lambda: tool._suggestion.points)
+    assert tool._suggestion.points[-1].y() < 6600250
+    assert wait(application, lambda: not tool._suggestion._running)
+    tool.propose()  # Bruker et bilde med hull som er hentet på forhånd, om det rekker.
+    assert wait(application, lambda: tool._suggestion.points)
+    tool.propose()
+    assert all(picture.missing() is None for _, picture in tool._suggestion._pictures)
+
+
 def test_escape_and_switching_off_remove_the_suggestion(window, drawing, application):
     window.editing.suggest.trigger()
     assert not drawing._suggestion.points

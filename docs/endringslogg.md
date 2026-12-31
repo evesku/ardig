@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Bedre forslag til videre grenseføring (beta): de følger svinger, går lenger, holder avstanden du har til kanten, og det neste kommer som regel med en gang
 - Rett krasj ved bytte mellom lyst og mørkt, «Endre hurtigklasser» som ikke åpnet, og feil ved åpning av skadede eller uvanlige filer
 - Åpne og lukk modulene med 1 til 8, og sett hurtigklassene med Alt+1 til Alt+9
 - Snapp «Ny grense» til eget startpunkt, så den kan lukkes til en ring (#92)

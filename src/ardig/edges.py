@@ -34,31 +34,41 @@ WEAKEST = 12.0
 """Minste fargeforskjell over kanten, fra 0 til 255. Under dette blir linjen rett."""
 TOLERANCE = 0.5
 """Hvor mye linjen kan endres når overflødige punkt fjernes, i meter."""
-AHEAD = 40.0
+AHEAD = 60.0
 """Hvor langt framover et forslag kan gå, i meter."""
-WIDTH = 20.0
-"""Hvor langt til siden for retningen forslaget kan svinge, i meter."""
-TAIL = 20.0
+BEHIND = 30.0
 """Hvor mye av slutten på linjen som viser hvilken kant som følges, i meter."""
-HEADING = 10.0
-"""Retningen måles fra stedet så langt tilbake på linjen, i meter."""
-DOUBTFUL = 0.45
-"""Over denne prisen, i snitt over noen meter, stopper forslaget. 0 er en tydelig kant, 1 ingen."""
-MEMORY = 4.0
-"""Så mange meter snittet tas over, og det korteste forslaget, i meter."""
-STEADY = 2.0
-"""Som ``BEND``, for forslaget. Det koster mer, så linjen ikke hopper mellom kanter tett i tett."""
-UNSURE = 3.0
+SHORTEST = 4.0
+"""Den korteste linjen det foreslås noe etter, og det korteste forslaget, i meter."""
+SIGHT = 16.0
+"""Så langt framover ses det for hver etappe av forslaget, i meter."""
+STAGE = 4.0
+"""Så mye av det beholdes før det ses på nytt i den nye retningen, i meter."""
+WIDTH = 8.0
+"""Hvor langt til siden kanten letes etter i hver etappe, i meter."""
+HEADING = 8.0
+"""Retningen måles over så mye av slutten på linjen, i meter."""
+STRIDE = 4
+"""Mellom hvert sted forslaget kan endre retning, i steg."""
+TURN = 1.0
+"""Prisen for å endre retning. Å gå på skrå koster ingenting, så slake svinger følges."""
+DOUBTFUL = 0.7
+"""Prisen på kanten bak og kanten framover til sammen. Over dette stopper forslaget. 0 er en tydelig kant."""
+LOST = 0.5
+"""Steder på enden av forslaget med høyere pris enn dette kuttes. Der er det ingen kant."""
+UNSURE = 2.0
 """Så mange meter kuttes av enden på et forslag. Der er kanten dårligst bestemt."""
 EVEN = 5.0
 """Forslaget glattes over så mange meter."""
+APART = 1.0
+"""Avstanden mellom stedene et punkt kan settes på, i meter."""
 
 
 class Picture(NamedTuple):
     """Et bilde i minnet, med nord opp."""
 
     pixels: np.ndarray
-    """Rad, kolonne og farge."""
+    """Rad, kolonne og farge. Er det en fjerde farge, er den 0 der bildet mangler."""
     left: float
     top: float
     resolution: float
@@ -69,6 +79,18 @@ class Picture(NamedTuple):
         column = np.clip((x - self.left) / self.resolution, 0, columns - 1).astype(int)
         row = np.clip((self.top - y) / self.resolution, 0, rows - 1).astype(int)
         return self.pixels[row, column, :3].astype(np.float32)
+
+    def missing(self) -> np.ndarray | None:
+        """Pikslene som mangler, eller None når bildet er helt."""
+        return self.pixels[..., 3] == 0 if self.pixels.shape[2] == 4 else None
+
+    def covers(self, place: Sequence[float], margin: float) -> bool:
+        """Om bildet dekker stedet, og så mange meter rundt det."""
+        rows, columns = self.pixels.shape[:2]
+        x, y = place[0] - self.left, self.top - place[1]
+        return (
+            margin <= x <= columns * self.resolution - margin and margin <= y <= rows * self.resolution - margin
+        )
 
 
 def follow_edge(picture: Picture, clicks: Sequence[XY]) -> list[XY]:
@@ -116,80 +138,172 @@ def _between(picture: Picture, start: XY, end: XY) -> list[XY]:
 def ahead(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
     """Forslag til hvordan linjen går videre, uten stedet den slutter nå. Tom når kanten ikke er tydelig.
 
-    Med ``style`` settes punktene slik de vanligvis settes der, ellers så få som mulig.
+    Slutten på linjen viser hvordan det ser ut på hver side av kanten. Så følges
+    skillet mellom de to en etappe om gangen, og hver etappe ser i retningen den
+    forrige endte i. Med ``style`` settes punktene slik de vanligvis settes der,
+    ellers så få som mulig.
     """
+    tail = _every(line, RESOLUTION, BEHIND)
+    if len(tail) * RESOLUTION < SHORTEST:
+        return []
+    edge = _learn(picture, tail)
+    if edge is None:
+        return []
+    likeness, aside, behind = edge
+    band = round(BAND / RESOLUTION)
+    reach = round(WIDTH / RESOLUTION)
+    stage = round(STAGE / RESOLUTION)
+    heading = round(HEADING / RESOLUTION)
+    steps = np.arange(round(SIGHT / RESOLUTION) + 1) * RESOLUTION
+    offsets = np.arange(-reach - band, reach + band + 1) * RESOLUTION
+    # Den første etappen begynner på kanten, som kan ligge litt til siden for linjen.
+    path, paid, center = tail, [], reach + aside
+    while (len(path) - len(tail)) * RESOLUTION < AHEAD:
+        forward = _direction(path[-heading - 1 :])
+        side = np.array([-forward[1], forward[0]])
+        places = path[-1] + forward * steps[:, None] + side * offsets[:, None, None]
+        strip = likeness.sample(places[..., 0], places[..., 1])
+        cost = _doubt(*_sides(_smooth(strip, band // 2), band))
+        start = np.full(len(cost), 1e6)
+        start[center - 1 : center + 2] = 1, 0, 1
+        rows = _steady_path(cost, start + cost[:, 0])
+        price = cost[rows, np.arange(len(rows))]
+        if behind + price[: 2 * stage + 1].mean() > DOUBTFUL:
+            break
+        path = np.vstack([path, places[rows + band, np.arange(len(rows))][1 : stage + 1]])
+        paid.extend(price[1 : stage + 1])
+        center = reach
+        if not likeness.covers(path[-1], SHORTEST):
+            break
+    sure = np.flatnonzero(np.array(paid) <= LOST)
+    if not len(sure):
+        return []
+    found = path[len(tail) - 1 : len(tail) + int(sure[-1]) + 1 - round(UNSURE / RESOLUTION)]
+    if len(found) * RESOLUTION <= SHORTEST:
+        return []
+    # Linjen holder den avstanden til kanten som brukeren har valgt.
+    along = _even(np.gradient(found[1:], axis=0))
+    along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
+    found[1:] -= np.stack([-along[:, 1], along[:, 0]], axis=1) * aside * RESOLUTION
+    smooth = _even(found)
+    fade = np.clip(1 - np.arange(len(found)) * RESOLUTION / EVEN, 0, 1)
+    smooth += (found[0] - smooth[0]) * fade[:, None]
+    if style:
+        before = tuple(np.asarray(line[-2], dtype=float).tolist())
+        return draw_like([tuple(place) for place in _every(smooth, APART).tolist()], style, before)[1:]
+    return simplify(smooth, TOLERANCE)[1:]
+
+
+def _every(line: Sequence[XY] | np.ndarray, step: float, length: float = np.inf) -> np.ndarray:
+    """Steder langs slutten av linjen med samme avstand, og det siste punktet til slutt."""
     points = np.asarray(line, dtype=float)
     lengths = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
     total = float(lengths[-1])
-    if total < MEMORY:
-        return []
+    at = np.arange(total, max(total - length, 0.0), -step)[::-1]
+    if length == np.inf:
+        at[:1] = 0  # Også det første punktet er med.
+    return np.stack([np.interp(at, lengths, points[:, i]) for i in (0, 1)], axis=1)
 
-    def at(distance: np.ndarray) -> np.ndarray:
-        return np.stack([np.interp(distance, lengths, points[:, i]) for i in (0, 1)], axis=-1)
 
-    last = points[-1]
-    forward = last - at(np.array(max(total - HEADING, 0.0)))
-    if np.hypot(*forward) < 1:
-        return []
-    forward = forward / np.hypot(*forward)
-    band = round(BAND / RESOLUTION)
+def _direction(places: np.ndarray) -> np.ndarray:
+    """Retningen stedene går i, som en vektor med lengde 1."""
+    count = np.arange(len(places)) - (len(places) - 1) / 2
+    forward = count @ places
+    return forward / max(float(np.hypot(*forward)), 1e-9)
 
-    # Fargene på hver side av slutten av linjen, slik den er tegnet.
-    tail = at(np.arange(max(total - TAIL, 0.0), total, RESOLUTION))
-    along = np.diff(np.concatenate([tail, last[None]]), axis=0)
+
+def _learn(picture: Picture, tail: np.ndarray) -> tuple[Picture, int, float] | None:
+    """Skillet mellom de to sidene av linjen, eller None når de er for like.
+
+    Gir et bilde der hver piksel er 1 når den ligner på venstre side og -1 når den
+    ligner på høyre, hvor mange steg til venstre for linjen kanten ligger, og
+    prisen for å følge kanten langs linjen. Fargene veies etter hvor godt de
+    skiller sidene (lineær diskriminantanalyse).
+    """
+    along = np.gradient(tail, axis=0)
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
     normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
+    band = round(BAND / RESOLUTION)
     across = np.arange(-SLACK - band, SLACK + band + 1) * RESOLUTION
     places = tail + normal * across[:, None, None]
-    below, above = _sides(picture.sample(places[..., 0], places[..., 1]), band)
-    below, above = below.mean(axis=1), above.mean(axis=1)
-    clicked = int(np.linalg.norm(above - below, axis=1).argmax())
-    change = above[clicked] - below[clicked]
-    if np.linalg.norm(change) < WEAKEST:
-        return []
+    colors = picture.sample(places[..., 0], places[..., 1]).astype(float)
+    best = 0.0
+    for shift in range(2 * SLACK + 1):
+        right, left = (
+            colors[first : first + band].reshape(-1, 3) for first in (shift, shift + band + 1)
+        )
+        change = left.mean(axis=0) - right.mean(axis=0)
+        if np.linalg.norm(change) < WEAKEST:
+            continue
+        # Tillegget gjør at en farge som nesten ikke varierer, ikke bestemmer alt.
+        varies = (np.cov(left.T) + np.cov(right.T)) / 2
+        varies += np.eye(3) * (0.05 * np.trace(varies) / 3 + 4)
+        weights = np.linalg.solve(varies, change)
+        strength = float(change @ weights)
+        if strength > best:
+            best, scale = strength, weights * 2 / strength
+            middle = (left.mean(axis=0) + right.mean(axis=0)) / 2
+    if not best:
+        return None
 
-    side = np.array([-forward[1], forward[0]])
-    steps = np.arange(int(AHEAD / RESOLUTION) + 1) * RESOLUTION
-    reach = round(WIDTH / RESOLUTION)
-    offsets = np.arange(-reach - band, reach + band + 1) * RESOLUTION
-    places = last + forward * steps[:, None] + side * offsets[:, None, None]
-    colors = _sides(_smooth(picture.sample(places[..., 0], places[..., 1]), band), band)
-    cost = _cost(*colors, (below[clicked], above[clicked]), change)
+    def liken(pixels: np.ndarray) -> np.ndarray:
+        # Skygger og hus skal ikke veie mer enn flere vanlige piksler.
+        return np.clip((pixels - middle.astype(np.float32)) @ scale.astype(np.float32), -2, 2)[..., None]
 
-    # Kanten kan ligge litt til siden for det siste klikket.
-    start = np.full(len(cost), 1e9)
-    start[reach - SLACK : reach + SLACK + 1] = STEADY * np.abs(np.arange(-SLACK, SLACK + 1))
-    best, chosen = _spread(cost, start + cost[:, 0], STEADY)
-    path = _back(chosen, int(best.argmin()))
-
-    # Der kanten tar slutt eller svinger brått, stopper forslaget.
-    window = int(MEMORY / RESOLUTION)
-    paid = cost[path, np.arange(len(path))]
-    doubtful = np.flatnonzero(np.convolve(paid, np.ones(window) / window, "valid") > DOUBTFUL)
-    end = len(path)
-    if len(doubtful):
-        first = int(doubtful[0])
-        sure = np.flatnonzero(paid[first : first + window] > DOUBTFUL)
-        end = first + int(sure[0]) if len(sure) else first
-    end -= int(UNSURE / RESOLUTION)
-    if end <= window:
-        return []
-    aside = _even((path[:end] - reach) * RESOLUTION)
-    found = last + forward * steps[1:end, None] + side * aside[1:, None]
-    places = [tuple(last.tolist()), *map(tuple, found.tolist())]
-    if style:
-        return draw_like(places, style, points[-2])[1:]
-    return simplify(places, TOLERANCE)[1:]
+    # Stedet kanten ligger, måles på samme måte som langs forslaget.
+    prices = _doubt(*_sides(liken(colors.astype(np.float32)), band)).mean(axis=1)
+    chosen = int(prices.argmin())
+    likeness = picture._replace(pixels=liken(picture.pixels[..., :3]))
+    missing = picture.missing()
+    if missing is not None:
+        likeness.pixels[missing] = 0  # Ligner ikke på noen av sidene, så forslaget stopper der.
+        if (picture._replace(pixels=missing[..., None]).sample(places[..., 0], places[..., 1]) > 0).any():
+            return None
+    return likeness, chosen - SLACK, float(prices[chosen])
 
 
-def _even(aside: np.ndarray) -> np.ndarray:
-    """Avstanden til siden uten småhopp, og glidende fra 0 der linjen slutter nå."""
-    half = int(EVEN / RESOLUTION) // 2
-    # Medianen fjerner hakkene, og snittet etterpå runder av trappetrinnene.
-    for middle in (np.median, np.mean):
-        padded = np.pad(aside, half, mode="reflect", reflect_type="odd")
-        aside = middle(np.lib.stride_tricks.sliding_window_view(padded, 2 * half + 1), axis=1)
-    return aside - aside[0] * np.clip(1 - np.arange(len(aside)) / (2 * half), 0, 1)
+def _doubt(right: np.ndarray, left: np.ndarray) -> np.ndarray:
+    """Prisen for å gå hvert sted: 0 der sidene er som langs linjen, 1 der de ikke er."""
+    right, left = right[..., 0], left[..., 0]
+    unlike = (np.abs(left - 1) + np.abs(right + 1)) / 4
+    return (1 - np.clip((left - right) / 2, 0, 1) + np.clip(unlike, 0, 1)) / 2
+
+
+def _steady_path(cost: np.ndarray, start: np.ndarray) -> np.ndarray:
+    """Raden i hver kolonne på den billigste veien, der det koster å endre retning."""
+    rows, moves = np.arange(len(cost)), np.arange(-STRIDE, STRIDE + 1)
+    count = (cost.shape[1] - 1) // STRIDE
+    turning = TURN * (moves[:, None] - moves) ** 2
+    came = rows - moves[:, None]
+    outside = (came < 0) | (came >= len(rows))
+    came = np.clip(came, 0, len(rows) - 1)
+    part = np.arange(1, STRIDE + 1)
+    between = np.clip(came[..., None] + np.rint(moves[:, None] * part / STRIDE).astype(int)[:, None], 0, len(rows) - 1)
+    best, before = start + TURN * moves[:, None] ** 2, []
+    """Prisen for å gå videre fra hver rad med hvert skritt."""
+    for stride in range(count):
+        reached = np.take_along_axis(best, came, 1) + cost[between, stride * STRIDE + part].sum(axis=2)
+        reached[outside] = 1e6
+        options = reached[:, None] + turning[..., None]
+        before.append(options.argmin(axis=0))
+        best = options.min(axis=0)
+    move, row = np.unravel_index(int(reached.argmin()), reached.shape)
+    path = [np.array([row])]
+    for stride in range(count - 1, -1, -1):
+        step = moves[move]
+        row = row - step
+        path.append(row + np.rint(step * np.arange(STRIDE) / STRIDE).astype(int))
+        if stride:
+            move = before[stride - 1][move, row]
+    return np.concatenate(path[::-1])
+
+
+def _even(places: np.ndarray) -> np.ndarray:
+    """Gjennomsnittet langs linjen, så småhopp og trappetrinn forsvinner."""
+    half = min(int(EVEN / RESOLUTION) // 2, len(places) - 1)
+    padded = np.pad(places, ((half + 1, half), (0, 0)), mode="reflect", reflect_type="odd")
+    total = np.cumsum(padded - padded[0], axis=0)
+    return (total[2 * half + 1 :] - total[: -2 * half - 1]) / (2 * half + 1) + padded[0]
 
 
 def _sides(strip: np.ndarray, band: int) -> tuple[np.ndarray, np.ndarray]:

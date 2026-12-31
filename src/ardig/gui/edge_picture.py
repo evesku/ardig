@@ -41,13 +41,18 @@ def settings(canvas: QgsMapCanvas, layer: QgsRasterLayer, left: float, bottom: f
     return result
 
 
-def picture(image: QImage, left: float, top: float) -> Picture | None:
-    """Bildet som tall, eller None når kartet mangler bilder i noe av det."""
+def picture(image: QImage, left: float, top: float, holes: bool = False) -> Picture | None:
+    """Bildet som tall, eller None når kartet mangler bilder i noe av det.
+
+    Med ``holes`` kan noe mangle, bare ikke i midten. Da er den fjerde fargen 0 der.
+    """
     image = image.convertToFormat(QImage.Format.Format_RGBA8888)
     data = image.constBits()
     data.setsize(image.sizeInBytes())
     shape = (image.height(), image.bytesPerLine() // 4, 4)
     pixels = np.frombuffer(data, np.uint8).reshape(shape)[:, : image.width()].copy()
     if (pixels[..., 3] == 0).any():
+        if holes and pixels[pixels.shape[0] // 2, pixels.shape[1] // 2, 3]:
+            return Picture(pixels, left, top, RESOLUTION)
         return None
     return Picture(pixels[..., :3], left, top, RESOLUTION)

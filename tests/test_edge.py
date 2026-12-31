@@ -118,3 +118,43 @@ def test_the_suggestion_is_smooth_along_a_ragged_edge(edge):
     assert line[-1][1] > 60
     directions = [np.degrees(np.arctan2(b[0] - a[0], b[1] - a[1])) for a, b in zip(line, line[1:])]
     assert np.all(np.abs(np.diff(directions)) < 15)
+
+
+def winding(north):
+    return 50 + 14 * np.sin(2 * np.pi * north / 100)
+
+
+def test_the_suggestion_follows_a_bend_further_than_it_sees_at_once(edge):
+    found = ahead(picture(edge, winding), [(float(winding(np.array(n))), float(n)) for n in range(2, 15, 3)])
+    assert found[-1][1] > 45
+    norths = np.arange(0, 100, 0.2)
+    curve = np.column_stack([winding(norths), norths])
+    assert max(np.hypot(*(curve - place).T).min() for place in found) < 1
+
+
+def test_the_suggestion_keeps_the_distance_the_user_has_to_the_edge(edge):
+    found = ahead(picture(edge, lambda north: 0 * north + 50), [(51.0, 5.0), (51.0, 25.0)])
+    assert found[-1][1] > 60
+    assert np.mean([x for x, _ in found]) == pytest.approx(51, abs=0.5)
+
+
+def test_a_neighbouring_edge_does_not_attract_the_suggestion(edge):
+    """En grøft like ved kanten, der fargene på sidene er andre enn langs linjen."""
+    image = picture(edge, lambda north: 0 * north + 50)
+    columns = np.arange(image.pixels.shape[1]) * edge.RESOLUTION
+    image.pixels[:125, (columns > 56) & (columns < 59)] = 10  # Bare nord for 50 m.
+    found = ahead(image, [(50.0, 5.0), (50.0, 25.0)])
+    assert found[-1][1] > 60
+    assert max(abs(x - 50) for x, _ in found) < 1
+
+
+def test_the_suggestion_stops_where_the_picture_does(edge):
+    whole = picture(edge, lambda north: 0 * north + 50)
+    solid = np.full((*whole.pixels.shape[:2], 1), 255, dtype=np.uint8)
+    line = [(50.0, 5.0), (50.0, 25.0)]
+    image = whole._replace(pixels=np.concatenate([whole.pixels, solid], axis=2))
+    assert ahead(image, line) == ahead(whole, line)
+    image.pixels[: int(40 / edge.RESOLUTION)] = 0  # Mangler nord for 60 m.
+    assert 45 < ahead(image, line)[-1][1] < 60
+    image.pixels[int(80 / edge.RESOLUTION) :] = 0  # Mangler også under linjen.
+    assert ahead(image, line) == []
