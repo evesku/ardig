@@ -2029,3 +2029,44 @@ def test_edges_are_read_from_norge_i_bilder(window, aerial, monkeypatch):
     nib_item(aerial).setCheckState(Qt.CheckState.Checked)
     result = window.workspace.session.run("mål-kanter", {})
     assert result.messages[0].endswith("færre på 0")
+
+
+def test_the_quick_classes_can_be_edited(window, monkeypatch):
+    from ardig.gui.editing.quick_classes import QuickClassDialog
+
+    opened = []
+    monkeypatch.setattr(QuickClassDialog, "exec", lambda dialog: opened.append(dialog.parent()))
+    window.editing.edit_classes.trigger()
+    assert opened == [window]
+
+
+def test_the_theme_is_changed_without_replacing_the_style(window):
+    """Qt kan krasje når stilen byttes ut mens vinduet er i bruk."""
+    style = QgsApplication.style()
+    window.settings.theme_action.trigger()
+    window.settings.theme_action.trigger()
+    assert QgsApplication.style() == style
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("..NØ\n", "..NØ\n1 2 ...KP x\n"),
+        ("..NØ\n", "..NØ\n1\n"),
+        ("..REF", "..REF 1e9"),
+        ("...ENHET 0.01", "...ENHET NaN"),
+        ("...ENHET 0.01", "...ENHET 0"),
+        ("..NØ\n", "..NØ\n999999999999999 1\n"),
+    ],
+)
+def test_a_damaged_file_is_not_opened_and_the_open_one_stays(window, tmp_path, monkeypatch, old, new):
+    text = FILE.read_text("utf-8")
+    assert old in text
+    bad = tmp_path / "skadet.sos"
+    bad.write_text(text.replace(old, new), "utf-8")
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: said.append(args[1]))
+    before = areas(window)
+    assert not window.open(bad)
+    assert said == ["Filen kunne ikke åpnes"]
+    assert areas(window) == before

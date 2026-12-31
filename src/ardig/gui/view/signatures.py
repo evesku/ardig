@@ -445,7 +445,11 @@ def sign_center(shape: QgsGeometry, wide: float) -> tuple[QgsPointXY, float]:
     pressed = QgsGeometry(shape)
     pressed.transform(QTransform.fromScale(1 / wide, 1))
     box = pressed.boundingBox()
-    best, room = pressed.poleOfInaccessibility(max(min(box.width(), box.height()) / 40, 0.01))
+    try:
+        best, room = pressed.poleOfInaccessibility(max(min(box.width(), box.height()) / 40, 0.01))
+    except Exception:
+        # GEOS kan gi opp en flate som krysser seg selv. Da må filen likevel kunne åpnes og rettes.
+        return QgsPointXY(box.center().x() * wide, box.center().y()), 0.0
     place = best.asPoint()
     middle = pressed.centroid()
     if pressed.contains(middle):

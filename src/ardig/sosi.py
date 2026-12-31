@@ -39,6 +39,10 @@ _TOKEN = re.compile(
 _REF = re.compile(r"\s+|(?P<open>\()|(?P<close>\))|:(?P<ref>-?\d+)(?!\d)")
 
 
+FARTHEST = 100_000_000
+"""Meter fra origo i koordinatsystemet."""
+
+
 class SosiError(ValueError):
     """Filen kan ikke tolkes sikkert."""
 
@@ -148,7 +152,10 @@ class Group:
                     pending = []
             elif size and attribute == "KP" and points:
                 last = points[-1]
-                points[-1] = Point(*last.ne, last.n_token, last.e_token, int(token.text))
+                try:
+                    points[-1] = Point(*last.ne, last.n_token, last.e_token, int(token.text))
+                except ValueError:
+                    raise SosiError(f"{self}: ...KP {token.text} er ikke et heltall") from None
         if pending:
             raise SosiError(f"{self}: ufullstendig koordinat")
         return tuple(points)
@@ -266,7 +273,10 @@ class Document:
 
     @cached_property
     def unit(self) -> Decimal:
-        return self._head_numbers("ENHET", 1)[0]
+        unit = self._head_numbers("ENHET", 1)[0]
+        if unit <= 0:
+            raise SosiError("ENHET i filhodet mangler eller er ugyldig")
+        return unit
 
     @cached_property
     def origin(self) -> tuple[Decimal, Decimal]:
@@ -281,9 +291,20 @@ class Document:
             numbers = [Decimal(value) for value in values]
         except InvalidOperation:
             numbers = []
-        if len(numbers) != count:
+        if len(numbers) != count or not all(number.is_finite() for number in numbers):
             raise SosiError(f"{name} i filhodet mangler eller er ugyldig")
         return numbers
+
+    def check(self) -> None:
+        """Les koordinatene og referansene i hele filen. Ellers leses de først når de trengs,
+        og en feil i filen dukker opp midt i arbeidet."""
+        # Ingen koordinatsystemer går så langt. Et slikt tall er en skade, og det går tom for minne på det.
+        farthest = int((FARTHEST + max(map(abs, self.origin))) / self.unit)
+        for group in self.groups[1:]:
+            if any(abs(point.n) > farthest or abs(point.e) > farthest for point in group.points):
+                raise SosiError(f"{group}: en koordinat ligger langt utenfor kartet")
+            if group.name == "FLATE":
+                _ = group.rings
 
     def to_world(self, ne: tuple[int, int]) -> tuple[Decimal, Decimal]:
         """Fra filens heltall til koordinater i koordinatsystemet."""

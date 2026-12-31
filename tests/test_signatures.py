@@ -240,3 +240,12 @@ def test_the_expressions_are_valid(window):
         assert not [text for text in found if text and QgsExpression(text).hasParserError()]
         categories = layer.renderer().categories()  # Symbolene lever bare så lenge listen gjør det.
         assert not any(category.symbol().hasDataDefinedProperties() for category in categories if category.symbol())
+
+
+def test_a_surface_geos_gives_up_on_still_gets_a_center(application, monkeypatch):
+    def give_up(*_args):
+        raise Exception("unknown")
+
+    monkeypatch.setattr(QgsGeometry, "poleOfInaccessibility", give_up)
+    place, room = sign_center(QgsGeometry.fromWkt("Polygon((0 0, 10 10, 10 0, 0 10, 0 0))"), 2)
+    assert (place.x(), place.y(), room) == (5, 5, 0)
