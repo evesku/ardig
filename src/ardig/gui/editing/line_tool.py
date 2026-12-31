@@ -90,7 +90,9 @@ class LineTool(QgsMapTool):
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
-            Suggestion(canvas, self._accept, self.stops_at if self.STOPS else None, Habits(session.document), self)
+            Suggestion(
+                canvas, self._accept, self.stops_at if self.STOPS else None, self.gap, Habits(session.document), self
+            )
             if self.SUGGESTS
             else None
         )
@@ -117,6 +119,10 @@ class LineTool(QgsMapTool):
     def stops_at(self, point: QgsPointXY, reach: float) -> tuple[QgsPointXY, bool]:
         """Stedet et forslag skal slutte på når det kommer innenfor ``reach``, og om det finnes et."""
         return self._layers.nearest_boundary(point, reach)
+
+    def gap(self, point: QgsPointXY, reach: float) -> float | None:
+        """Avstanden til nærmeste sted et forslag kan slutte, eller None når det ikke er noe innenfor ``reach``."""
+        return self._layers.boundary_distance(point, reach)
 
     def sketch(self, line: list[QgsPointXY]):
         """Resultatet med denne linjen, uten å endre dokumentet. Gir SosiError eller EditRejected."""

@@ -466,6 +466,11 @@ class DocumentLayers:
                 return QgsPointXY(place), True
         return point, False
 
+    def boundary_distance(self, point: QgsPointXY, reach: float) -> float | None:
+        """Avstanden til nærmeste grense, eller None når det ikke er noen innenfor ``reach``."""
+        curves = self.curves_near(point, reach).values()
+        return min((sqrt(curve.closestSegmentWithContext(point)[0]) for curve in curves), default=None)
+
     def _area(self, document: Document, index: int) -> str:
         """Oppdater arealet til gruppen, og gi teksten som vises i kartet."""
         self.areas.pop(index, None)

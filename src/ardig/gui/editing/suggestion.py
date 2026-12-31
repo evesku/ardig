@@ -18,7 +18,7 @@ from qgis.gui import QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
-from ...edges import AHEAD, BEHIND, Picture, ahead, repeats
+from ...edges import AHEAD, BEHIND, MEET, Picture, ahead, repeats, until_boundary
 from ...habits import Habits
 from .. import edge_picture
 from .pattern_model import PatternModel
@@ -33,10 +33,6 @@ SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
 """Så mange bilder holdes i minnet."""
-MEET = 1.5
-"""Kommer forslaget så nær en grense, i meter, slutter det på den."""
-CLEAR = 4.0
-"""Så langt fra det siste punktet kan forslaget møte en grense. Nærmere er det trolig den det begynte på."""
 
 
 class Suggestion(QObject):
@@ -48,12 +44,16 @@ class Suggestion(QObject):
         canvas: QgsMapCanvas,
         accept: Callable[[list[QgsPointXY]], None],
         boundary: Callable[[QgsPointXY, float], tuple[QgsPointXY, bool]] | None,
+        gap: Callable[[QgsPointXY, float], float | None],
         habits: Habits,
         parent: QObject,
     ):
-        """``accept`` får punktene brukeren godtar. ``boundary`` finner en grense forslaget skal stoppe på."""
+        """``accept`` får punktene brukeren godtar. ``boundary`` finner en grense forslaget skal stoppe på.
+
+        ``gap`` gir avstanden til nærmeste grense innenfor en rekkevidde.
+        """
         super().__init__(parent)
-        self._canvas, self._accept, self._boundary = canvas, accept, boundary
+        self._canvas, self._accept, self._boundary, self._gap = canvas, accept, boundary, gap
         self._habits = habits
         self.points: list[QgsPointXY] = []
         """Forslaget som vises."""
@@ -240,18 +240,8 @@ class Suggestion(QObject):
 
     def _until_boundary(self, start: tuple[float, float], line: list) -> list[QgsPointXY]:
         """Forslaget som kartpunkter, kuttet ved den første grensen det møter."""
-        result: list[QgsPointXY] = []
-        previous, gone = start, 0.0
-        for place in line:
-            length = hypot(place[0] - previous[0], place[1] - previous[1])
-            for step in range(1, int(length) + 2) if self._boundary else ():
-                share = min(step / max(length, 1e-9), 1)
-                point = QgsPointXY(*(a + (b - a) * share for a, b in zip(previous, place)))
-                if gone + share * length < CLEAR:
-                    continue
-                found, on_boundary = self._boundary(point, MEET)
-                if on_boundary:
-                    return [*result, found]
-            result.append(QgsPointXY(*place))
-            previous, gone = place, gone + length
-        return result
+        if self._boundary is None:
+            return [QgsPointXY(*place) for place in line]
+        kept, meeting = until_boundary(start, line, lambda place, reach: self._gap(QgsPointXY(*place), reach))
+        result = [QgsPointXY(*place) for place in kept]
+        return result if meeting is None else [*result, self._boundary(QgsPointXY(*meeting), MEET)[0]]

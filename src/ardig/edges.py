@@ -8,8 +8,9 @@ en påbegynt linje går videre. ``ahead`` kan også få trekk fra en bildemodell
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cache
+from math import hypot
 from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
@@ -67,6 +68,24 @@ UNSURE = 2.0
 """Så mange meter kuttes av enden på et forslag. Der er kanten dårligst bestemt."""
 EVEN = 5.0
 """Forslaget glattes over så mange meter."""
+CURVES = (0, 0.02, 0.05, 0.1, 0.17, 0.25, 0.4)
+"""Hvor krappe buene linjen kan følge i en sving, er: 1 delt på radiusen i meter."""
+PIECE = 8
+"""Hvor mange steg hver bue er."""
+PIECES = 5
+"""Så mange buer framover ses det før den første beholdes."""
+CHOICES = 32
+"""Så mange veier følges samtidig gjennom svingene."""
+AIMS = (0, 8, 16, 26)
+"""Så mye kan retningen fra enden av linjen avvike fra slutten på den, i grader."""
+SWING = 50.0
+"""Prisen for å gå fra en bue til en krappere eller slakere, så linjen ikke slingrer."""
+DOUBTFUL_CURVE = 0.65
+"""Prisen på kanten bak og buene framover til sammen. Over dette stopper de."""
+AGREE = 1.5
+"""Så langt fra hverandre kan etappene og buene gå før forslaget kuttes der, i meter."""
+LOOSE_END = 2.0
+"""Så mye av enden på den korteste av dem trenger ikke å stemme, i meter."""
 BENDS = (1.5, 2.0, 3.0, 4.5, 6.5, 9.0)
 """Hvor krappe svingene rundt en ende kan være: radiusen i meter."""
 ANGLES = (100, 120, 140, 160, 180)
@@ -91,6 +110,16 @@ SAME = 1.5
 """Så nær et annet forslag må et sted ligge for å være det samme, i meter."""
 LEAST_SAME = 0.7
 """Er så stor del av et forslag det samme, er det en gjentakelse."""
+MEET = 1.5
+"""Kommer forslaget så nær en grense det er på vei mot, i meter, slutter det på den."""
+FREE = 4.0
+"""Så langt fra det siste punktet kan forslaget møte en grense. Nærmere er det trolig den det begynte på."""
+BESIDE = 8.0
+"""Så langt unna kan en grense ligge og regnes som den på andre siden, som over en grøft, i meter."""
+TOWARDS = 0.5
+"""Så mye nærmere grensen må forslaget komme for hver meter for å være på vei mot den. Ellers går de ved siden av hverandre."""
+TOUCH = 0.5
+"""Går de ved siden av hverandre og er nærmere enn dette, i meter, er forslaget på feil grense."""
 APART = 1.0
 """Avstanden mellom stedene et punkt kan settes på, i meter."""
 
@@ -211,7 +240,8 @@ def ahead(
 
     Slutten på linjen viser hvordan det ser ut på hver side av kanten. Så følges
     skillet mellom de to en etappe om gangen, og hver etappe ser i retningen den
-    forrige endte i. Er det ingen kant rett fram, prøves krappe svinger tilbake, som i
+    forrige endte i. Samtidig følges skillet med buer, som kommer lenger i svinger.
+    Er det ingen kant rett fram, prøves krappe svinger tilbake, som i
     enden av en vei. Med ``style`` settes punktene slik de vanligvis settes der,
     ellers så få som mulig. Med ``traits`` brukes også det en bildemodell ser.
     """
@@ -223,7 +253,8 @@ def ahead(
         return []
     likeness, aside, behind, strength = edge
     doubtful = DOUBTFUL if traits is None else DOUBTFUL_TRAITS
-    path, paid = _onwards(picture, likeness, tail, aside, behind, doubtful)
+    follow = _follow if traits is None else _onwards
+    path, paid = follow(picture, likeness, tail, aside, behind, doubtful)
     count, bend = _sure(paid), None
     if (count + 1) * RESOLUTION <= SHORTEST:
         # Rett fram er det ingen kant. Kanskje den snur, som i enden av en vei.
@@ -232,7 +263,7 @@ def ahead(
         if around is None:
             return []
         places, bend, forward = around
-        path, paid = _onwards(picture, likeness, np.vstack([tail, places]), 0, behind, doubtful, forward)
+        path, paid = follow(picture, likeness, np.vstack([tail, places]), 0, behind, doubtful, forward)
         count = len(places) + max(_sure(paid), -round(UNSURE / RESOLUTION))
     found = path[len(tail) - 1 : len(tail) + count]
     # Linjen holder den avstanden til kanten som brukeren har valgt.
@@ -251,6 +282,114 @@ def ahead(
         before = tuple(np.asarray(line[-2], dtype=float).tolist())
         return draw_like([tuple(place) for place in _every(smooth, APART).tolist()], style, before)[1:]
     return simplify(smooth, TOLERANCE)[1:]
+
+
+def _follow(
+    picture: Picture,
+    likeness: Likeness,
+    tail: np.ndarray,
+    aside: int,
+    behind: float,
+    doubtful: float,
+    forward: np.ndarray | None = None,
+) -> tuple[np.ndarray, list[float]]:
+    """Følg kanten med både etapper og buer. Gir det samme som ``_onwards``.
+
+    Etappene er sikrest der kanten er nokså rett, og buene kommer lenger i svinger.
+    Går de samme vei, brukes den som kommer lengst. Skilles de, stopper forslaget der.
+    """
+    found = []
+    for path, paid in (
+        _onwards(picture, likeness, tail, aside, behind, doubtful, forward),
+        _along_curves(picture, likeness, tail, aside, behind, forward),
+    ):
+        count = max(_sure(paid) + round(UNSURE / RESOLUTION), 0)
+        found.append((path[: len(tail) + count], paid[:count]))
+    stages, curves = found
+    shortest = round((SHORTEST + UNSURE) / RESOLUTION)
+    if len(curves[1]) <= shortest:
+        return stages
+    if len(stages[1]) <= shortest:
+        return curves
+    # Enden på det korteste er usikker. Etappene går for eksempel litt forbi et hjørne før de stopper.
+    count = min(len(stages[1]), len(curves[1])) - round(LOOSE_END / RESOLUTION)
+    short, long = sorted((path[len(tail) - 1 :] for path, _ in found), key=len)
+    away = distance(long[1 : max(count, 1) + 1], short)
+    if away.max() > AGREE:
+        count = int((away > AGREE).argmax())
+        return stages[0][: len(tail) + count], stages[1][:count]
+    return curves if len(curves[1]) >= len(stages[1]) + PIECE // 2 else stages
+
+
+def _along_curves(
+    picture: Picture, likeness: Likeness, tail: np.ndarray, aside: int, behind: float, forward: np.ndarray | None
+) -> tuple[np.ndarray, list[float]]:
+    """Følg kanten videre med korte buer, og mål sidene på tvers av buen. Gir det samme som ``_onwards``.
+
+    Mange veier følges samtidig. Den første buen på den beste beholdes når det er
+    sett noen buer lenger fram, så en feil vei kan forkastes i tide.
+    """
+    if forward is None:
+        forward = _direction(tail[-round(HEADING / RESOLUTION) - 1 :])
+    band = round(BAND / RESOLUTION)
+    across = np.concatenate([np.arange(-band, 0), np.arange(1, band + 1)]) * RESOLUTION
+    bows = np.array(sorted({side * bow for bow in CURVES for side in (1, -1)}))
+    along = np.arange(1, PIECE + 1) * RESOLUTION
+    turned, halfway = bows[:, None] * along, bows[:, None] * (along - RESOLUTION / 2)
+    x, y = (function(halfway).cumsum(axis=1) * RESOLUTION for function in (np.cos, np.sin))
+
+    aims = np.radians(sorted({side * aim for aim in AIMS for side in (1, -1)}))
+    aim, shift = (values.ravel() for values in np.meshgrid(aims, (-1, 0, 1)))
+    end = tail[-1] + np.array([-forward[1], forward[0]]) * ((aside + shift) * RESOLUTION)[:, None]
+    heading, bow = np.arctan2(forward[1], forward[0]) + aim, np.zeros(len(aim))
+    total = (aim / np.radians(20)) ** 2 / 2 + np.abs(shift) * 0.3
+
+    waiting: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    """Buene som ikke er valgt ennå: hvilken vei hver fortsetter, stedene, og prisen for hver halvdel."""
+    path, paid = [tail], []
+    while len(paid) * RESOLUTION < AHEAD:
+        cos, sin = np.cos(heading)[:, None, None], np.sin(heading)[:, None, None]
+        places = end[:, None, None] + np.stack([cos * x - sin * y, sin * x + cos * y], axis=-1)
+        headings = heading[:, None, None] + turned
+        seen = likeness.sample(
+            places[..., 0, None] - np.sin(headings)[..., None] * across,
+            places[..., 1, None] + np.cos(headings)[..., None] * across,
+        )[..., 0]
+        # Gjennomsnittet av hver halve bue, så enkelttrær betyr mindre.
+        seen = seen.reshape(*seen.shape[:2], 2, PIECE // 2, 2 * band).mean(axis=3)
+        price = _doubt(seen[..., :band].mean(axis=-1, keepdims=True), seen[..., band:].mean(axis=-1, keepdims=True))
+        sums = total[:, None] + price.sum(axis=2) + SWING * (bows - bow[:, None]) ** 2 + np.abs(bows)
+        # De billigste går videre, men bare én av dem som kommer til samme sted i samme retning.
+        order = np.unravel_index(np.argsort(sums, axis=None)[: CHOICES * 6], sums.shape)
+        turn = heading[order[0]] + turned[order[1], -1]
+        last = np.column_stack([places[order][:, -1] // 0.6, turn // 0.2])
+        kept = np.sort(np.unique(last, axis=0, return_index=True)[1])[:CHOICES]
+        came, chosen = order[0][kept], order[1][kept]
+        waiting.append((came, places[came, chosen], price[came, chosen]))
+        end, heading, bow = places[came, chosen, -1], heading[came] + turned[chosen, -1], bows[chosen]
+        total = sums[came, chosen]
+        if len(waiting) < PIECES:
+            continue
+        at, way = int(total.argmin()), []
+        for before, _, _ in reversed(waiting):
+            way.append(at)
+            at = before[at]
+        way.reverse()
+        prices = np.concatenate([own[at] for at, (_, _, own) in zip(way, waiting)])
+        if behind + prices[:3].mean() > DOUBTFUL_CURVE:  # Den første buen, og halve den neste.
+            break
+        path.append(waiting[0][1][way[0]])
+        paid.extend(np.repeat(prices[:2], PIECE // 2).tolist())
+        if not picture.covers(path[-1][-1], SHORTEST):
+            break
+        # Bare veiene som begynner med den samme buen, følges videre.
+        first = np.arange(len(total))
+        for before, _, _ in reversed(waiting[1:]):
+            first = before[first]
+        same = first == way[0]
+        waiting = [*waiting[1:-1], tuple(values[same] for values in waiting[-1])]
+        end, heading, bow, total = end[same], heading[same], bow[same], total[same]
+    return np.vstack(path), paid
 
 
 def _onwards(
@@ -402,6 +541,60 @@ def _around(
     x, y = (values[rows, np.arange(count + 1)][1:, None] for values in (x, y))
     onwards = np.cos(heading[-1]) * forward + np.sin(heading[-1]) * side
     return origin + x * forward + y * side, (first, last), onwards
+
+
+def until_boundary(
+    start: XY, line: Sequence[XY], gap: Callable[[XY, float], float | None]
+) -> tuple[list[XY], XY | None]:
+    """Den delen av forslaget som kan brukes, og stedet det møter en grense, eller None.
+
+    ``gap`` gir avstanden fra et sted til nærmeste grense innenfor en rekkevidde. En
+    grense ved siden av, som på andre siden av en grøft, stopper ikke forslaget. Glir
+    det over på den, kuttes det der de begynte å nærme seg hverandre.
+    """
+    kept: list[XY] = []
+    walked, gone = [start], [0.0]
+    """Steder for hver meter langs forslaget, og hvor langt det er dit."""
+    previous, before = start, 0.0
+    for place in line:
+        length = hypot(place[0] - previous[0], place[1] - previous[1])
+        for step in range(1, int(length) + 2):
+            share = min(step / max(length, 1e-9), 1)
+            at = tuple(a + (b - a) * share for a, b in zip(previous, place))
+            along = before + share * length
+            near = gap(at, MEET) if along >= FREE else None
+            if near is not None:
+                back = max(len(walked) - 2, 0)
+                earlier = gap(walked[back], BESIDE)
+                if earlier is None or earlier - near >= TOWARDS * (along - gone[back]):
+                    return kept, at
+                if near < min(TOUCH, earlier):
+                    beside = gap(start, BESIDE)
+                    if beside is None or beside < TOUCH:
+                        return kept, at  # Den lå ikke ved siden av, så her møtes de i en spiss vinkel.
+                    return _before_closing(walked, gone, [*kept, place], gap, max(0.7 * beside, TOUCH)), None
+            walked.append(at)
+            gone.append(along)
+        kept.append(place)
+        previous, before = place, before + length
+    return kept, None
+
+
+def _before_closing(walked, gone, line, gap, wanted: float) -> list[XY]:
+    """Forslaget fram til det siste stedet som er minst ``wanted`` meter fra grensen ved siden av."""
+    last = len(walked) - 1
+    while last and (near := gap(walked[last], BESIDE)) is not None and near < wanted:
+        last -= 1
+    if gone[last] < SHORTEST:
+        return []
+    result, length, previous = [], 0.0, walked[0]
+    for place in line:
+        length += hypot(place[0] - previous[0], place[1] - previous[1])
+        if length >= gone[last] - 1:
+            break
+        result.append(place)
+        previous = place
+    return [*result, walked[last]]
 
 
 def repeats(suggestion: Sequence[XY], refused: Sequence[XY]) -> bool:
