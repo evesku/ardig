@@ -6,7 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from ardig.edges import ahead, textured  # noqa: E402
+from ardig.edges import ahead, textured, until_boundary  # noqa: E402
 
 from ardig.habits import Style  # noqa: E402
 from ardig.extensions import load_registry  # noqa: E402
@@ -159,6 +159,64 @@ def test_the_suggestion_stops_where_the_picture_does(edge):
     assert 45 < ahead(image, line)[-1][1] < 60
     image.pixels[int(80 / edge.RESOLUTION) :] = 0  # Mangler også under linjen.
     assert ahead(image, line) == []
+
+
+@pytest.mark.parametrize("radius", [4.0, 7.0])
+def test_the_suggestion_follows_a_sharp_bend(edge, radius):
+    """Innsiden av et veikryss: kanten går nordover, svinger 90 grader og går videre østover."""
+    size = int(100 / edge.RESOLUTION)
+    east = np.arange(size) * edge.RESOLUTION
+    north = (100 - np.arange(size) * edge.RESOLUTION)[:, None]
+    middle = 50 + radius, 45 - radius
+    grass = (east > 50) & (north < 45)
+    corner = (east < middle[0]) & (north > middle[1])
+    grass &= ~corner | (np.hypot(east - middle[0], north - middle[1]) < radius)
+    pixels = np.where(grass[..., None], (60, 90, 45), (185, 180, 170)).astype(float)
+    pixels += np.random.default_rng(3).normal(0, 12, pixels.shape)
+    image = edge.Picture(np.clip(pixels, 0, 255).astype(np.uint8), 0, 100, edge.RESOLUTION)
+    found = ahead(image, [(50.0, 10.0), (50.0, 30.0)])
+    assert found[-1][0] > 60 and found[-1][1] == pytest.approx(45, abs=0.7)
+    turn = np.linspace(np.pi, np.pi / 2, 50)
+    outline = np.vstack(
+        [
+            np.column_stack([np.full(200, 50), np.linspace(10, middle[1], 200)]),
+            np.column_stack([middle[0] + radius * np.cos(turn), middle[1] + radius * np.sin(turn)]),
+            np.column_stack([np.linspace(middle[0], 100, 200), np.full(200, 45)]),
+        ]
+    )
+    assert max(np.hypot(*(outline - place).T).min() for place in found) < 1.3
+
+
+def gap_to(*line):
+    """Avstanden til en grense gjennom punktene, slik verktøyet gir den."""
+    from ardig.edges import distance
+
+    def gap(place, reach):
+        away = float(distance(np.array([place]), np.array(line, dtype=float))[0])
+        return away if away < reach else None
+
+    return gap
+
+
+def test_the_suggestion_does_not_join_the_boundary_across_a_ditch():
+    line = [(0.0, 10.0), (0.3, 20.0), (0.0, 40.0)]
+    assert until_boundary((0.0, 0.0), line, gap_to((1.3, -50), (1.3, 100))) == (line, None)
+
+
+def test_the_suggestion_is_cut_where_it_slides_across_the_ditch():
+    line = [(0.0, 10.0), (0.0, 20.0), (2.5, 30.0), (2.5, 40.0)]
+    kept, meeting = until_boundary((0.0, 0.0), line, gap_to((2.5, -50), (2.5, 100)))
+    assert meeting is None
+    assert kept[:2] == line[:2] and 20 < kept[-1][1] < 25
+
+
+def test_the_suggestion_ends_on_a_boundary_ahead():
+    kept, meeting = until_boundary((0.0, 0.0), [(0.0, 10.0), (0.0, 30.0)], gap_to((-20, 20), (20, 22)))
+    assert kept == [(0.0, 10.0)]
+    assert meeting[1] == pytest.approx(20, abs=1.5)
+    # Også når den kommer skrått inn, uten at grensen lå ved siden av.
+    kept, meeting = until_boundary((0.0, 0.0), [(0.0, 60.0)], gap_to((-15, 0), (5, 60)))
+    assert kept == [] and 40 < meeting[1] < 47
 
 
 def road(edge, shade=False):

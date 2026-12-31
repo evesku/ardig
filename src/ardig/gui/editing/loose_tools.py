@@ -49,6 +49,11 @@ class BoundaryTool(LineTool):
         start = self._start_near(point, reach)
         return (start, True) if start is not None else super().stops_at(point, reach)
 
+    def gap(self, point: QgsPointXY, reach: float) -> float | None:
+        start = self._start_near(point, reach)
+        found = [super().gap(point, reach), None if start is None else point.distance(start)]
+        return min((distance for distance in found if distance is not None), default=None)
+
     def add(self, point: QgsPointXY) -> None:
         before = len(self._points)
         super().add(point)

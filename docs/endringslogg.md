@@ -5,6 +5,8 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 ## 31.12.2026
 
 - Splitt en grense i to med et klikk, med «Splitt grense» (Shift+D), uten at flatene endres
+- La forslagene til videre grenseføring (beta) komme lenger gjennom svinger og veikryss
+- Ikke fest forslaget til en grense som går ved siden av, som på andre siden av en grøft
 - Slå «Foreslå videre» (beta) av og på med en egen knapp øverst i «Redigering», med bildemodellen under pilen
 - Samle flybildet og lagene i en egen modul, «Kartlag» (tast 9)
 - Slå på skyggerelieff av terrengmodellen (Ctrl+6) og overflatemodellen (Ctrl+7) fra Kartverket, og få forslag til videre grenseføring (beta) i dem

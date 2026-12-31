@@ -216,6 +216,7 @@ def test_new_boundary_snaps_to_its_own_start(loose, button):
     else:  # Et forslag som kommer nær startpunktet, slutter på det, og lukker ringen.
         found, on_boundary = tool.stops_at(tool.toMapCoordinates(pixel(loose, *near)), 1.5)
         assert on_boundary and found == tool._points[0]
+        assert tool.gap(tool.toMapCoordinates(pixel(loose, *near)), 1.5) < 1
         tool._accept([found])
     (new,) = [g for g in loose.workspace.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
     assert len(new.coordinates) == 5 and new.coordinates[0] == new.coordinates[-1]
