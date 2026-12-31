@@ -110,8 +110,13 @@ class ModuleBar(QToolBar):
     def _menu(self, module: Module, show_page: Callable[[QWidget], None], parent: QWidget) -> QMenu:
         menu = QMenu(parent)
         menu.setToolTipsVisible(True)
+        group = ""
         for function in module.functions:
             if function.listed:
+                if function.group != group:
+                    group = function.group
+                    menu.addSeparator()
+                    menu.addAction(group).setEnabled(False)
                 menu.addAction(function.action)
         if module.pages:
             menu.addSeparator()

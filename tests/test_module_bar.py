@@ -125,10 +125,11 @@ def test_every_tool_and_its_key_fits(window, application, width):
     assert window.canvas.height() >= tools.height() > 0  # Resten kan rulles fram.
     for row in tools.rows.values():
         assert row.parentWidget().rect().contains(row.geometry())
-        places = [button.geometry() for button in row.buttons]
+        shown = [button for button in row.buttons if not button.isHidden()]  # noen gjelder ikke filen
+        places = [button.geometry() for button in shown]
         assert all(row.rect().contains(place) for place in places)
         assert not any(a.intersects(b) for i, a in enumerate(places) for b in places[:i])
-        for button in row.buttons:
+        for button in shown:
             action = button.defaultAction()
             key = next(child for child in button.children() if child.objectName() == "key")
             assert key.text() == key_text(action) and button.rect().contains(key.geometry()), action.text()

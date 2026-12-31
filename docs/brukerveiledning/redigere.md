@@ -6,6 +6,26 @@ Grenser, flater og punkter. Tastene står samlet i [hurtigtastene](hurtigtaster.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
+## Fjern punkt
+
+«Fjern punkt» (**Shift+N**) tar bort ett punkt på en grense. Pek på punktet, så blir det markert rødt. Den nye linjen vises med hel strek, den som forsvinner stiplet rød, og panelet viser arealet flatene får. Klikk for å fjerne det. Flatene på begge sider følger med. Verktøyet er på til du trykker Esc, og **Ctrl+Z** angrer. Du trenger ikke å velge grensen først.
+
+- Møtes to grenser ende mot ende i punktet, fjernes det, og skjøten flyttes til nabopunktet.
+- Møtes tre eller flere grenser der, kan punktet ikke fjernes. Flytt knutepunktet eller bruk «Tegn om».
+- Punktet blir også stående når den nye linjen ville krysset en grense eller ødelagt en flate, og når grensen ville fått for få punkter.
+
+Fjernes punktet mens noe under «Registrering» er valgt, gjelder verdiene bare den nye delen av grensen, som ved flytting.
+
+## Deling av verktøylinjen
+
+Verktøylinjen til modulen «Redigering», og menyen den har, er delt etter hva filen må ha:
+
+- **Alle filer:** virker både med og uten flater, som «Tegn om», «Fjern punkt», kopiering og klasser.
+- **Krever flater:** «Del flate», «Slå sammen» og «Ny flate».
+- **Uten flater:** «Ny grense», «Nytt punkt» og «Slett», der flatene ikke er dannet.
+
+En del som ikke gjelder filen du har åpen, vises ikke i verktøylinjen.
+
 ## Del flate, ny flate og slå sammen
 
 «Del flate» deler flaten du tegner en linje over. Du trenger ikke å velge den først. Klikk ut linjen fra grense til grense, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Linjen festes til grensen når du klikker like ved den, og du kan også begynne og slutte utenfor flaten. Går linjen over flere flater, deles den som har mest av linjen. Linjen er stiplet til den deler flaten, og da viser panelet arealet av delene. Backspace fjerner det siste punktet. Den største delen beholder objektet, og den minste er den nye flaten.

@@ -38,6 +38,7 @@ from .move_tool import ON_LINE, MoveTool
 from .pattern_model import INSTALL, MEGABYTES, PatternModel, patterns_available
 from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
+from .remove_point_tool import RemovePointTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
@@ -47,6 +48,8 @@ SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
 MODEL = "ardig/forslag_modell"
 """Om forslagene også bruker bildemodellen. Huskes."""
+ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
+"""Overskriftene i verktøylinjen, etter hva filen må ha for at funksjonene skal virke."""
 
 
 class Editing(Module):
@@ -60,6 +63,7 @@ class Editing(Module):
         self.split_tool: SplitTool | None = None
         self.merge_tool: MergeTool | None = None
         self.redraw_tool: RedrawTool | None = None
+        self.remove_tool: RemovePointTool | None = None
         self.island_tool: IslandTool | None = None
         self.boundary_tool: BoundaryTool | None = None
         self.point_tool: PointTool | None = None
@@ -135,6 +139,7 @@ class Editing(Module):
             "Tegn en linje over en flate for å dele den",
             icon="split",
             key="del",
+            group=FORMED,
             default="D",
             checkable=True,
             mode=True,
@@ -145,6 +150,7 @@ class Editing(Module):
             "Slå sammen de valgte flatene. Er bare én valgt, utvides den med naboen du klikker på",
             icon="merge",
             key="sla_sammen",
+            group=FORMED,
             default="S",
             checkable=True,
             mode=True,
@@ -155,9 +161,21 @@ class Editing(Module):
             "Tegn en ny grense over den gamle. Den kan gå forbi punkter der flere grenser møtes",
             icon="redraw",
             key="tegn_om",
+            group=ANY,
             default="T",
             checkable=True,
             mode=True,
+        )
+        self.remove_point = add(
+            "Fjern punkt",
+            self._remove_changed,
+            "Klikk på et punkt på en grense for å fjerne det",
+            icon="remove_point",
+            key="fjern_punkt",
+            default="Shift+N",
+            checkable=True,
+            mode=True,
+            group=ANY,
         )
         self.island = add(
             "Ny flate",
@@ -165,6 +183,7 @@ class Editing(Module):
             "Tegn en ny flate. Den kan gå over flere som finnes",
             icon="island",
             key="ny_flate",
+            group=FORMED,
             default="F",
             checkable=True,
             mode=True,
@@ -175,6 +194,7 @@ class Editing(Module):
             "Tegn en grense der flatene ikke er dannet",
             icon="boundary",
             key="ny_grense",
+            group=LOOSE,
             default="G",
             checkable=True,
             mode=True,
@@ -185,6 +205,7 @@ class Editing(Module):
             "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. «Godta forslag» godtar",
             icon="next",
             key="forslag",
+            group=ANY,
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
@@ -196,6 +217,7 @@ class Editing(Module):
             default="Tab",
             listed=False,
             place=self.canvas,
+            group=ANY,
         )
         self.take.setEnabled(False)
         self.model = PatternModel(self)
@@ -207,6 +229,7 @@ class Editing(Module):
             self._model_changed,
             "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag. Forslagene fra den er oransje",
             key="bildemodell",
+            group=ANY,
             default="Shift+G",
             checkable=True,
             checked=wanted and self.model.present and patterns_available(),
@@ -217,6 +240,7 @@ class Editing(Module):
             "Sett et punkt med klassen til området, der flatene ikke er dannet",
             icon="point",
             key="nytt_punkt",
+            group=LOOSE,
             default="N",
             checkable=True,
             mode=True,
@@ -237,6 +261,7 @@ class Editing(Module):
             "Gi det som er valgt, alle egenskapene til en flate, grense eller et punkt du klikker på",
             icon="copy",
             key="kopier_egenskaper",
+            group=ANY,
             default="Ctrl+C",
             checkable=True,
             mode=True,
@@ -247,6 +272,7 @@ class Editing(Module):
             "Som «Kopier alle egenskaper fra …», men du velger hvilke som skal med",
             icon="copy",
             key="kopier_utvalg",
+            group=ANY,
             default="Ctrl+Shift+C",
             checkable=True,
             mode=True,
@@ -256,6 +282,7 @@ class Editing(Module):
             self._copy_again,
             "Gi det som er valgt, de samme egenskapene som sist ble kopiert",
             key="kopier_igjen",
+            group=ANY,
             default="Ctrl+V",
             repeats=False,
         )
@@ -265,6 +292,7 @@ class Editing(Module):
             self.split,
             self.merge,
             self.redraw,
+            self.remove_point,
             self.island,
             self.boundary,
             self.new_point,
@@ -277,6 +305,7 @@ class Editing(Module):
             self._delete_chosen,
             "Slett grensen eller punktet som er valgt, der flatene ikke er dannet",
             key="slett",
+            group=LOOSE,
             default="Del",
             repeats=False,
         )
@@ -297,6 +326,7 @@ class Editing(Module):
                 default=f"Alt+{number}",
                 repeats=False,
                 listed=False,
+                group=ANY,
             )
             for number in range(1, COUNT + 1)
         }
@@ -305,6 +335,7 @@ class Editing(Module):
             self._fetch,
             "Hent klassen fra flaten under pekeren, og gi den til de valgte flatene",
             key="hent_klasse",
+            group=ANY,
             default="C",
             repeats=False,
         )
@@ -313,6 +344,7 @@ class Editing(Module):
             self._repeat,
             "Gi flaten samme klasse som den forrige du endret eller hentet",
             key="gjenta_klasse",
+            group=ANY,
             default="V",
             repeats=False,
         )
@@ -321,10 +353,13 @@ class Editing(Module):
             self._write_text,
             "Skriv en fritekst på flaten, grensen eller punktet, til kontrollen",
             key="streng",
+            group=ANY,
             default="K",
             repeats=False,
         )
-        self.edit_classes = add("Endre hurtigklasser", self._edit_quick_classes, icon="edit")
+        self.edit_classes = add("Endre hurtigklasser", self._edit_quick_classes, icon="edit", group=ANY)
+        order = ("", ANY, FORMED, LOOSE)
+        self.functions.sort(key=lambda function: order.index(function.group))
 
     def _set_options(self, action: QAction, *options: QAction) -> None:
         place = next(i for i, function in enumerate(self.functions) if function.action is action)
@@ -352,6 +387,9 @@ class Editing(Module):
         self.redraw_tool = RedrawTool(self.canvas, session, finder, layers)
         self.redraw_tool.finished.connect(self._after_redraw)
         self.redraw_tool.previewed.connect(self._show_redraw)
+        self.remove_tool = RemovePointTool(self.canvas, session, finder, layers)
+        self.remove_tool.finished.connect(self._after_redraw)
+        self.remove_tool.previewed.connect(self._show_remove)
         self.island_tool = IslandTool(self.canvas, session, finder, layers)
         self.island_tool.finished.connect(self._after_island)
         self.island_tool.previewed.connect(self._show_island)
@@ -378,6 +416,7 @@ class Editing(Module):
             self.split_tool,
             self.merge_tool,
             self.redraw_tool,
+            self.remove_tool,
             self.island_tool,
             self.boundary_tool,
             self.point_tool,
@@ -472,6 +511,7 @@ class Editing(Module):
         self.move_tool = None
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
         self.boundary_tool = self.point_tool = self.form_tool = self.copy_tool = None
+        self.remove_tool = None
         self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
@@ -488,7 +528,7 @@ class Editing(Module):
         surfaces = session is not None and layers.surfaces.featureCount() > 0
         points = session is not None and layers.points.featureCount() > 0
         loose = session is not None and (points or not surfaces or self._incomplete)
-        for action in (self.boundary, self.new_point):
+        for action in (self.boundary, self.new_point, self.delete):
             action.setVisible(loose)
         self.form_one.setVisible(points)
         self.dissolve_one.setVisible(surfaces)
@@ -502,6 +542,7 @@ class Editing(Module):
         # Ingen skal endre noe de ikke ser.
         for action, on in (
             (self.redraw, session is not None),
+            (self.remove_point, session is not None),
             (self.split, surfaces),
             (self.merge, surfaces),
             (self.island, surfaces),
@@ -550,6 +591,7 @@ class Editing(Module):
         self.split_tool.cancel()
         self.merge_tool.cancel()
         self.redraw_tool.cancel()
+        self.remove_tool.cancel()
         self.island_tool.cancel()
         self.boundary_tool.cancel()
         self.form_tool.cancel()
@@ -758,6 +800,21 @@ class Editing(Module):
         """Verktøyet er fortsatt på, for det er ofte flere grenser som skal rettes."""
         self._after_move(result)
         self.show_surface()
+
+    def _remove_changed(self) -> None:
+        if not self.remove_point.isChecked():
+            self.stop_tool()
+            return
+        self._release(self.remove_point)
+        self._choose_class(None)
+        self.remove_tool.start()
+
+    def _show_remove(self, result: ToolRun | None) -> None:
+        """Arealene uten punktet under pekeren."""
+        if result is None:
+            self.show_surface()
+            return
+        self.workspace.message.emit(f"Klikk for å fjerne punktet. {self._describe(result)}")
 
     def _island_changed(self) -> None:
         if not self.island.isChecked():

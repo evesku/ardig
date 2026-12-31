@@ -1,4 +1,4 @@
-"""Felles grenser: kontroll av flater og flytting av punkt.
+"""Felles grenser: kontroll av flater, og flytting og fjerning av punkt.
 
 En flate i SOSI eier ikke grensen sin, den viser til kurver med ..REF. Når to
 flater viser til samme kurve, følger begge med når kurven endres. Det som kan
@@ -20,7 +20,7 @@ from functools import cached_property
 from itertools import islice, repeat
 from operator import eq, itemgetter
 
-from .sosi import Document, Group, SosiError, Token
+from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, parse_group
 
 CURVES = {"KURVE", "LINJE"}
 POINTS = {"PUNKT", "SYMBOL", "TEKST"}
@@ -266,6 +266,209 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
         points_left=tuple(left),
         area_extended=bool(extension),
     )
+
+
+def remove_point(document: Document, curve: int, index: int) -> MoveResult:
+    """Fjern punkt nummer ``index`` (fra 0) på en kurve, så linjen går rett mellom naboene.
+
+    Møtes to kurver ende mot ende i punktet, fjernes det fra den med flest punkt,
+    og den andre flyttes til nabopunktet, som blir den nye skjøten. Møtes flere
+    grenser der, fjernes det ikke. Gir EditRejected når den nye linjen krysser en
+    grense, eller skaper en feil i en flate. Dokumentet inn endres aldri.
+    """
+    group = document.by_serial.get(curve)
+    if group is None or group.name not in CURVES:
+        raise SosiError(f"Kurve {curve} finnes ikke eller kan ikke redigeres")
+    if not 0 <= index < len(group.points):
+        raise SosiError(f"{group} har {len(group.points)} punkt, og punkt {index} finnes ikke")
+    old = group.coordinates[index]
+
+    visits: list[tuple[int, list[int]]] = []  # gruppenummer og punktene etter hverandre på stedet
+    left: list[int] = []
+    for number in document.groups_at(old):
+        other = document.groups[number]
+        if other.name in UNSUPPORTED_CURVES:
+            raise SosiError(f"{other} møter punktet, og den kurvetypen kan ikke endres ennå")
+        if other.name not in CURVES:
+            if other.serial is not None:
+                left.append(other.serial)
+            continue
+        for i, ne in enumerate(other.coordinates):
+            if ne != old:
+                continue
+            if visits and visits[-1][0] == number and visits[-1][1][-1] == i - 1:
+                visits[-1][1].append(i)
+            else:
+                visits.append((number, [i]))
+
+    def at_start(visit) -> bool:
+        return visit[1][0] == 0
+
+    def at_end(visit) -> bool:
+        return visit[1][-1] == len(document.groups[visit[0]].points) - 1
+
+    def too_short(number: int) -> SosiError:
+        return SosiError(f"{document.groups[number]} har for få punkt til at ett kan fjernes")
+
+    texts: dict[int, str] = {}
+    new: set[NE] = set()
+    swept = {old}
+    one_curve = len({number for number, _ in visits}) == 1
+    if len(visits) == 1:  # inne på en grense, eller en løs ende
+        number, run = visits[0]
+        points = document.groups[number].coordinates
+        closed = points[0] == points[-1]
+        if len(points) - len(run) < (4 if closed else 2):
+            raise too_short(number)
+        texts[number] = _without_points(document.groups[number], run)
+        around = [points[i] for i in (run[0] - 1, run[-1] + 1) if 0 <= i < len(points)]
+        new.update(around)
+    elif len(visits) == 2 and one_curve and at_start(visits[0]) and at_end(visits[1]):  # skjøten i en ring
+        (number, first), (_, last) = visits
+        ring = document.groups[number]
+        points = ring.coordinates
+        if len(points) - len(first) < 4:
+            raise too_short(number)
+        to = points[len(first)]
+        shorter = parse_group(_without_points(ring, first))
+        texts[number] = _moved_points(shorter, [i - len(first) for i in last], to)
+        new.update((points[last[0] - 1], to))
+    elif len(visits) == 2 and not one_curve and all(at_start(v) != at_end(v) for v in visits):
+        # To kurver møtes ende mot ende, og den med flest punkt gir fra seg punktet.
+        donor, receiver = sorted(
+            visits, key=lambda v: (-len(document.groups[v[0]].points), document.groups[v[0]].serial != curve)
+        )
+        number, run = donor
+        points = document.groups[number].coordinates
+        if len(points) - len(run) < 2:
+            raise too_short(number)
+        to = points[run[-1] + 1] if at_start(donor) else points[run[0] - 1]
+        texts[number] = _without_points(document.groups[number], run)
+        other, run = receiver
+        texts[other] = _moved_points(document.groups[other], run, to)
+        points = document.groups[other].coordinates
+        inner = points[run[-1] + 1] if at_start(receiver) else points[run[0] - 1]
+        new.update((to, inner))
+    else:
+        raise SosiError("Her møtes flere grenser, så punktet kan ikke fjernes")
+
+    swept |= new
+    curves = {document.groups[number].serial for number in texts} - {None}
+    result = document.rewrite(texts)
+    _check_crossings(result, texts, document, old)
+    surfaces = check_change(document, result, curves, new, swept)
+    serials = (result.groups[surface].serial for surface in surfaces)
+    return MoveResult(
+        document=result,
+        curves=tuple(sorted(curves)),
+        surfaces=tuple(sorted(serial for serial in serials if serial is not None)),
+        points_left=tuple(left),
+        area_extended=False,
+    )
+
+
+def _check_crossings(result: Document, changed: Iterable[int], before: Document, old: NE) -> None:
+    """De nye linjestykkene må ikke krysse noen grense, heller ikke der flatene ikke er dannet."""
+    new: list[tuple[int, NE, NE]] = []
+    for number in changed:
+        known = {frozenset(pair) for pair in zip(before.groups[number].coordinates, before.groups[number].coordinates[1:])}
+        points = result.groups[number].coordinates
+        new += [(number, a, b) for a, b in zip(points, points[1:]) if a != b and frozenset((a, b)) not in known]
+    if not new:
+        return
+    for number, group in enumerate(result.groups):
+        if group.name not in CURVES or len(group.points) < 2:
+            continue
+        (south, west), (north, east) = group.box
+        for owner, a, b in new:
+            if max(a[0], b[0]) < south or min(a[0], b[0]) > north or max(a[1], b[1]) < west or min(a[1], b[1]) > east:
+                continue
+            own = number == owner
+            for c, d in zip(group.coordinates, group.coordinates[1:]):
+                if c == d or own and {a, b} == {c, d}:
+                    continue
+                if common := {a, b} & {c, d}:
+                    shared = next(iter(common))
+                    end, other_end = (b if a == shared else a), (d if c == shared else c)
+                    crossed = len(common) == 2 or _on_segment(end, c, d) or _on_segment(other_end, a, b)
+                else:
+                    crossed = _touch(a, b, c, d)
+                if crossed:
+                    message = f"linjen ville krysset eller lagt seg oppå {group}"
+                    raise EditRejected([Problem("KRYSSING", str(result.groups[owner]), message)])
+
+
+def _point_span(group: Group, index: int) -> tuple[int, int, int]:
+    """Plassen til punktet i ``group.tokens``: første og siste symbol, og symbolet etter det siste tallet."""
+    tokens = group.tokens
+    first = next(i for i, token in enumerate(tokens) if token.start == group.points[index].n_token.start)
+    header = next(t for t in reversed(tokens[:first]) if t.kind == "name" and t.level <= 2)
+    last = first + COORDINATE_NAMES[header.name] - 1
+    numbers, attribute, line = last + 1, False, tokens[last].line
+    for i in range(last + 1, len(tokens)):
+        token = tokens[i]
+        if token.kind == "name" and token.level > 2:
+            attribute, line, last = True, token.line, i
+        elif token.kind != "name" and attribute and token.line == line:
+            last = i
+        else:
+            break
+    return first, last, numbers
+
+
+def _cut_out(text: str, start: int, end: int) -> str:
+    """Teksten uten det som står mellom start og slutt. En linje som blir tom fjernes, kommentarer beholdes."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line_end = len(text) if line_end < 0 else line_end + 1
+    before, after = text[line_start:start], text[end:line_end]
+    if not before.strip() and not after.strip():
+        return text[:line_start] + text[line_end:]
+    if not before.strip():  # det står en kommentar eller et punkt til på linjen
+        return text[:start] + after.lstrip(" \t") + text[line_end:]
+    if not after.strip() or after.lstrip().startswith("!"):
+        return text[:start].rstrip(" \t") + after + text[line_end:]
+    return text[:start] + after.lstrip(" \t") + text[line_end:]
+
+
+def _without_points(group: Group, indexes: list[int]) -> str:
+    """Teksten til kurven uten disse punktene. Var et av dem en ende med KP, får den nye enden den."""
+    count = len(group.points)
+    ends = {}
+    if indexes[0] == 0 and group.points[0].kp is not None:
+        ends[0] = group.points[0].kp
+    if indexes[-1] == count - 1 and group.points[-1].kp is not None:
+        ends[-1] = group.points[-1].kp
+    for index in reversed(indexes):
+        first, last, _ = _point_span(group, index)
+        tokens = group.tokens
+        start = tokens[first].start
+        header = tokens[first - 1]
+        following = tokens[last + 1] if last + 1 < len(tokens) else None
+        if header.kind == "name" and header.level <= 2 and (
+            following is None or following.kind == "name" and following.level <= 2
+        ):
+            start = header.start  # ..NØ uten punkt igjen
+        group = parse_group(_cut_out(group.text, start, tokens[last].end))
+    for end, kp in ends.items():
+        if group.points[end].kp is None:
+            _, _, numbers = _point_span(group, end % len(group.points))
+            place = group.tokens[numbers - 1].end
+            rest = group.text[place:].split("\n", 1)[0].strip()
+            eol = "\r\n" if "\r\n" in group.text else "\n"
+            tail = eol if rest and not rest.startswith(("!", "...")) else ""
+            group = parse_group(f"{group.text[:place]} ...KP {kp}{tail}{group.text[place:].lstrip(' ') if tail else group.text[place:]}")
+    return group.text
+
+
+def _moved_points(group: Group, indexes: list[int], to: NE) -> str:
+    """Teksten til kurven med disse punktene flyttet til ``to``."""
+    text = group.text
+    for index in reversed(indexes):
+        point = group.points[index]
+        for token, value in ((point.e_token, to[1]), (point.n_token, to[0])):
+            text = f"{text[:token.start]}{value}{text[token.end:]}"
+    return text
 
 
 def check_change(

@@ -81,6 +81,7 @@ ICONS = {
     "split": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M15.5 2.5 8.5 21.5",
     "merge": "M3.5 6h7v12h-7Z M13.5 6h7v12h-7Z M8 12h8 M13.5 9.8 16 12l-2.5 2.2",
     "redraw": "M3 16.5h3.5c4 0 2.5-9 6.5-9s3 9 7 9h1 M6.5 16.5v.1 M9 16.5h.1 M12 16.5h.1 M15 16.5h.1",
+    "remove_point": "M3 17 8.5 8.5 M15.5 8.5 21 17 M8.5 8.5h7 M10 15l4 4 M14 15l-4 4",
     "island": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9.5 10l4.5-.8 1 4.3-4.5 1.5Z",
     "form": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M12 12v.1",
     "unformed": "M3.5 8.5h17 M9 3.5v17 M14.8 14.5v.1",
@@ -203,6 +204,7 @@ def stylesheet(t: Theme) -> str:
     #toolrow QToolButton {{ padding-left: 6px; }}
     #toolrow QToolButton::menu-button {{ border: 0; width: 14px; }}
     #rowname {{ color: {t.muted}; font-weight: 600; padding-right: 6px; }}
+    #rowgroup {{ color: {t.muted}; font-weight: 600; min-width: 90px; padding-right: 6px; }}
 
     QMainWindow::separator {{ background: {t.line}; width: 4px; height: 4px; }}
     QMainWindow::separator:hover {{ background: {t.accent}; }}
