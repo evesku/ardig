@@ -6,9 +6,30 @@ Grenser, flater og punkter. Tastene står samlet i [hurtigtastene](hurtigtaster.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
-## Fjern punkt
+## Funksjoner i par
 
-«Fjern punkt» (**Shift+N**) tar bort ett punkt på en grense. Pek på punktet, så blir det markert rødt. Den nye linjen vises med hel strek, den som forsvinner stiplet rød, og panelet viser arealet flatene får. Klikk for å fjerne det. Flatene på begge sider følger med. Verktøyet er på til du trykker Esc, og **Ctrl+Z** angrer. Du trenger ikke å velge grensen først.
+Det du kan gjøre i «Redigering», kan du også gjøre motsatt vei. De to står ved siden av hverandre, skilt fra resten med en strek, og ikonene ligner: det ene har pluss og det andre minus, eller pilene går fra og mot hverandre.
+
+| Funksjon | Motsatt | Hvor |
+| --- | --- | --- |
+| «Dann flate» | «Fjern flate» | Topologi |
+| «Dann flater» | «Fjern flater» (samme knapp) | Topologi |
+| «Knytt sammen ender» | «Løsne ender» | Topologi |
+| «Del flate» | «Slå sammen flater» | Redigering |
+| «Splitt grense» | «Slå sammen grenser» | Redigering |
+| «Legg til knekkpunkt» | «Fjern knekkpunkt» | Redigering |
+| «Ny grense» | «Slett grense» | Redigering |
+| «Nytt punkt» | «Slett punkt» | Redigering |
+
+«Ny flate» reverseres med «Slå sammen flater». «Tegn om» og endring av egenskaper angres med **Ctrl+Z**.
+
+## Knekkpunkt
+
+«Legg til knekkpunkt» setter inn et punkt på en grense. Pek på grensen, så viser en ring hvor det kommer, og klikk. Flatene på begge sider følger med. Etterpå kan du velge grensen og dra i punktet. En grense med høyder kan ikke få nye punkt ennå.
+
+## Fjern knekkpunkt
+
+«Fjern knekkpunkt» (**Shift+N**) tar bort ett punkt på en grense. Pek på punktet, så blir det markert rødt. Den nye linjen vises med hel strek, den som forsvinner stiplet rød, og panelet viser arealet flatene får. Klikk for å fjerne det. Flatene på begge sider følger med. Verktøyet er på til du trykker Esc, og **Ctrl+Z** angrer. Du trenger ikke å velge grensen først.
 
 - Møtes to grenser ende mot ende i punktet, fjernes det, og skjøten flyttes til nabopunktet.
 - Møtes tre eller flere grenser der, kan punktet ikke fjernes. Flytt knutepunktet eller bruk «Tegn om».
@@ -22,15 +43,21 @@ Fjernes punktet mens noe under «Registrering» er valgt, gjelder verdiene bare 
 
 En grense kan ikke deles der den allerede slutter, og en grense med høyder kan ikke deles ennå.
 
-**Alt+klikk** deler uten knutepunkt, så de to endene kan flyttes hver for seg. Velg den ene delen og dra i enden, så blir den andre liggende. «Fjern punkt» på en slik ende korter inn bare den linjen. Alt+klikk virker også der to grenser allerede møtes ende mot ende, og løsner dem fra hverandre. Endene merkes som lovlige løse ender (`KP` 999), så «Topologi» melder dem ikke. Slipper du en løs ende på en annen grense, får den knutepunkt igjen. Grensen rundt en flate kan ikke deles slik, for da ville flaten blitt åpen.
+**Alt+klikk** deler uten knutepunkt, så de to endene kan flyttes hver for seg. Velg den ene delen og dra i enden, så blir den andre liggende. «Fjern knekkpunkt» på en slik ende korter inn bare den linjen. Alt+klikk virker også der to grenser allerede møtes ende mot ende, og løsner dem fra hverandre. Endene merkes som lovlige løse ender (`KP` 999), så «Topologi» melder dem ikke. Slipper du en løs ende på en annen grense, får den knutepunkt igjen. Grensen rundt en flate kan ikke deles slik, for da ville flaten blitt åpen.
+
+## Slå sammen og løsne grenser
+
+«Slå sammen grenser» gjør to grenser som møtes ende mot ende, om til én. Pek på skjøten og klikk. Grensene må ha de samme egenskapene og gå rundt de samme flatene, og grenser med høyder eller kommentarer kan ikke slås sammen ennå. Grensen med IDENT beholder objektet.
+
+«Løsne ender» i modulen «Topologi» gjør det samme som Alt+klikk på en skjøt: klikk der to grenser møtes, så kan endene flyttes hver for seg.
 
 ## Deling av verktøylinjen
 
 Verktøylinjen til modulen «Redigering», og menyen den har, er delt etter hva filen må ha:
 
-- **Alle filer:** virker både med og uten flater, som «Tegn om», «Fjern punkt», «Splitt grense», kopiering og klasser.
-- **Krever flater:** «Del flate», «Slå sammen» og «Ny flate».
-- **Uten flater:** «Ny grense», «Nytt punkt» og «Slett», der flatene ikke er dannet.
+- **Alle filer:** virker både med og uten flater, som «Tegn om», «Splitt grense», «Legg til knekkpunkt», kopiering og klasser.
+- **Krever flater:** «Del flate», «Slå sammen flater» og «Ny flate».
+- **Uten flater:** «Ny grense», «Nytt punkt», «Slett grense» og «Slett punkt», der flatene ikke er dannet.
 
 En del som ikke gjelder filen du har åpen, vises ikke i verktøylinjen.
 
@@ -45,7 +72,7 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 - **Klassen først:** Trykk Alt+1 til Alt+9, C eller V før eller mens du tegner. Alle flatene du tegner etterpå får klassen, til du velger en annen, trykker samme tast igjen eller avslutter verktøyet. Klassen står nederst til høyre i vinduet, og minstearealet vurderes etter den mens du tegner.
 - **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den tar mest av.
 
-Er flere flater valgt, slår **«Slå sammen»** dem sammen med en gang, i ett steg. De må henge sammen, og den nye flaten får egenskapene til den du valgte først. Ellers utvider verktøyet en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
+Er flere flater valgt, slår **«Slå sammen flater»** dem sammen med en gang, i ett steg. De må henge sammen, og den nye flaten får egenskapene til den du valgte først. Ellers utvider verktøyet en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
 **Lange linjer.** Linjen følger pekeren like raskt uansett hvor lang den er. Er det mye å kontrollere, kommer fargen, arealene og meldingene først når pekeren hviler et øyeblikk. Klikk og godta som vanlig.
 

@@ -78,18 +78,28 @@ ICONS = {
     "area": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9 12.5h6",
     "hide": "M2.5 12C5 7.5 8.3 5.5 12 5.5S19 7.5 21.5 12C19 16.5 15.7 18.5 12 18.5S5 16.5 2.5 12Z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M4.5 20 19.5 4",
     "vertices": "M3.5 15.5h5v5h-5Z M15.5 3.5h5v5h-5Z M8.5 15.5l7-7",
-    "split": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M15.5 2.5 8.5 21.5",
-    "merge": "M3.5 6h7v12h-7Z M13.5 6h7v12h-7Z M8 12h8 M13.5 9.8 16 12l-2.5 2.2",
+    "split": "M9 4.5 3 7.5v10l6 2Z M15 4.5l6 3v10l-6 2Z M7 12H5 M17 12h2 M5.8 10.8 4.6 12l1.2 1.2 M18.2 10.8l1.2 1.2-1.2 1.2",
+    "merge": "M11 4.5 3 8v9l8 2.5Z M13 4.5 21 8v9l-8 2.5Z M5 12h4 M19 12h-4 M7.8 10.6 9.2 12l-1.4 1.4 M16.2 10.6 14.8 12l1.4 1.4",
     "redraw": "M3 16.5h3.5c4 0 2.5-9 6.5-9s3 9 7 9h1 M6.5 16.5v.1 M9 16.5h.1 M12 16.5h.1 M15 16.5h.1",
-    "remove_point": "M3 17 8.5 8.5 M15.5 8.5 21 17 M8.5 8.5h7 M10 15l4 4 M14 15l-4 4",
-    "split_boundary": "M3.5 18 9 12.5 M15 11.5 20.5 6 M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M12 4v2.5 M12 17.5V20",
+    "remove_point": "M2 15 7 11.3 M11 8.3 17 4 M9 7a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z M15 19h7",
+    "split_boundary": "M2 12h7 M15 12h7 M9 9.5v5 M15 9.5v5 M9.5 5h-3 M8 3.5 6.5 5 8 6.5 M14.5 5h3 M16 3.5 17.5 5 16 6.5",
     "island": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9.5 10l4.5-.8 1 4.3-4.5 1.5Z",
     "form": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M12 12v.1",
     "unformed": "M3.5 8.5h17 M9 3.5v17 M14.8 14.5v.1",
+    "make_one": "M2.5 7 9 2.5l8 4-1.5 9.5-10.5 1Z M9.5 10v.1 M18.5 15.5v7 M15 19h7",
+    "drop_one": "M2.5 7 9 2.5l8 4-1.5 9.5-10.5 1Z M9.5 10v.1 M15 19h7",
+    "make_all": "M2 7 6.5 3.5l5 3-1 6.5-7 .5Z M13 6l5-2.5 3.5 5-3 4.5-5-2Z M7 9v.1 M17 8v.1 M18.5 15.5v7 M15 19h7",
+    "drop_all": "M2 7 6.5 3.5l5 3-1 6.5-7 .5Z M13 6l5-2.5 3.5 5-3 4.5-5-2Z M7 9v.1 M17 8v.1 M15 19h7",
+    "join_boundary": "M2 12h20 M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z M5 5h4 M7.5 3.5 9 5 7.5 6.5 M19 5h-4 M16.5 3.5 15 5l1.5 1.5",
+    "add_point": "M2 15 7 11.3 M11 8.3 17 4 M9 7a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z M18.5 15.5v7 M15 19h7",
+    "knot": "M2.5 19 9.5 13.5 M14.5 13.5 21.5 19 M12 10a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z M4 5h5 M7.5 3.5 9 5 7.5 6.5 M20 5h-5 M16.5 3.5 15 5l1.5 1.5",
+    "loosen": "M2.5 19 8.5 13 M15.5 13 21.5 19 M8.5 13v.1 M15.5 13v.1 M10 5H5 M6.5 3.5 5 5l1.5 1.5 M14 5h5 M17.5 3.5 19 5l-1.5 1.5",
+    "delete_line": "M2.5 14.5h.1 M2.5 14.5 8 6l5 5 6-8 M15 19h7",
+    "delete_point": "M10 3v14 M3 10h14 M10 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z M15 19h7",
     "texts": "M4 5h16v11h-8.5L7.5 19.5V16H4Z M8 9h8 M8 12h5",
     "signs": "M4.5 8.5 11 4l8.5 4-1.5 10.5-11 1.5Z M9.5 10.5h5 M9.5 13.5h5",
-    "boundary": "M4 18.5h.1 M4 18.5 10 9l5 5 5-9.5 M20 4.5v.1",
-    "point": "M12 5.5v13 M5.5 12h13 M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z",
+    "boundary": "M2.5 14.5h.1 M2.5 14.5 8 6l5 5 6-8 M18.5 15.5v7 M15 19h7",
+    "point": "M10 3v14 M3 10h14 M10 6.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z M18.5 15.5v7 M15 19h7",
     "remark": "M12 4 21 19.5H3Z M12 10v4.5 M12 17v.1",
     "previous": "m6 15 6-6 6 6",
     "next": "m6 9 6 6 6-6",
@@ -187,6 +197,7 @@ def _palette(theme: Theme) -> QPalette:
 def stylesheet(t: Theme) -> str:
     return f"""
     QToolBar {{ background: {t.panel}; border: 0; border-bottom: 1px solid {t.line}; padding: 4px; spacing: 2px; }}
+    #pairline {{ background: {t.line}; margin: 4px 0; }}
     QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
     #modulebutton::menu-indicator {{ image: none; }}
     #moduler {{ border-bottom: 0; padding: 4px 2px; border-right: 1px solid {t.line}; }}

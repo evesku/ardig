@@ -8,7 +8,7 @@ from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
-from ...evaluation import FAILURES
+from ...evaluation import FAILURES, ToolRun
 from ...session import Session
 from ...sosi import Document, Group
 from ...topology import CURVES
@@ -22,10 +22,6 @@ HELP = "Klikk på grensen der den skal deles. Alt+klikk deler uten knutepunkt. C
 LOOSE = "del-grense-løs"
 
 
-def _tool(event: QgsMapMouseEvent) -> str:
-    return LOOSE if event.modifiers() & Qt.KeyboardModifier.AltModifier else "del-grense"
-
-
 class SplitBoundaryTool(QgsMapTool):
     """Stedet der grensen deles vises, med den ene delen heltrukken og den andre stiplet.
 
@@ -37,6 +33,10 @@ class SplitBoundaryTool(QgsMapTool):
     message = pyqtSignal(str)
     left = pyqtSignal()
     """Brukeren vil slutte å dele grenser."""
+
+    HELP = HELP
+    REFUSED = "Ikke delt"
+    UNABLE = "Kan ikke deles her"
 
     def __init__(self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers):
         super().__init__(canvas)
@@ -62,7 +62,7 @@ class SplitBoundaryTool(QgsMapTool):
         self.cancel()
         self.canvas().setMapTool(self)
         self.canvas().setFocus()
-        self.message.emit(HELP)
+        self.message.emit(self.HELP)
 
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -75,7 +75,7 @@ class SplitBoundaryTool(QgsMapTool):
         if event.buttons() & Qt.MouseButton.LeftButton:
             self.canvas().panAction(event)
         else:
-            self._point_at(event.mapPoint(), _tool(event))
+            self._point_at(event.mapPoint(), self._tool(event))
 
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self._start is None:
@@ -86,12 +86,12 @@ class SplitBoundaryTool(QgsMapTool):
             return
         values = self._values(event.mapPoint())
         if values is None:
-            self.message.emit(HELP)
+            self.message.emit(self.HELP)
             return
         try:
-            result = self._session.run(_tool(event), values)
+            result = self._session.run(self._tool(event), values)
         except FAILURES as error:
-            self.message.emit(f"Ikke delt. {reason(error)}")
+            self.message.emit(f"{self.REFUSED}. {reason(error)}")
             return
         self.cancel()
         self.finished.emit(result)
@@ -115,6 +115,9 @@ class SplitBoundaryTool(QgsMapTool):
     def _key_pressed(self, event) -> None:
         if self.isActive() and event.key() == Qt.Key.Key_Escape:
             self.left.emit()
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return LOOSE if event.modifiers() & Qt.KeyboardModifier.AltModifier else "del-grense"
 
     def _values(self, point: QgsPointXY) -> dict | None:
         """Grensen under pekeren og stedet på den, eller None."""
@@ -144,26 +147,32 @@ class SplitBoundaryTool(QgsMapTool):
         self.setCursor(Qt.CursorShape.OpenHandCursor if values is None else Qt.CursorShape.PointingHandCursor)
         self._clear()
         if values is None:
-            self.message.emit(HELP)
+            self.message.emit(self.HELP)
             return
         try:
             result = self._session.preview(tool, values)
         except FAILURES as error:
-            self.message.emit(f"Kan ikke deles her. {reason(error)}")
+            self.message.emit(f"{self.UNABLE}. {reason(error)}")
             return
-        parts = self._parts(result.document, values["kurve"])
-        for band, part in zip(self._bands, parts):
-            for ne in part.coordinates:
-                band.addPoint(self._map_point(ne))
-        first, second = (part.coordinates for part in parts)
-        node = next(ne for ne in (first[-1], first[0]) if ne in (second[0], second[-1]))
-        self._marker.setCenter(self._map_point(node))
+        self.message.emit(self._show(result, values, tool))
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        """Tegn hva et klikk vil gjøre, og gi meldingen om det."""
+        first, second = (part.coordinates for part in self._parts(result.document, values["kurve"]))
+        for band, part in zip(self._bands, (first, second)):
+            self._line(band, part)
+        self._mark(next(ne for ne in (first[-1], first[0]) if ne in (second[0], second[-1])))
+        if tool == LOOSE:
+            return "Klikk for å dele grensen her, uten knutepunkt"
+        return "Klikk for å dele grensen her. Flatene er de samme. Alt+klikk deler uten knutepunkt"
+
+    def _line(self, band: QgsRubberBand, points) -> None:
+        for ne in points:
+            band.addPoint(self._map_point(ne))
+
+    def _mark(self, ne: tuple[int, int]) -> None:
+        self._marker.setCenter(self._map_point(ne))
         self._marker.show()
-        self.message.emit(
-            "Klikk for å dele grensen her, uten knutepunkt"
-            if tool == LOOSE
-            else "Klikk for å dele grensen her. Flatene er de samme. Alt+klikk deler uten knutepunkt"
-        )
 
     def _parts(self, after: Document, serial: int) -> list[Group]:
         """De to grensene som møtes der det deles eller løsnes."""
@@ -181,3 +190,88 @@ class SplitBoundaryTool(QgsMapTool):
     def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
         north, east = self._finder.world(ne)
         return QgsPointXY(east, north)
+
+
+class _NodeTool(SplitBoundaryTool):
+    """Et verktøy som virker der en grense slutter."""
+
+    def _node(self, point: QgsPointXY) -> tuple[int, tuple[int, int]] | None:
+        """Grensen som slutter i punktet under pekeren, og punktet."""
+        found = self._finder.nearest(point.y(), point.x(), REACH * self.canvas().mapUnitsPerPixel())
+        if not found:
+            return None
+        document = self._session.document
+        ne = document.by_serial[found[0]].coordinates[found[1]]
+        for number in document.groups_at(ne):
+            curve = document.groups[number]
+            if curve.name in CURVES and ne in (curve.coordinates[0], curve.coordinates[-1]):
+                return curve.serial, ne
+        return None
+
+
+class JoinBoundaryTool(_NodeTool):
+    """Klikk der to grenser møtes ende mot ende, så blir de én."""
+
+    HELP = "Klikk der to grenser møtes ende mot ende. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ikke slått sammen"
+    UNABLE = "Kan ikke slås sammen her"
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return "slå-sammen-grenser"
+
+    def _values(self, point: QgsPointXY) -> dict | None:
+        found = self._node(point)
+        return found and {"sted": list(self._session.document.to_world(found[1]))}
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        node = self._session.document.from_world(*values["sted"])
+        joined = (result.document.groups[i] for i in result.document.groups_at(node))
+        self._line(self._bands[0], next(group for group in joined if group.name in CURVES).coordinates)
+        self._mark(node)
+        return "Klikk for å slå sammen grensene her"
+
+
+class LoosenTool(_NodeTool):
+    """Klikk der to grenser møtes ende mot ende, så slipper de taket i hverandre."""
+
+    HELP = "Klikk der to grenser møtes ende mot ende, så løsnes de. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ikke løsnet"
+    UNABLE = "Kan ikke løsnes her"
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return LOOSE
+
+    def _values(self, point: QgsPointXY) -> dict | None:
+        found = self._node(point)
+        return found and {"kurve": found[0], "sted": list(self._session.document.to_world(found[1]))}
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        super()._show(result, values, tool)
+        return "Klikk for å løsne endene her"
+
+
+class AddPointTool(SplitBoundaryTool):
+    """Klikk på en grense for å sette inn et punkt der."""
+
+    HELP = "Klikk på grensen der det nye punktet skal være. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ikke satt inn"
+    UNABLE = "Kan ikke settes inn her"
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return "legg-til-punkt"
+
+    def _values(self, point: QgsPointXY) -> dict | None:
+        near = self._layers.curves_near(point, REACH * self.canvas().mapUnitsPerPixel())
+        if not near:
+            return None
+        serial = min(near, key=lambda number: near[number].closestSegmentWithContext(point)[0])
+        found = near[serial].closestSegmentWithContext(point)[1]
+        return {"kurve": serial, "sted": [Decimal(repr(found.y())), Decimal(repr(found.x()))]}
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        serial = values["kurve"]
+        new = result.document.by_serial[serial].coordinates
+        for ne in set(new) - set(self._session.document.by_serial[serial].coordinates):
+            self._mark(ne)
+        self._line(self._bands[0], new)
+        return "Klikk for å sette inn et punkt her"
