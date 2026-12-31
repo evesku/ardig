@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import acos, degrees, dist
 
-from .form import _areas, _cuts, _Finder, _inside, _size
+from .form import _areas, _cuts, _Finder, _inside, _size, _unmapped
 from .repair import DELETE, DOUBLE, END, INSIDE, LEGAL, LOOSEN, NODE, PIECE, REPEATS, SNAP, Step, apply_steps, workable
 from .sosi import Document, Group, SosiError, unquote
 from .split import _Cut, _cycles, _double_area, _Editor, _interior_point, _joined, _Part, _properties, _without_repeats
@@ -522,12 +522,14 @@ class _Search:
                 self._add(LOST_POINT, place, f"Punkt {point.serial} ligger i flate {self._claimed[area]}", fixes)
             else:
                 inside.setdefault(area, []).append(point)
+        whole = {piece: self._document.by_serial[serial] for piece, serial in self._origin.items()}
         for number, part in enumerate(self._areas):
             if number in self._claimed:
                 continue
             found = inside.get(number, [])
             if not found:
-                self._without_point(part)
+                if not _unmapped(part, whole):
+                    self._without_point(part)
             elif len(found) > 1:
                 self._too_many(found)
 
