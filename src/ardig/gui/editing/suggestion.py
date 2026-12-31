@@ -2,7 +2,7 @@
 
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
-Forslaget vises stiplet, og Tab godtar det. Er bildemodellen slått på, prøves den der
+Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Er bildemodellen slått på, prøves den der
 fargene ikke gir noe forslag.
 """
 
@@ -15,9 +15,8 @@ from typing import TYPE_CHECKING
 
 from qgis.core import Qgis, QgsMapRendererParallelJob, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
-from qgis.PyQt.QtCore import QObject, Qt
-from qgis.PyQt.QtGui import QColor, QKeySequence
-from qgis.PyQt.QtWidgets import QShortcut
+from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor
 
 from ...edges import AHEAD, BEHIND, Picture, ahead
 from ...habits import Habits
@@ -41,6 +40,9 @@ CLEAR = 4.0
 
 
 class Suggestion(QObject):
+    changed = pyqtSignal()
+    """Et forslag vises, eller er borte."""
+
     def __init__(
         self,
         canvas: QgsMapCanvas,
@@ -69,11 +71,6 @@ class Suggestion(QObject):
         self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
         self._band.setWidth(3)
         self._band.setLineStyle(Qt.PenStyle.DashLine)
-        # Tab flytter ellers fokuset bort fra kartet, så den tas bare mens et forslag vises.
-        self._key = QShortcut(QKeySequence(Qt.Key.Key_Tab), canvas)
-        self._key.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        self._key.activated.connect(self.take)
-        self._key.setEnabled(False)
 
     def use(self, model: PatternModel | None) -> None:
         """Bruk bildemodellen der fargene ikke gir noe forslag, eller la være når den er None."""
@@ -86,7 +83,7 @@ class Suggestion(QObject):
         """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
         self._tail, self.points = [], []
         self._band.reset(Qgis.GeometryType.Line)
-        self._key.setEnabled(False)
+        self.changed.emit()
 
     def propose(self, line: list[QgsPointXY]) -> None:
         """Finn et forslag etter denne linjen, når det finnes et flybilde å se i."""
@@ -137,7 +134,7 @@ class Suggestion(QObject):
         self._band.setStrokeColor(color)
         for point in (QgsPointXY(*tail[-1]), *self.points):
             self._band.addPoint(point)
-        self._key.setEnabled(True)
+        self.changed.emit()
         self._prepare(layer, source)
 
     def _prepare(self, layer, source: tuple) -> None:
@@ -208,8 +205,6 @@ class Suggestion(QObject):
         self._running.clear()
         self._pictures.clear()
         self._canvas.scene().removeItem(self._band)
-        self._key.setEnabled(False)
-        self._key.deleteLater()
 
     def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float) -> None:
         # Holdes til den er ferdig. En jobb som slippes mens den tegner, tar med seg programmet.

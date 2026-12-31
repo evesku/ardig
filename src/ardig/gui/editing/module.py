@@ -23,7 +23,7 @@ from ...rules import AllowedCombinations, FreeText, Specification, coded, object
 from ...sosi import Document, Group, SosiError
 from ...topology import CURVES, is_area_point, is_point, surface_area
 from ..common import REACH, reason
-from ..keys import FieldKey, KeyLine
+from ..keys import FieldKey, KeyLine, key_text
 from ..module import Function, Module, Page
 from ..theme import Theme, icon
 from ..view.panels import PROPERTIES
@@ -182,12 +182,22 @@ class Editing(Module):
         self.suggest = add(
             "Foreslå videre (beta)",
             self._suggest_changed,
-            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. Tab godtar",
+            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. «Godta forslag» godtar",
             icon="next",
             key="forslag",
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
+        self.take = add(
+            "Godta forslag",
+            self._take_suggestion,
+            "Godta forslaget til hvordan linjen går videre, mens det vises i kartet",
+            key="godta_forslag",
+            default="Tab",
+            listed=False,
+            place=self.canvas,
+        )
+        self.take.setEnabled(False)
         self.model = PatternModel(self)
         self.model.fetched.connect(self._model_fetched)
         self.model.failed.connect(self._model_failed)
@@ -356,6 +366,8 @@ class Editing(Module):
         for tool in self._drawing_tools:
             tool.message.connect(message)
             tool.left.connect(self.stop_tool)
+            if isinstance(tool, LineTool):
+                tool.suggestion_changed.connect(self._suggestion_changed)
         self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
@@ -379,8 +391,23 @@ class Editing(Module):
         QgsSettings().setValue(SUGGEST, on)
         self._use_suggestions()
         self.workspace.message.emit(
-            "Forslag er på. Ha et flybilde på, tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
+            f"Forslag er på. Ha et flybilde på, tegn som vanlig, og {self._how_to_take()} for å godta det gule"
+            if on
+            else "Forslag er av"
         )
+
+    def _how_to_take(self) -> str:
+        key = key_text(self.take)
+        return f"trykk {key}" if key else "velg en hurtigtast til «Godta forslag»"
+
+    def _take_suggestion(self) -> None:
+        for tool in self._drawing_tools:
+            if isinstance(tool, LineTool) and tool.suggesting:
+                tool.take_suggestion()
+
+    def _suggestion_changed(self) -> None:
+        # Tasten, som Tab, gjør ellers noe annet. Derfor er den bare på mens et forslag vises.
+        self.take.setEnabled(any(isinstance(tool, LineTool) and tool.suggesting for tool in self._drawing_tools))
 
     def _model_changed(self) -> None:
         on = self.use_model.isChecked()
