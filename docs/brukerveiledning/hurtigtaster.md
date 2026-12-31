@@ -1,0 +1,104 @@
+# Hurtigtaster
+
+Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vinduet viser alle, og der kan du endre dem.
+
+## Filer og angring
+
+| Funksjon | Tast |
+| --- | --- |
+| Åpne | Ctrl+O |
+| Lagre | Ctrl+S |
+| Lagre som | Ctrl+Shift+S |
+| Lukk fil | Ctrl+W |
+| Angre | Ctrl+Z |
+| Gjør om | Systemets vanlige, Ctrl+Y på Windows |
+
+## Redigering
+
+| Funksjon | Tast |
+| --- | --- |
+| Tegn om | T |
+| Del flate | D |
+| Ny flate | F |
+| Ny grense | G |
+| Nytt punkt | N |
+| Slå sammen | S |
+| Dann flate | Shift+F |
+| Slett | Delete |
+| Hurtigklasse 1 til 9 | 1 til 9 |
+| Hent klasse | C |
+| Gjenta klasse | V |
+| Skriv streng | K |
+| Kopier alle egenskaper fra … | Ctrl+C |
+| Velg egenskaper å kopiere fra … | Ctrl+Shift+C |
+| Kopier det samme igjen | Ctrl+V |
+
+Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, **Tab** godtar et forslag, og **Esc** avbryter.
+
+## Topologi og kontroll
+
+| Funksjon | Tast |
+| --- | --- |
+| Finn feil i topologien | O |
+| Neste topologifeil | J |
+| Forrige topologifeil | Shift+J |
+| Rett topologifeil | Y |
+| Annen retting | U |
+| Rett alt | Shift+Y |
+| Knytt sammen ender | Shift+H |
+| Neste merknad | F8 |
+| Forrige merknad | Shift+F8 |
+
+## Arbeidsflyt
+
+| Funksjon | Tast |
+| --- | --- |
+| Søk | Ctrl+F |
+| Neste treff | F3 |
+| Forrige treff | Shift+F3 |
+| Velg alle treff | Ctrl+A |
+| Lag arbeidsliste | Ctrl+Enter |
+| Neste i arbeidslisten | Mellomrom |
+| Forrige i arbeidslisten | Shift+Mellomrom |
+| Godkjenn | Z |
+| Godkjente i kartet | Shift+Z |
+| Skann kartet | R |
+
+## Visning og zoom
+
+| Funksjon | Tast |
+| --- | --- |
+| Bare grenser | B |
+| Vis uten flater | Ø |
+| Signaturer | Å |
+| Arealtall | A |
+| Strenger | Shift+K |
+| Punkter | P |
+| Merknader | M |
+| Zoom inn | Ctrl++ eller Page Up |
+| Zoom ut | Ctrl+- eller Page Down |
+| Vis alt | Ctrl+0 |
+
+## Visninger og kartlag
+
+| Funksjon | Tast |
+| --- | --- |
+| Flybilde | Ctrl+1 |
+| Sammenlign | Ctrl+2 eller W |
+| Eldre bilde | Q |
+| Nyere bilde | E |
+| 3D | Ctrl+3 |
+| WMS/WMTS | Ctrl+4 |
+| Street View | Ctrl+5 eller Æ |
+| Støttelag under pekeren | I |
+| Slå kartlag av og på med tall | X |
+| Skjul filen | H |
+| Skjul støttelag | L |
+
+## Vinduet
+
+| Funksjon | Tast |
+| --- | --- |
+| Åpne og lukke modulene | Alt+1 til Alt+8 |
+| Skjul eller vis alle paneler | Ctrl+Tab |
+| Noter en feil eller mangel | F12 |
