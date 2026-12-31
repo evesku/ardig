@@ -1657,6 +1657,19 @@ def test_old_drawing_does_not_replace_a_changed_layer(window):
     assert not again
 
 
+def test_a_change_after_an_aborted_drawing_is_drawn_twice(window):
+    """Den avbrutte kan bli ferdig etter at laget er endret, også når en nyere er ferdig før det."""
+    canvas, curves, drawn = window.canvas, window.workspace.layers.curves, []
+    canvas.mapRefreshCanceled.emit()
+    color_at(window, 6600060, 100099)  # en nyere tegning blir ferdig
+    curves.repaintRequested.connect(lambda *_: drawn.append(True))
+    curves.triggerRepaint()
+    color_at(window, 6600060, 100099)
+    assert len(drawn) == 2
+    QTest.qWait(200)
+    assert len(drawn) == 2
+
+
 def press(edit, key, modifier=Qt.KeyboardModifier.NoModifier) -> None:
     edit.setFocus()
     QTest.keyClick(edit, key, modifier)

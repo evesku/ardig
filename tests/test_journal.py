@@ -65,6 +65,7 @@ raise SystemExit(main([{str(FILE)!r}]))
     return done.returncode, file.read_text("utf-8", "replace") + done.stdout.decode("utf-8", "replace")
 
 
+@pytest.mark.krasj
 @pytest.mark.parametrize("action", ["faulthandler._sigsegv()", 'qFatal("stans fra Qt")'])
 def test_a_crash_leaves_the_place_in_the_code(tmp_path, action):
     code, text = run(tmp_path, action)
@@ -94,6 +95,7 @@ ABORT = (
 )
 
 
+@pytest.mark.krasj
 def test_a_crash_in_cpp_leaves_the_libraries(tmp_path):
     code, text = run(tmp_path, ABORT)
     assert code != 0
@@ -102,6 +104,7 @@ def test_a_crash_in_cpp_leaves_the_libraries(tmp_path):
     assert ("ucrtbase.dll+0x" if sys.platform == "win32" else "libc") in place, text
 
 
+@pytest.mark.krasj
 @pytest.mark.skipif(sys.platform != "win32", reason="bare Windows har et eget unntak for dette")
 def test_an_unhandled_fault_in_cpp_leaves_the_libraries(tmp_path):
     code, text = run(

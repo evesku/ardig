@@ -11,6 +11,19 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 FILE = Path(__file__).parent / "data" / "to_flater.sos"
 
 
+def pytest_addoption(parser):
+    parser.addoption("--krasj", action="store_true", help="kjør også testene som krasjer ARDig med vilje")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Et krasj gir et varsel på maskinen til den som kjører testene. GitHub kjører dem alltid."""
+    if config.getoption("--krasj") or os.environ.get("CI"):
+        return
+    for item in items:
+        if item.get_closest_marker("krasj"):
+            item.add_marker(pytest.mark.skip(reason="krasjer med vilje, og kjøres med --krasj"))
+
+
 @pytest.fixture(scope="session")
 def application(tmp_path_factory):
     from qgis.core import QgsApplication
