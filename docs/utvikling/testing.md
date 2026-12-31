@@ -11,6 +11,8 @@ Testene av kartvinduet hoppes over uten QGIS. Med GDAL installert leser en av te
 
 Uten skjerm kjøres testene med `QT_QPA_PLATFORM=offscreen`. Visningen i 3D trenger OpenGL, og blir bare testet med en skjerm, for eksempel `xvfb-run`.
 
+Noen tester krasjer ARDig med vilje, og det kan gi et varsel på maskinen. De hoppes over hvis du ikke kjører `pytest --krasj`. GitHub kjører dem alltid.
+
 GitHub kjører testene for hver pull request, på Linux og Windows, med QGIS 3.44 og 4.4. På Linux kjøres de også med QGIS 3.34, som er den eldste versjonen ARDig støtter. GitHub sjekker også at [dokumentasjonen](dokumentasjon.md) følger med.
 
 ## Pakke til Windows

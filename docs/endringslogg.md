@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Rett at kartet av og til viste et lag slik det var før endringen, til det ble tegnet på nytt
 - La filer beholde rettighetene sine når du lagrer, så andre fortsatt kan åpne dem på en delt mappe, og skriv dem trygt til disken før den gamle byttes ut
 - Splitt en grense i to med et klikk, med «Splitt grense» (Shift+D), uten at flatene endres
 - La forslagene til videre grenseføring (beta) komme lenger gjennom svinger og veikryss
