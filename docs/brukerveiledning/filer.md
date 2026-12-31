@@ -4,6 +4,8 @@ Lagring, sikkerhetskopi og loggen ARDig skriver.
 
 ## Lagring
 
+Er en fil skadet, for eksempel med en ufullstendig koordinat eller en referanse som ikke kan leses, sier ARDig fra og åpner den ikke. Filen du hadde åpen, blir stående.
+
 **Ctrl+S** lagrer. Den første gangen velger du navnet på en ny fil, og etter det skriver ARDig rett til den. «Lagre som» (**Ctrl+Shift+S**) lagrer med et annet navn. Filen du åpnet blir aldri overskrevet. Har et annet program endret den nye filen siden sist, spør ARDig hvor du vil lagre.
 
 Krysset ved siden av filnavnet (**Ctrl+W**) lukker filen uten å avslutte ARDig. Er det endringer som ikke er lagret, spør ARDig først om du vil lagre dem.
