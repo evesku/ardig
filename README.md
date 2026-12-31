@@ -60,7 +60,7 @@ Begge verktøyene er på til du trykker Esc, så du kan tegne flere flater etter
 - **Klassen først:** Trykk 1 til 9, C eller V før eller mens du tegner. Alle flatene du tegner etterpå får klassen, til du velger en annen, trykker samme tast igjen eller avslutter verktøyet. Klassen står nederst til høyre i vinduet, og minstearealet vurderes etter den mens du tegner.
 - **Klassen etterpå:** Den nye flaten er valgt, så tastene gjelder bare den. Uten en klasse får den egenskapene til flaten den tar mest av.
 
-«Slå sammen» utvider en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
+Er flere flater valgt, slår **«Slå sammen»** dem sammen med en gang, i ett steg. De må henge sammen, og den nye flaten får egenskapene til den du valgte først. Ellers utvider verktøyet en flate med en naboflate. Den valgte flaten utvides, eller den under pekeren når ingen er valgt eller pekeren er over en flate som ikke er nabo. Pek på naboen for å se det nye arealet, og klikk for å slå sammen. Flaten beholder egenskapene sine, og naboen og den felles grensen fjernes. Esc avbryter.
 
 ### Data uten flater
 
@@ -78,8 +78,8 @@ Filer med bare grenser og punkt, der hvert punkt har egenskapene til området de
 
 Du kan også ta ett område om gangen:
 
-- **«Dann flate» (Shift+F)** danner bare flaten du klikker i, av punktet der. Bare grensene rundt området deles, og flaten blir valgt, så hurtigklassene gjelder den. Kan den ikke dannes, får du vite hvorfor, og ingenting endres.
-- **«Flate til punkt»** gjør den valgte flaten, eller den under pekeren, om til punktet sitt igjen. Den har ingen hurtigtast før du velger en selv.
+- **«Dann flate» (Shift+F)** danner flatene rundt punktene som er valgt, i ett steg. Er ingen punkt valgt, danner den bare flaten du klikker i, av punktet der. Bare grensene rundt området deles, og flaten blir valgt, så hurtigklassene gjelder den. Kan den ikke dannes, får du vite hvorfor, og ingenting endres.
+- **«Flate til punkt»** gjør de valgte flatene, eller den under pekeren, om til punktet sitt igjen. Punktene står igjen som valgt. Den har ingen hurtigtast før du velger en selv.
 
 Er alle flatene dannet, heter funksjonen «Fjern flater». Den gjør hver flate om til punktet sitt igjen, med samme serienummer og egenskaper. Grensene er urørt. Begge deler kan angres, og ingen av dem har en hurtigtast før du velger en selv.
 
