@@ -14,7 +14,7 @@ from ardig.gui.keys import ROW_UNDER, key_text  # noqa: E402
 from ardig.gui.settings.docks import STATE, VERSION  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 
-NAMES = ["Filer", "Redigering", "Topologi", "Kontroll", "Arbeidsflyt", "Visning", "Visualisering", "Innstillinger"]
+NAMES = ["Filer", "Redigering", "Topologi", "Kontroll", "Arbeidsflyt", "Visning", "Visualisering", "Innstillinger", "Kartlag"]
 
 
 def entries(window, name):

@@ -6,6 +6,8 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 - Splitt en grense i to med et klikk, med «Splitt grense» (Shift+D), uten at flatene endres
 - Slå «Foreslå videre» (beta) av og på med en egen knapp øverst i «Redigering», med bildemodellen under pilen
+- Samle flybildet og lagene i en egen modul, «Kartlag» (tast 9)
+- Slå på skyggerelieff av terrengmodellen (Ctrl+6) og overflatemodellen (Ctrl+7) fra Kartverket, og få forslag til videre grenseføring (beta) i dem
 - Fjern ett punkt på en grense med «Fjern punkt» (Shift+N)
 - Del verktøylinjen til «Redigering» i «Alle filer», «Krever flater» og «Uten flater», og skjul det som ikke gjelder filen
 - Ikke gjenta et forslag til videre grenseføring (beta) som du nettopp klikket i stedet for å godta

@@ -97,5 +97,5 @@ def aerial(window, server, monkeypatch):
     monkeypatch.setattr(nib, "TOKEN_URL", f"{server}/token/tilecache")
     monkeypatch.setattr(nib, "TILE_HOST", server)
     assert QgsApplication.authManager().setMasterPassword("hovedpassord", True)
-    yield window.visualisation.background
-    window.visualisation.background.login.forget()
+    yield window.maps.background
+    window.maps.background.login.forget()

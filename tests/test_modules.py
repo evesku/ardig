@@ -29,6 +29,7 @@ MODULES = {
         gui.workflow.scan_panel gui.workflow.search_panel gui.workflow.worklist_panel""",
     "visning": """gui.view.__init__ gui.view.module""",
     "visualisering": """gui.visualisation.__init__ gui.visualisation.arrange gui.visualisation.background
+        gui.visualisation.background_module
         gui.visualisation.compare_panel gui.visualisation.heights gui.visualisation.layer_mode gui.visualisation.module
         gui.visualisation.nib
         gui.visualisation.photo_dates gui.visualisation.projects
