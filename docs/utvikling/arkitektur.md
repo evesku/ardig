@@ -57,8 +57,9 @@ Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og pan
 | Kontroll | Merknader på egenskaper og verdier | [gui/control](../../src/ardig/gui/control) |
 | Arbeidsflyt | Søk, arbeidsliste og skanning | [gui/workflow](../../src/ardig/gui/workflow) |
 | Visning | Hvordan filen vises, tegnforklaring og zoom | [gui/view](../../src/ardig/gui/view) |
-| Visualisering | Kartlag, flybilder, 3D og Street View | [gui/visualisation](../../src/ardig/gui/visualisation) |
+| Visualisering | Eldre og nyere flybilder, 3D og Street View | [gui/visualisation](../../src/ardig/gui/visualisation) |
 | Innstillinger | Paneler, hurtigtaster, utseende og pluginer | [gui/settings](../../src/ardig/gui/settings) |
+| Kartlag | Flybilde, høydemodeller, WMS/WMTS og støttelag | [gui/visualisation](../../src/ardig/gui/visualisation) |
 
 - **[Arbeidsflaten](../../src/ardig/gui/workspace.py)** har filen som er åpen, kartet og det som er valgt. Modulene kjenner den, men ikke hverandre.
 - **[Module](../../src/ardig/gui/module.py)** er formen en modul har. Den melder inn funksjoner med ikon og hurtigtast, og paneler, og får vite når en fil åpnes, endres eller lukkes.

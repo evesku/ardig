@@ -73,7 +73,7 @@ def test_codes_show_what_is_missing(window, values, expected):
 @pytest.mark.parametrize(
     "query, expected",
     [
-        ("flate", {"del", "ny_flate"}),
+        ("flate", {"del", "ny_flate", "overflatemodell"}),
         ("ny fl", {"ny_flate"}),
         ("shift+f8", {"forrige_merknad"}),
         ("ctrl + f", {"sok"}),

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 import pytest
 
@@ -58,8 +59,8 @@ def write(path: Path, shape: QgsRectangle = WHOLE, name: str = "lag", code: str 
 def point_at(window, n, e) -> str:
     """Teksten i boksen når pekeren er her. Tom når den er skjult."""
     window.workspace.pointer = QgsPointXY(e, n)
-    window.visualisation._show_support()
-    return window.visualisation.support_box.text if window.visualisation.support_box.isVisible() else ""
+    window.maps._show_support()
+    return window.maps.support_box.text if window.maps.support_box.isVisible() else ""
 
 
 def item_named(panel, name):
@@ -84,24 +85,24 @@ def color_at(window, n, e):
 @pytest.mark.parametrize("ending", ["gpkg", "shp", "geojson"])
 def test_a_file_is_shown_between_the_surfaces_and_the_boundaries(window, tmp_path, ending):
     code = "EPSG:4326" if ending == "geojson" else "EPSG:25832"
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / f"jord.{ending}", WEST, code=code, artype="21", tilstand="Drenert", fid_gml="7"))
     assert window.statusBar().currentMessage() == "Viser jord"
     (layer,) = panel.layers
     shown = window.canvas.layers()
     assert shown.index(window.workspace.layers.curves) < shown.index(layer) < shown.index(window.workspace.layers.surfaces)
     assert window.workspace.layers.surfaces.opacity() == 1  # ingenting ligger under dem
-    assert window.settings.panels.of(window.visualisation.background).status == "jord"
+    assert window.settings.panels.of(window.maps.background).status == "jord"
 
     text = point_at(window, 6600050, 100030)
     assert "jord" in text and "Arealtype" in text and "21 (Fulldyrka jord)" in text and "Drenert" in text
     assert point_at(window, 6600050, 100150) == ""
-    window.visualisation.info.trigger()
+    window.maps.info.trigger()
     assert point_at(window, 6600050, 100030) == ""
 
 
 def test_layers_can_be_moved_under_the_surfaces_and_are_remembered(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     panel.add_file(write(tmp_path / "b.gpkg", tilstand="B"))
     assert [layer.name() for layer in panel.above] == ["b", "a"]
@@ -123,7 +124,7 @@ def test_layers_can_be_moved_under_the_surfaces_and_are_remembered(window, tmp_p
 
 
 def test_a_new_order_is_drawn_and_remembered(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / "a.gpkg"))
     called = []
     panel.changed.connect(lambda: called.append(panel._list.row(item_named(panel, "a"))))
@@ -133,11 +134,11 @@ def test_a_new_order_is_drawn_and_remembered(window, tmp_path):
 
 
 def test_support_layers_are_hidden_with_one_key(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
-    assert panel.layers == [] and window.settings.panels.of(window.visualisation.background).status == "støttelag skjult"
+    assert panel.layers == [] and window.settings.panels.of(window.maps.background).status == "støttelag skjult"
     assert point_at(window, 6600050, 100030) == ""
     QTest.keyClick(window.canvas, Qt.Key.Key_L)
     assert len(panel.layers) == 1 and "A" in point_at(window, 6600050, 100030)
@@ -147,8 +148,8 @@ def test_a_sosi_file_can_be_a_support_layer(window, tmp_path):
     path = tmp_path / "gammel.sos"
     path.write_bytes(FILE.read_bytes())
     before = window.workspace.session.document
-    window.visualisation.background.add_file(path)
-    assert [layer.featureCount() for layer in window.visualisation.background.layers] == [3, 1]  # flatene og et punkt, men ikke grensene rundt flatene
+    window.maps.background.add_file(path)
+    assert [layer.featureCount() for layer in window.maps.background.layers] == [3, 1]  # flatene og et punkt, men ikke grensene rundt flatene
     text = point_at(window, 6600050, 100050)
     assert "gammel" in text and "Fulldyrka jord" in text and "Kåre" in text
     assert window.workspace.session.document is before
@@ -163,7 +164,7 @@ def test_the_user_picks_layers_when_the_file_has_several(window, tmp_path, monke
         offered.extend(sorted(part.name() for part in parts))
         return [part for part in parts if part.name() == "vern"]
 
-    panel = window.visualisation.background
+    panel = window.maps.background
     monkeypatch.setattr(panel, "choose_parts", choose)
     panel.add_file(path)
     assert offered == ["jord", "vern"] and [layer.name() for layer in panel.layers] == ["vern"]
@@ -174,7 +175,7 @@ def test_a_raster_shows_its_value_and_lies_under_the_surfaces(window, tmp_path):
     path = tmp_path / "fukt.asc"
     rows = "\n".join(" ".join(["7.5"] * 24) for _ in range(14))
     path.write_text(f"ncols 24\nnrows 14\nxllcorner 99980\nyllcorner 6599980\ncellsize 10\nNODATA_value -9999\n{rows}\n")
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(path)
     assert "oppgir ikke koordinatsystem" in window.statusBar().currentMessage()
     assert panel.above == [] and [layer.name() for layer in panel.below] == ["fukt"]
@@ -184,7 +185,7 @@ def test_a_raster_shows_its_value_and_lies_under_the_surfaces(window, tmp_path):
 
 
 def test_a_chosen_style_is_remembered_until_the_layer_is_removed(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     file = write(tmp_path / "a.gpkg")
     panel.add_file(file)
     source = panel._current()
@@ -201,7 +202,7 @@ def test_a_chosen_style_is_remembered_until_the_layer_is_removed(window, tmp_pat
 
 
 def test_missing_and_unreadable_files_are_reported(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     text = tmp_path / "notat.txt"
     text.write_text("ikke et kart")
     panel.add_file(text)
@@ -226,22 +227,22 @@ def test_layers_saved_before_support_layers_are_kept(window):
 
 
 def test_the_box_follows_the_pointer(window, tmp_path):
-    window.visualisation.background.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
+    window.maps.background.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     window.canvas.setExtent(WEST)  # da dekker laget hele kartet
     window.canvas.xyCoordinates.emit(QgsPointXY(100030, 6600050))
     QTest.qWait(200)
-    assert window.visualisation.support_box.isVisible()
-    assert window.visualisation.support_box.y() > 100
-    box = window.visualisation.support_box.geometry().center()
+    assert window.maps.support_box.isVisible()
+    assert window.maps.support_box.y() > 100
+    box = window.maps.support_box.geometry().center()
     under = window.canvas.getCoordinateTransform().toMapCoordinates(box.x(), box.y())
     point_at(window, under.y(), under.x())
-    assert window.visualisation.support_box.y() < 100
+    assert window.maps.support_box.y() < 100
     QgsApplication.sendEvent(window.canvas, QEvent(QEvent.Type.Leave))
-    assert not window.visualisation.support_box.isVisible()
+    assert not window.maps.support_box.isVisible()
 
 
 def test_support_layers_are_still_visible_when_only_the_boundaries_are_shown(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / "under.gpkg", tilstand="Under"))
     move(panel, "under", panel._list.count() - 1)
     panel.add_file(write(tmp_path / "over.gpkg", WEST, tilstand="Over"))
@@ -263,7 +264,7 @@ def click(window, n, e) -> None:
 
 
 def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     item = item_named(panel, FILE.name)
     shown = window.canvas.layers()
@@ -272,14 +273,14 @@ def test_the_open_file_is_a_layer_that_can_be_hidden(window, tmp_path):
     assert len(chosen) == 1 and window.workspace.outline.size() > 0
     item.setCheckState(Qt.CheckState.Unchecked)
     assert window.canvas.layers() == panel.layers and [layer.name() for layer in panel.layers] == ["a"]
-    assert window.settings.panels.of(window.visualisation.background).status == "filen er skjult, a" and window.visualisation.hide_file.isChecked()
+    assert window.settings.panels.of(window.maps.background).status == "filen er skjult, a" and window.maps.hide_file.isChecked()
     assert window.workspace.chosen == [] and "Filen er skjult" in window.editing.surface._hint.text()
     assert "A" in point_at(window, 6600050, 100030)  # støttelagene kan fortsatt leses
 
     window.canvas.setFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_H)
     assert item.checkState() == Qt.CheckState.Checked and window.canvas.layers() == shown
-    assert window.workspace.chosen == chosen and window.settings.panels.of(window.visualisation.background).status == "a"
+    assert window.workspace.chosen == chosen and window.settings.panels.of(window.maps.background).status == "a"
 
 
 def test_nothing_can_be_changed_while_the_file_is_hidden(window):
@@ -312,19 +313,19 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
     assert window.editing.move_tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_H)  # midt i et drag blir den stående
-    assert window.visualisation.background.file_shown and window.editing.move_tool.dragging
+    assert window.maps.background.file_shown and window.editing.move_tool.dragging
     QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
 
 
 def test_a_file_is_always_shown_when_it_is_opened(window):
-    panel = window.visualisation.background
-    window.visualisation.hide_file.trigger()
+    panel = window.maps.background
+    window.maps.hide_file.trigger()
     assert window.canvas.layers() == []
     assert window.open(FILE)
     assert panel.file_shown and window.workspace.layers.surfaces in window.canvas.layers() and window.editing.split.isEnabled()
-    window.visualisation.hide_file.trigger()
+    window.maps.hide_file.trigger()
     assert window.close_file()
-    assert item_named(panel, background.NO_FILE) and not window.visualisation.hide_file.isEnabled() and window.workflow.worklist_panel.isEnabled()
+    assert item_named(panel, background.NO_FILE) and not window.maps.hide_file.isEnabled() and window.workflow.worklist_panel.isEnabled()
     again = background.BackgroundPanel(window.canvas)
     assert again.file_shown
 
@@ -335,7 +336,7 @@ def press(window, *keys) -> None:
 
 
 def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
-    panel, key = window.visualisation.background, Qt.Key
+    panel, key = window.maps.background, Qt.Key
     panel.add_file(write(tmp_path / "a.gpkg", tilstand="A"))
     panel.add_file(write(tmp_path / "b.gpkg", tilstand="B"))
     assert [name for name, on in panel.rows if on] == ["b", "a", FILE.name]
@@ -343,10 +344,10 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     before = window.workspace.session.document
     click(window, 6600050, 100030)
     press(window, key.Key_X)
-    assert window.visualisation.layer_box.isVisible() and "<b>b</b>" in window.visualisation.layer_box.text
-    assert window.visualisation.layer_sign.isVisible() and "X-modus" in window.visualisation.layer_sign.text
+    assert window.maps.layer_box.isVisible() and "<b>b</b>" in window.maps.layer_box.text
+    assert window.maps.layer_sign.isVisible() and "X-modus" in window.maps.layer_sign.text
     press(window, key.Key_1)
-    assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window.visualisation.layer_box.text
+    assert [layer.name() for layer in panel.layers] == ["a"] and "<b>b</b>" not in window.maps.layer_box.text
     press(window, key.Key_1, key.Key_2)
     assert [layer.name() for layer in panel.layers] == ["b"]
     assert window.workspace.session.document is before  # klassen er ikke rørt
@@ -369,7 +370,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
     assert [layer.name() for layer in panel.layers] == ["a"]
 
     press(window, key.Key_Escape)
-    assert not window.visualisation.layer_box.isVisible() and window.workspace.chosen
+    assert not window.maps.layer_box.isVisible() and window.workspace.chosen
     press(window, key.Key_4)
     assert window.module_tools.opened == ["Kontroll"] and len(panel.layers) == 1  # tallene åpner modulene igjen
 
@@ -377,7 +378,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
 def test_another_key_or_a_click_ends_the_layer_keys(window):
     from qgis.PyQt.QtWidgets import QToolButton
 
-    part, key = window.visualisation, Qt.Key
+    part, key = window.maps, Qt.Key
     window.canvas.setFocus()
     click(window, 6600050, 100030)
     press(window, key.Key_X)
@@ -410,23 +411,25 @@ def test_layer_keys_are_off_when_a_file_is_opened(window):
     window.canvas.setFocus()
     press(window, Qt.Key.Key_X)
     assert window.open(FILE)
-    assert not window.visualisation.pick_layers.isChecked() and not window.visualisation.layer_box.isVisible()
-    assert window.editing.class_actions[1].isEnabled() and not window.visualisation.layer_actions[0].isEnabled()
+    assert not window.maps.pick_layers.isChecked() and not window.maps.layer_box.isVisible()
+    assert window.editing.class_actions[1].isEnabled() and not window.maps.layer_actions[0].isEnabled()
 
 
 def test_the_list_shows_the_numbers(window):
     from qgis.PyQt.QtWidgets import QStyleOptionViewItem
 
-    rows, option = window.visualisation.background._list, QStyleOptionViewItem()
+    rows, option = window.maps.background._list, QStyleOptionViewItem()
     rows.itemDelegate().initStyleOption(option, rows.model().index(0, 0))
     assert option.text == f"1  {FILE.name}"
 
 
 def test_ctrl_and_a_number_shows_and_hides_the_views(window, monkeypatch):
-    module = window.visualisation
-    actions = module.aerial_action, module.compare_action, module.relief_action, module.services_action, module.street_action
-    assert [action.shortcut().toString() for action in actions] == ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5"]
-    assert [key.toString() for key in module.compare_action.shortcuts()] == ["Ctrl+2", "W"]
+    module = window.maps
+    views = window.visualisation
+    actions = module.aerial_action, views.compare_action, views.relief_action, module.services_action, views.street_action
+    actions += tuple(action for action, _ in module.relief_maps)
+    assert [action.shortcut().toString() for action in actions] == [f"Ctrl+{number}" for number in range(1, 8)]
+    assert [key.toString() for key in views.compare_action.shortcuts()] == ["Ctrl+2", "W"]
     panel, opened = module.background, []
     monkeypatch.setattr(panel, "choose", lambda: opened.append(True))
 
@@ -454,9 +457,39 @@ def test_ctrl_and_a_number_shows_and_hides_the_views(window, monkeypatch):
     monkeypatch.setattr(panel, "log_in", lambda: False)
     monkeypatch.setattr(type(panel.login), "known", property(lambda _: False))
     module.aerial_action.trigger()
-    assert not module.aerial_action.isChecked() and not panel.aerial_on
+    assert not module.aerial_action.isChecked() and not panel.is_on(background.NIB)
     monkeypatch.setattr(type(panel.login), "known", property(lambda _: True))
     module.aerial_action.trigger()
-    assert module.aerial_action.isChecked() and panel.aerial_on
+    assert module.aerial_action.isChecked() and panel.is_on(background.NIB)
     module.aerial_action.trigger()
-    assert not module.aerial_action.isChecked() and not panel.aerial_on
+    assert not module.aerial_action.isChecked() and not panel.is_on(background.NIB)
+
+
+def test_a_height_model_that_is_turned_on_lies_on_top_of_the_aerial_picture(window, monkeypatch):
+    module, panel = window.maps, window.maps.background
+    monkeypatch.setattr(panel, "_read", lambda source: (QgsVectorLayer("Point?crs=EPSG:25833", source.name, "memory"), ""))
+    monkeypatch.setattr(type(panel.login), "known", property(lambda _: True))
+    (terrain_action, terrain), (surface_action, surface) = module.relief_maps
+
+    module.aerial_action.trigger()
+    terrain_action.trigger()
+    assert module.aerial_action.isChecked() and terrain_action.isChecked()
+    assert panel.names == [terrain.name, "Norge i bilder"]
+    surface_action.trigger()
+    assert panel.names == [surface.name, terrain.name, "Norge i bilder"]
+
+    # Flybildet som slås av og på igjen, legges øverst.
+    module.aerial_action.trigger()
+    module.aerial_action.trigger()
+    assert panel.names == ["Norge i bilder", surface.name, terrain.name]
+    terrain_action.trigger()
+    assert not terrain_action.isChecked() and panel.names == ["Norge i bilder", surface.name]
+
+
+@pytest.mark.parametrize(
+    "system, zone", [("EPSG:25832", "25832"), ("EPSG:25833", "25833"), ("EPSG:25834", "25833"), ("EPSG:25835", "25835")]
+)
+def test_the_hillshade_comes_from_the_open_service_for_the_zone(system, zone):
+    query = dict(parse_qsl(background.relief_uri("dom", system)))
+    assert query["crs"] == system and query["layers"] == f"NHM_DOM_{zone}:skyggerelieff"
+    assert query["url"] == f"https://wms.geonorge.no/skwms1/wms.hoyde-dom-nhm-{zone}"

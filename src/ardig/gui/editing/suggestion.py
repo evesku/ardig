@@ -126,7 +126,7 @@ class Suggestion(QObject):
             return
         style = self._habits.near(tail[-1])
         line, color = ahead(picture, tail, style), COLOR
-        if not line and self._model is not None:
+        if not line and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
                 self._look(source, picture, tail[-1])
@@ -157,7 +157,7 @@ class Suggestion(QObject):
         picture = self._picture(source, end)
         if picture is None:
             self._fetch(layer, source, end)
-        elif self._model is not None and self._seen(source, end) is None:
+        elif self._model is not None and not picture.relief and self._seen(source, end) is None:
             self._look(source, picture, end)
 
     def _seen(self, source: tuple, place: tuple[float, float]) -> tuple | None:
@@ -201,7 +201,8 @@ class Suggestion(QObject):
         settings = edge_picture.settings(self._canvas, layer, left, place[1] - around, place[0] + around, top)
         job = QgsMapRendererParallelJob(settings)
         self._running[job] = source, place
-        job.finished.connect(partial(self._arrived, job, left, top))
+        relief = bool(layer.customProperty(edge_picture.RELIEF_PROPERTY))
+        job.finished.connect(partial(self._arrived, job, left, top, relief))
         job.start()
 
     def take(self) -> None:
@@ -221,11 +222,11 @@ class Suggestion(QObject):
         self._pictures.clear()
         self._canvas.scene().removeItem(self._band)
 
-    def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float) -> None:
+    def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float, relief: bool) -> None:
         # Holdes til den er ferdig. En jobb som slippes mens den tegner, tar med seg programmet.
         source, place = self._running.pop(job)
         job.deleteLater()
-        picture = edge_picture.picture(job.renderedImage(), left, top, holes=True)
+        picture = edge_picture.picture(job.renderedImage(), left, top, holes=True, relief=relief)
         if picture is not None:
             self._pictures = [(source, picture), *self._pictures][:KEPT]
         elif self._tail and max(abs(a - b) for a, b in zip(self._tail[-1], place)) <= SPARE:

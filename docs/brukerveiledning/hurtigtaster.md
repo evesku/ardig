@@ -94,6 +94,8 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | 3D | Ctrl+3 |
 | WMS/WMTS | Ctrl+4 |
 | Street View | Ctrl+5 eller Æ |
+| Terrengmodell (DTM) | Ctrl+6 |
+| Overflatemodell (DOM) | Ctrl+7 |
 | Støttelag under pekeren | I |
 | Slå kartlag av og på med tall | X |
 | Skjul filen | H |
@@ -103,6 +105,6 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 
 | Funksjon | Tast |
 | --- | --- |
-| Åpne og lukke modulene | 1 til 8 |
+| Åpne og lukke modulene | 1 til 9 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |

@@ -8,7 +8,11 @@ from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtGui import QColor, QImage
 
-from ..edges import RESOLUTION, Picture
+from ..edges import RESOLUTION, Picture, textured
+
+
+RELIEF_PROPERTY = "ardig/relieff"
+"""Merker et kartlag som skyggerelieff, så forslagene ser på mønsteret i det og ikke bare gråtonen."""
 
 
 def background(canvas: QgsMapCanvas) -> QgsRasterLayer | None:
@@ -41,7 +45,7 @@ def settings(canvas: QgsMapCanvas, layer: QgsRasterLayer, left: float, bottom: f
     return result
 
 
-def picture(image: QImage, left: float, top: float, holes: bool = False) -> Picture | None:
+def picture(image: QImage, left: float, top: float, holes: bool = False, relief: bool = False) -> Picture | None:
     """Bildet som tall, eller None når kartet mangler bilder i noe av det.
 
     Med ``holes`` kan noe mangle, bare ikke i midten. Da er den fjerde fargen 0 der.
@@ -53,6 +57,8 @@ def picture(image: QImage, left: float, top: float, holes: bool = False) -> Pict
     pixels = np.frombuffer(data, np.uint8).reshape(shape)[:, : image.width()].copy()
     if (pixels[..., 3] == 0).any():
         if holes and pixels[pixels.shape[0] // 2, pixels.shape[1] // 2, 3]:
-            return Picture(pixels, left, top, RESOLUTION)
+            result = Picture(pixels, left, top, RESOLUTION)
+            return textured(result) if relief else result
         return None
-    return Picture(pixels[..., :3], left, top, RESOLUTION)
+    result = Picture(pixels[..., :3], left, top, RESOLUTION)
+    return textured(result) if relief else result

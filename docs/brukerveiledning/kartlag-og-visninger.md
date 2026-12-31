@@ -1,6 +1,6 @@
 # Kartlag og visninger
 
-Flybilder, egne lag, Street View og 3D.
+Flybilder, høydemodeller, egne lag, Street View og 3D. Flybildet, høydemodellene og lagene hører til modulen «Kartlag» (**9**). «Sammenlign», 3D og Street View hører til «Visualisering».
 
 ## Visningene og tastene deres
 
@@ -13,11 +13,14 @@ Visningene har hver sin tast på Ctrl og et tall:
 | **Ctrl+3** | Kartet i 3D |
 | **Ctrl+4** | Kartene du har lagt til med «WMS/WMTS …». Er det ingen, åpnes dialogen |
 | **Ctrl+5** (eller Æ) | Street View på stedet under pekeren |
+| **Ctrl+6** | Skyggerelieff av terrengmodellen (DTM) i kartet |
+| **Ctrl+7** | Skyggerelieff av overflatemodellen (DOM) i kartet |
 
 ## Kartlag
 
 Under «Kartlag» kan du slå på flybilder fra Norge i bilder, og legge til egne lag å støtte deg til: datasett fra filer med «Legg til fil …», og kart fra andre tjenester med «WMS/WMTS …». Lagene er bare til å se på, og ARDig endrer dem aldri. SOSI-filen du redigerer, må oppgi EUREF89 UTM som koordinatsystem.
 
+- **Høydemodeller:** «Terrengmodell (DTM)» og «Overflatemodell (DOM)» står alltid i listen. De viser skyggerelieff fra den nasjonale høydemodellen til Kartverket, som er åpen og ikke krever innlogging. Terrengmodellen er bakken, så veier, grøfter og bekkefar kommer fram også under skog. Overflatemodellen har også trær og bygninger. Slår du på en av dem eller flybildet med knappen eller tasten, legges det over de andre to. Kartverket kan si nei en kort stund hvis det hentes svært mange bilder på kort tid.
 - **Filer:** GeoPackage, Shape, GeoJSON, GML, SOSI, GeoTIFF og andre formater QGIS kan lese. Har filen flere lag, velger du hvilke du vil ha. Lagene flyttes til koordinatsystemet i SOSI-filen din. Buer i SOSI-filer vises ikke.
 - **Filen du jobber i** står i listen med filnavnet. Fjern haken, eller trykk **H**, for å skjule alt som er tegnet fra den. Mens den er skjult, kan du flytte kartet og se på de andre lagene, men ikke velge, endre eller godkjenne noe. Den vises alltid når du åpner en fil. Vil du bare ha bort fargene, bruker du «Bare grenser» (B).
 - **Velge digitaliseringsfil:** Har du flere SOSI-filer i listen, velger du den du vil jobbe i, og trykker «Bruk som digitaliseringsfil». Filen du jobbet i, blir støttelag på plassen til den andre, og kartet blir stående der du er. Er det endringer som ikke er lagret, spør ARDig først. Bytter du tilbake til en fil ARDig har lagret siden du startet programmet, skriver Ctrl+S rett til den igjen. Andre formater enn SOSI kan bare være støttelag.

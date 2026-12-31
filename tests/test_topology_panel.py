@@ -143,9 +143,9 @@ def test_from_faults_to_surfaces(window, panel):
 
 def test_hidden_file_cannot_be_repaired_and_has_no_marks(window, panel):
     press(window, Qt.Key.Key_J)
-    window.visualisation.hide_file.trigger()
+    window.maps.hide_file.trigger()
     assert not window.topology.fix_fault.isEnabled() and not panel._rings.isVisible()
-    window.visualisation.hide_file.trigger()
+    window.maps.hide_file.trigger()
     assert window.topology.fix_fault.isEnabled() and panel._rings.isVisible()
 
 
