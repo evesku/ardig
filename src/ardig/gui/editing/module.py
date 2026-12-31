@@ -135,6 +135,28 @@ class Editing(Module):
         redo = QKeySequence(QKeySequence.StandardKey.Redo).toString()  # Ctrl+Y på Windows
         self.undo_action = add("Angre", self.undo, icon="undo", key="angre", default="Ctrl+Z")
         self.redo_action = add("Gjør om", self.redo, icon="redo", key="gjor_om", default=redo)
+        self.suggest = add(
+            "Foreslå videre (beta)",
+            self._suggest_changed,
+            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. «Godta forslag» godtar",
+            icon="next",
+            key="forslag",
+            checkable=True,
+            checked=QgsSettings().value(SUGGEST, True, type=bool),
+        )
+        self.model = PatternModel(self)
+        self.model.fetched.connect(self._model_fetched)
+        self.model.failed.connect(self._model_failed)
+        wanted = QgsSettings().value(MODEL, False, type=bool)
+        self.use_model = add(
+            "Bildemodell i forslagene (beta)",
+            self._model_changed,
+            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag. Forslagene fra den er oransje",
+            key="bildemodell",
+            default="Shift+G",
+            checkable=True,
+            checked=wanted and self.model.present and patterns_available(),
+        )
         self.split = add(
             "Del flate",
             self._split_changed,
@@ -212,16 +234,6 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
-        self.suggest = add(
-            "Foreslå videre (beta)",
-            self._suggest_changed,
-            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. «Godta forslag» godtar",
-            icon="next",
-            key="forslag",
-            group=ANY,
-            checkable=True,
-            checked=QgsSettings().value(SUGGEST, True, type=bool),
-        )
         self.take = add(
             "Godta forslag",
             self._take_suggestion,
@@ -233,20 +245,6 @@ class Editing(Module):
             group=ANY,
         )
         self.take.setEnabled(False)
-        self.model = PatternModel(self)
-        self.model.fetched.connect(self._model_fetched)
-        self.model.failed.connect(self._model_failed)
-        wanted = QgsSettings().value(MODEL, False, type=bool)
-        self.use_model = add(
-            "Bildemodell i forslagene (beta)",
-            self._model_changed,
-            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag. Forslagene fra den er oransje",
-            key="bildemodell",
-            group=ANY,
-            default="Shift+G",
-            checkable=True,
-            checked=wanted and self.model.present and patterns_available(),
-        )
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -299,8 +297,7 @@ class Editing(Module):
             default="Ctrl+V",
             repeats=False,
         )
-        # Valget ligger under pilen på «Ny grense», men gjelder alle tegneverktøyene.
-        self._set_options(self.boundary, self.suggest, self.use_model)
+        self._set_options(self.suggest, self.use_model)
         self.drawing_actions = (
             self.split,
             self.merge,

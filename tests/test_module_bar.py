@@ -106,6 +106,10 @@ def test_a_click_opens_and_closes_the_tools_above_the_map(window, application):
     under_arrow = {action for function in window.editing.functions for action in function.options}
     listed = [f.action for f in window.editing.functions if f.listed and f.action not in under_arrow]
     assert [tool.defaultAction() for tool in row.buttons] == listed
+    editing = window.editing
+    # Bryteren for forslag står øverst, med bildemodellen under pilen.
+    assert listed[:3] == [editing.undo_action, editing.redo_action, editing.suggest]
+    assert row.buttons[2].menu().actions() == [editing.use_model]
     split = next(tool for tool in row.buttons if tool.defaultAction() is window.editing.split)
     QTest.mouseClick(split, Qt.MouseButton.LeftButton)
     assert window.canvas.mapTool() is window.editing.split_tool and button.property("active")
