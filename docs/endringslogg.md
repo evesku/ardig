@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 31.12.2026
 
+- Slå «Foreslå videre» (beta) av og på med en egen knapp øverst i «Redigering», med bildemodellen under pilen
 - Fjern ett punkt på en grense med «Fjern punkt» (Shift+N)
 - Del verktøylinjen til «Redigering» i «Alle filer», «Krever flater» og «Uten flater», og skjul det som ikke gjelder filen
 - Ikke gjenta et forslag til videre grenseføring (beta) som du nettopp klikket i stedet for å godta
