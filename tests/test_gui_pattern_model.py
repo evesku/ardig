@@ -49,14 +49,14 @@ def test_it_is_off_from_the_start(window):
 
 
 def test_the_model_is_used_only_where_the_colors_give_nothing(window, model, drawing, application, without_colors):  # noqa: F811
-    from ardig.gui.editing.suggestion import MODEL_COLOR
+    from ardig.gui.editing.suggestion import COLOR
 
     drawing.propose()
     assert not drawing._suggestion.points
     window.editing.use_model.trigger()
     assert wait(application, lambda: drawing._suggestion.points)
     assert all(abs(point.x() - 100150) < 2.5 for point in drawing._suggestion.points)
-    assert drawing._suggestion._band.strokeColor() == MODEL_COLOR
+    assert drawing._suggestion._band.strokeColor() == COLOR
     window.editing.use_model.trigger()
     assert not drawing._suggestion.points
 
