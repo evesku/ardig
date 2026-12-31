@@ -16,16 +16,16 @@ def other(window, tmp_path):
     """En annen SOSI-fil, som er støttelag og valgt i listen."""
     path = tmp_path / "nabo.sos"
     path.write_bytes(FILE.read_bytes())
-    window.visualisation.background.add_file(path)
+    window.maps.background.add_file(path)
     return path
 
 
 def names(window) -> list[str]:
-    return [name for name, _ in window.visualisation.background.rows]
+    return [name for name, _ in window.maps.background.rows]
 
 
 def press(window) -> None:
-    QTest.mouseClick(window.visualisation.background._digitise, Qt.MouseButton.LeftButton)
+    QTest.mouseClick(window.maps.background._digitise, Qt.MouseButton.LeftButton)
 
 
 def edit(window, east=100080) -> None:
@@ -44,9 +44,9 @@ def test_the_chosen_file_and_the_open_one_change_places(window, other):
     press(window)
     assert window.workspace.session.path == other
     assert names(window)[:2] == ["to_flater", "nabo.sos"]
-    assert [layer.name() for layer in window.visualisation.background.above] == ["to_flater"] * 2
+    assert [layer.name() for layer in window.maps.background.above] == ["to_flater"] * 2
     assert window.canvas.extent() == extent
-    assert window.visualisation.background._style.isEnabled()  # filen som ble byttet ut, er valgt i listen
+    assert window.maps.background._style.isEnabled()  # filen som ble byttet ut, er valgt i listen
     assert window.files.label.text() == "nabo.sos"
     assert "Digitaliserer i nabo.sos" in window.statusBar().currentMessage()
     press(window)
@@ -54,7 +54,7 @@ def test_the_chosen_file_and_the_open_one_change_places(window, other):
 
 
 def test_only_sosi_files_can_be_chosen(window, other):
-    panel = window.visualisation.background
+    panel = window.maps.background
     assert panel._digitise.isEnabled()
     for name in ("to_flater.sos", "Norge i bilder"):
         (item,) = panel._list.findItems(name, Qt.MatchFlag.MatchExactly)
@@ -120,7 +120,7 @@ def test_nothing_happens_when_the_file_cannot_be_read(window, other, monkeypatch
 
 
 def test_the_open_file_cannot_be_exchanged_with_itself(window, tmp_path):
-    window.visualisation.background.add_file(FILE)
+    window.maps.background.add_file(FILE)
     session = window.workspace.session
     press(window)
     assert window.workspace.session is session

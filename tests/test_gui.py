@@ -1489,7 +1489,7 @@ def test_the_tab_follows_what_the_user_does(window, farm):
 
 def test_settings_are_one_line_that_shows_what_applies(window):
     registration = window.editing.registration_fold
-    assert (registration.summary, window.settings.panels.of(window.visualisation.background).status) == ("av", "ingen")
+    assert (registration.summary, window.settings.panels.of(window.maps.background).status) == ("av", "ingen")
     window.editing.use_photo_date(date(2024, 5, 15))
     assert registration.summary == "fotodato 15.05.2024" and not window.editing.registration.isVisible()
     registration.header.click()
@@ -1740,7 +1740,7 @@ def add_tiles(panel, server):
 
 
 def test_tiles_lie_under_the_surfaces(window, server):
-    panel = window.visualisation.background
+    panel = window.maps.background
     assert panel.layers == [] and window.workspace.layers.surfaces.opacity() == 1
     add_tiles(panel, server)
     assert message(window) == "Viser Gråtonekart"
@@ -1760,18 +1760,19 @@ def test_tiles_lie_under_the_surfaces(window, server):
 
 def test_the_old_kartverket_maps_are_gone_from_a_saved_list(window):
     settings, old = QgsSettings(), ["Kartverket, gråtone", "Kartverket, farger"]
-    assert window.visualisation.background._list.count() == 2  # Filen og Norge i bilder.
+    assert window.maps.background._list.count() == 4  # Filen, de to høydemodellene og Norge i bilder.
     settings.setValue(background.SOURCES, json.dumps([["Mitt kart", "url=mitt", "wms", ""], ["Eldre", "url=eldre"]]))
     settings.setValue(background.VISIBLE, json.dumps([old[1], "url=mitt"]))
     settings.setValue(background.ORDER, json.dumps(["url=mitt", old[0], "Flatene i filen", old[1], "Norge i bilder", "url=eldre"]))
     panel = background.BackgroundPanel(window.canvas)
     assert [(source.name, on) for source, on in panel._sources()] == [
-        ("Mitt kart", True), ("Flatene i filen", True), ("Norge i bilder", False), ("Eldre", False)
+        ("Mitt kart", True), ("Flatene i filen", True), ("Terrengmodell (DTM)", False), ("Overflatemodell (DOM)", False),
+        ("Norge i bilder", False), ("Eldre", False)
     ]
 
 
 def test_only_the_boundaries_are_left_with_one_key(window, server):
-    add_tiles(window.visualisation.background, server)
+    add_tiles(window.maps.background, server)
     inside, boundary = (6600080, 100030), (6600000, 100030)
     assert color_at(window, *inside) != WMTS_COLOR
     before = [layer.id() for layer in window.canvas.layers()]
@@ -1810,7 +1811,7 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
     settings = QgsSettings()
     for key in ("qgis/connections-wms/Test/url", "connections/ows/items/wms/connections/items/Test/url"):
         settings.setValue(key, f"{server}/wms?")  # QGIS 3.34, og nyere
-    panel = window.visualisation.background
+    panel = window.maps.background
     panel.choose()
     dialog = panel.dialog
     dialog.findChild(QComboBox, "cmbConnections").setCurrentText("Test")
@@ -1833,15 +1834,15 @@ def test_wms_is_added_from_the_dialog_in_qgis(window, server):
 
 
 def test_a_service_that_fails_is_reported(window, server):
-    window.visualisation.background.add("Borte", f"crs=EPSG:25833&format=image/png&layers=x&styles=&url={server}/borte")
+    window.maps.background.add("Borte", f"crs=EPSG:25833&format=image/png&layers=x&styles=&url={server}/borte")
     assert message(window).startswith("Borte kunne ikke hentes. ")
-    assert window.visualisation.background.layers == []
+    assert window.maps.background.layers == []
     move_point(window, (6600060, 100099), (6600060, 100080))
     assert window.workspace.session.can_undo
 
 
 def test_images_that_fail_are_reported(window, server):
-    window.visualisation.background.add("Tom", f"crs=EPSG:25833&format=image/png&layers=gronn&styles=feil&url={server}/wms")
+    window.maps.background.add("Tom", f"crs=EPSG:25833&format=image/png&layers=gronn&styles=feil&url={server}/wms")
     window.canvas.refresh()
     window.canvas.waitWhileRendering()
     QTest.qWait(300)
@@ -1953,7 +1954,7 @@ def test_background_needs_a_known_coordinate_system(window, tmp_path):
     path.write_bytes(FILE.read_bytes().replace(b"KOORDSYS 23", b"KOORDSYS 99"))
     assert window.open(path)
     assert "Kartlag krever" in message(window)
-    assert not window.visualisation.background._add.isEnabled()
+    assert not window.maps.background._add.isEnabled()
 
 
 def test_starts_from_an_unpacked_folder(tmp_path):
@@ -1990,7 +1991,7 @@ def test_boundary_follows_the_edge_in_the_visible_map(window, server):
     draw(window, (6600000, 100100), (6600050, 100106))
     assert "Slå på et flybilde" in shown_in(form)
     QTest.keyClick(window.canvas, Qt.Key.Key_Backspace)
-    window.visualisation.background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    window.maps.background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
     # Et klikk nær den gamle grensen skal ikke bli trukket til den.
     draw(window, (6600050, 100106), (6600100, 100100))
     pick = window.settings.extensions._pick
@@ -2013,7 +2014,7 @@ def test_boundary_follows_the_edge_in_the_visible_map(window, server):
 
 def test_a_line_that_is_refused_can_be_continued(window, server):
     assert window.settings.add_extension(EDGE)
-    window.visualisation.background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
+    window.maps.background.add("Skille", f"crs=EPSG:25833&format=image/png&layers=kant&styles=&url={server}/wms")
     form = extension(window, "følg-kant")
     draw(window, (6600000, 100100), (6600050, 100106))
     right_click(window)

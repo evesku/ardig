@@ -34,7 +34,7 @@ def drawing(window, application, tmp_path):
     for band, (dark, light) in enumerate(zip((40, 60, 30), (190, 180, 120))):
         image.GetRasterBand(band + 1).WriteArray(np.tile(np.where(west, dark, light).astype(np.uint8), (rows, 1)))
     image = None
-    window.visualisation.background.add_file(tmp_path / "bilde.tif")
+    window.maps.background.add_file(tmp_path / "bilde.tif")
     window.canvas.setExtent(QgsRectangle(100050, 6599990, 100250, 6600110))
     editing = window.editing
     assert editing.suggest.isChecked()  # På fra start.

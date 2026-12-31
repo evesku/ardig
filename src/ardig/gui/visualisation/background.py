@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlencode
 
 from qgis.core import (
     Qgis,
@@ -39,6 +40,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ..common import FittedList
+from ..edge_picture import RELIEF_PROPERTY
 from .nib import MINUTES, LoginDialog, LoginRejected, NibError, NibLogin
 from .support import COLORS, FILTER, Found, LoadError, Support, Words, load, style_file
 
@@ -68,6 +70,13 @@ class Source:
 NIB = Source("Norge i bilder")
 SURFACES = Source("Flatene i filen", provider="")
 """Filen som er åpen. I listen står den med filnavnet. Lag over den tegnes oppå flatene, men under grensene."""
+TERRAIN = Source("Terrengmodell (DTM)")
+SURFACE_MODEL = Source("Overflatemodell (DOM)")
+RELIEF = {TERRAIN: "dtm", SURFACE_MODEL: "dom"}
+"""Skyggerelieff fra den nasjonale høydemodellen til Kartverket, som er åpen og uten innlogging."""
+BASES = (NIB, *RELIEF)
+"""Lagene som dekker hele kartet. Det som slås på med knapp eller tast, legges øverst av dem."""
+RELIEF_URL = "https://wms.geonorge.no/skwms1/wms.hoyde"
 KEYS = 9
 """Antall lag som kan slås av og på med talltastene."""
 NO_FILE = "Ingen fil er åpen"
@@ -133,7 +142,7 @@ class BackgroundPanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(8)  # Panelet skal få plass uten å rulles, også med alle lagene i listen.
         layout.addWidget(self._list)
         layout.addWidget(self._digitise)
         for widgets in ((self._add_file, self._add), (self._style, self._remove, self._geoid)):
@@ -153,8 +162,12 @@ class BackgroundPanel(QWidget):
         # Før støttelagene kom, var bare navnet og kilden lagret.
         added = [Source(name, uri, *rest) for name, uri, *rest in _load(settings.value(SOURCES, "[]"))]
         order = {key: number for number, key in enumerate(_load(settings.value(ORDER, "[]")))}
-        sources = [SURFACES, NIB, *added]
-        for source in sorted(sources, key=lambda source: order.get(source.key, len(order))):
+        sources = [SURFACES, NIB, *added, *(source for source in RELIEF if source.key in order)]
+        sources.sort(key=lambda source: order.get(source.key, len(order)))
+        # En modell som ikke har vært i listen før, legges øverst av kartene bak filen.
+        at = sources.index(SURFACES) + 1
+        sources[at:at] = [source for source in RELIEF if source.key not in order]
+        for source in sources:
             self._insert(self._list.count(), source, source.key in visible or not source.from_file and source.name in visible)
         self._list.itemChanged.connect(self._toggled)
         self._list.currentRowChanged.connect(self._refresh)
@@ -204,14 +217,24 @@ class BackgroundPanel(QWidget):
             item.setCheckState(Qt.CheckState.Unchecked if on else Qt.CheckState.Checked)
         return True
 
-    @property
-    def aerial_on(self) -> bool:
-        """Om flybildet fra Norge i bilder er slått på."""
-        return any(on and source == NIB for source, on in self._sources())
+    def is_on(self, source: Source) -> bool:
+        """Om laget er slått på."""
+        return any(on and other == source for other, on in self._sources())
 
-    def toggle_aerial(self) -> None:
-        if self._ready():
-            self.toggle([source for source, _ in self._sources()].index(NIB))
+    def toggle_base(self, source: Source) -> None:
+        """Slå flybildet eller en høydemodell av eller på. Slås det på, legges det over de andre to."""
+        if not self._ready():
+            return
+        sources = [other for other, _ in self._sources()]
+        row = sources.index(source)
+        if not self.is_on(source):
+            top = min(sources.index(other) for other in BASES)
+            if top < row:
+                self._list.blockSignals(True)
+                self._list.insertItem(top, self._list.takeItem(row))
+                self._list.blockSignals(False)
+                row = top
+        self.toggle(row)
 
     @property
     def services_on(self) -> bool:
@@ -544,10 +567,17 @@ class BackgroundPanel(QWidget):
         if source.from_file:
             support = load(source.uri, source.name, source.provider, source.color, self._system)
             return support, support.note
-        uri = self.login.uri_for(self._system) if source == NIB else source.uri
+        if source == NIB:
+            uri = self.login.uri_for(self._system)
+        elif source in RELIEF:
+            uri = relief_uri(RELIEF[source], self._system.authid())
+        else:
+            uri = source.uri
         layer = QgsRasterLayer(uri, source.name, "wms")
         if not layer.isValid():
             raise LoadError(layer.error().summary() or "Tjenesten svarte ikke")
+        if source in RELIEF:
+            layer.setCustomProperty(RELIEF_PROPERTY, True)
         return layer, ""
 
     def _set_opacity(self, source: Source) -> None:
@@ -647,6 +677,21 @@ def _load(text: str) -> list:
         return json.loads(text)
     except ValueError:
         return []
+
+
+def relief_uri(model: str, system: str) -> str:
+    """Kilden til skyggerelieffet, slik QGIS skriver den. ``model`` er ``dtm`` eller ``dom``."""
+    # Tjenesten for sone 33 dekker hele landet, også i koordinatsystemene uten egen tjeneste.
+    zone = {"EPSG:25832": "25832", "EPSG:25835": "25835"}.get(system, "25833")
+    return urlencode(
+        {
+            "crs": system,
+            "format": "image/png",
+            "layers": f"NHM_{model.upper()}_{zone}:skyggerelieff",
+            "styles": "default",
+            "url": f"{RELIEF_URL}-{model}-nhm-{zone}",
+        }
+    )
 
 
 def _own(source: Source) -> bool:

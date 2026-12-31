@@ -40,6 +40,7 @@ from .vertices import VertexFinder
 from .topology.module import Topology
 from .view.layers import DocumentLayers, reference_system
 from .view.module import View
+from .visualisation.background_module import Maps
 from .visualisation.module import Visualisation
 from .workflow.module import Workflow
 from .workspace import Workspace
@@ -98,7 +99,8 @@ class Window(QMainWindow):
         self.control = Control(self.workspace, self)
         self.workflow = Workflow(self.workspace, self)
         self.view = View(self.workspace, theme, self)
-        self.visualisation = Visualisation(self.workspace, registry, self)
+        self.maps = Maps(self.workspace, registry, self)
+        self.visualisation = Visualisation(self.workspace, self.maps, self)
         self.settings = Settings(self.workspace, registry, self)
         self.modules: tuple[Module, ...] = (
             self.files,
@@ -109,6 +111,7 @@ class Window(QMainWindow):
             self.view,
             self.visualisation,
             self.settings,
+            self.maps,
         )
         """I rekkefølgen de står i raden til venstre. Hver av dem får vite om en endring etter dem foran."""
         # Disse viser noe fra en annen modul.
@@ -117,7 +120,7 @@ class Window(QMainWindow):
         self.editing.properties.add_form(self.settings.extensions.form)
         self.settings.extensions.opened.connect(self.editing.properties.show_form)
         self.settings.extensions.close()
-        self.visualisation.background.file_chosen.connect(self.digitise)
+        self.maps.background.file_chosen.connect(self.digitise)
 
         self.module_tools = ModuleTools(self.modules)
         self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page, self.module_tools)
@@ -215,7 +218,7 @@ class Window(QMainWindow):
         if not found:
             return False
         before = self.files.path
-        self.visualisation.background.swap_file(path, before)
+        self.maps.background.swap_file(path, before)
         self._show_document(*found, stay=True)
         self.files.resume()
         self.statusBar().showMessage(f"Digitaliserer i {path.name}. {before.name} er støttelag")
@@ -311,7 +314,7 @@ class Window(QMainWindow):
 
     def _show_layers(self) -> None:
         """Legg kartlagene fra modulene i rekkefølge."""
-        layers, background = self.workspace.layers, self.visualisation.background
+        layers, background = self.workspace.layers, self.maps.background
         if not layers:
             return
         if self.workspace.hidden:

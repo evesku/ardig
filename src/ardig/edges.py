@@ -122,6 +122,10 @@ TOUCH = 0.5
 """Går de ved siden av hverandre og er nærmere enn dette, i meter, er forslaget på feil grense."""
 APART = 1.0
 """Avstanden mellom stedene et punkt kan settes på, i meter."""
+CONTRAST = 2.0
+"""Så mye forsterkes gråtonene i et skyggerelieff, som ellers er for like til at kanten synes."""
+GRAIN = ((0.8, 10.0), (2.4, 8.0))
+"""Hvor langt rundt hver piksel ujevnheten i et skyggerelieff måles, i meter, og hvor mye den forsterkes."""
 
 
 class Picture(NamedTuple):
@@ -132,6 +136,8 @@ class Picture(NamedTuple):
     left: float
     top: float
     resolution: float
+    relief: bool = False
+    """Om fargene er gråtone og ujevnhet i et skyggerelieff, se ``textured``."""
 
     def sample(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """Fargene på stedene. Utenfor bildet brukes den nærmeste pikselen."""
@@ -151,6 +157,31 @@ class Picture(NamedTuple):
         return (
             margin <= x <= columns * self.resolution - margin and margin <= y <= rows * self.resolution - margin
         )
+
+
+def textured(picture: Picture) -> Picture:
+    """Et skyggerelieff med mønsteret som farger: gråtonen, og ujevnheten tett rundt og litt lenger ut.
+
+    Skog, åker og vei har ofte samme gråtone i et skyggerelieff, men ikke like jevn overflate.
+    """
+    gray = picture.pixels[..., 0].astype(np.float64)
+    colors = [(gray - gray.mean()) * CONTRAST + 128]
+    for reach, gain in GRAIN:
+        half = max(round(reach / picture.resolution), 1)
+        mean = _around_mean(gray, half)
+        colors.append(np.sqrt(np.maximum(_around_mean(gray**2, half) - mean**2, 0)) * gain)
+    pixels = np.clip(np.stack(colors, axis=-1), 0, 255).astype(np.uint8)
+    if picture.pixels.shape[2] == 4:  # Det som mangler i bildet.
+        pixels = np.concatenate([pixels, picture.pixels[..., 3:]], axis=-1)
+    return picture._replace(pixels=pixels, relief=True)
+
+
+def _around_mean(values: np.ndarray, half: int) -> np.ndarray:
+    """Gjennomsnittet i en firkant rundt hver piksel."""
+    width = 2 * half + 1
+    padded = np.pad(values, ((half + 1, half), (half + 1, half)), mode="edge")
+    total = padded.cumsum(axis=0).cumsum(axis=1)
+    return (total[width:, width:] - total[:-width, width:] - total[width:, :-width] + total[:-width, :-width]) / width**2
 
 
 def blend(values: np.ndarray, column: np.ndarray, row: np.ndarray) -> np.ndarray:
@@ -253,7 +284,7 @@ def ahead(
         return []
     likeness, aside, behind, strength = edge
     doubtful = DOUBTFUL if traits is None else DOUBTFUL_TRAITS
-    follow = _follow if traits is None else _onwards
+    follow = _follow if traits is None and not picture.relief else _onwards
     path, paid = follow(picture, likeness, tail, aside, behind, doubtful)
     count, bend = _sure(paid), None
     if (count + 1) * RESOLUTION <= SHORTEST:
@@ -527,7 +558,7 @@ def _around(
     places = origin + beyond[..., None] * forward + along[..., None] * side
     outside = tail - side * across[..., None]
     past, usual = (likeness.picture.sample(at[..., 0], at[..., 1]).mean(axis=(0, 1)) for at in (places, outside))
-    if (past - usual)[2] - (past - usual)[0] > SHADE:
+    if not likeness.picture.relief and (past - usual)[2] - (past - usual)[0] > SHADE:
         return None
     # Til slutt flyttes svingen dit kanten er, som langs etappene.
     count = (len(x) // STRIDE) * STRIDE

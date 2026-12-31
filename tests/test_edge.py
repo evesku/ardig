@@ -6,7 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from ardig.edges import ahead, until_boundary  # noqa: E402
+from ardig.edges import ahead, textured, until_boundary  # noqa: E402
 
 from ardig.habits import Style  # noqa: E402
 from ardig.extensions import load_registry  # noqa: E402
@@ -271,3 +271,24 @@ def test_a_suggestion_the_same_way_as_a_refused_one_is_a_repeat():
     assert repeats([(5.0, 0.5), (45.0, 0.5)], refused)
     assert not repeats([(5.0, 0.5), (8.0, 10.0), (8.0, 40.0)], refused)
     assert not repeats([(5.0, 5.0), (45.0, 5.0)], refused)
+
+
+def test_a_hillshade_edge_between_smooth_and_rough_ground_is_found(edge):
+    """I et skyggerelieff har skog og åker ofte samme gråtone, men ikke like jevn overflate."""
+    rows = cols = int(100 / edge.RESOLUTION)
+    rough = np.arange(cols) * edge.RESOLUTION < arc(100 - np.arange(rows) * edge.RESOLUTION)[:, None]
+    noise = np.random.default_rng(1).normal(0, 1, (rows, cols))
+    gray = np.clip(160 + noise * np.where(rough, 12, 1), 0, 255).astype(np.uint8)
+    image = edge.Picture(np.repeat(gray[..., None], 3, axis=2), 0, 100, edge.RESOLUTION)
+    drawn = [(float(arc(np.array(n))), float(n)) for n in (5.0, 15.0, 25.0)]
+    assert ahead(image, drawn) == []
+    found = ahead(textured(image), drawn)
+    assert found[-1][1] > 45
+    assert max(abs(x - arc(np.array(y))) for x, y in found) < 2
+
+
+def test_what_is_missing_in_a_hillshade_is_still_missing(edge):
+    pixels = np.full((20, 20, 4), 160, np.uint8)
+    pixels[:5, :, 3] = 0
+    result = textured(edge.Picture(pixels, 0, 10, edge.RESOLUTION))
+    assert result.relief and (result.missing() == (pixels[..., 3] == 0)).all()
