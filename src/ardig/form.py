@@ -90,6 +90,7 @@ def form_surfaces(document: Document) -> FormResult:
     cuts = _cuts(curves)
     for serial, found in cuts.items():
         cutter.cut(serial, sorted(found, key=lambda cut: (cut.index, cut.along)))
+    whole = {part: curve for serial, curve in curves.items() for part in cutter.refs((serial,))}
     pieces = [part for serial in curves for part in cutter.refs((serial,))]
     edges, places = _unique(document, {piece: _without_repeats(cutter.coordinates(piece)) for piece in pieces})
     legal = {p.ne for curve in curves.values() for p in (curve.points[0], curve.points[-1]) if p.kp == LEGAL_END}
@@ -120,7 +121,7 @@ def form_surfaces(document: Document) -> FormResult:
         elif found:
             names = ", ".join(str(group.serial) for group in found)
             places.append(Place(f"Området har {len(found)} punkt: {names}", found[0].coordinates[0]))
-        else:
+        elif not _unmapped(part, whole):
             places.append(Place(f"Området på {_size(document, part)} mangler punkt", _inside(part)))
 
     network = cutter.finish()
@@ -366,6 +367,19 @@ def _loose_ends(edges: Mapping[int, list[NE]]) -> list[Place]:
     for points in edges.values():
         meeting[points[0]] = meeting.get(points[0], 0) + 1
     return [Place("Grensen har en løs ende", ne) for ne, count in meeting.items() if count == 1]
+
+
+def _is_edge(curve: Group) -> bool:
+    """Om grensen er kanten av det som er kartlagt: LTEMA 9101 eller et kantutsnitt."""
+    return "9101" in curve.values("LTEMA") or "KantUtsnitt" in curve.values("OBJTYPE")
+
+
+def _unmapped(part: _Part, curves: Mapping[int, Group]) -> bool:
+    """Om området bare er omgitt av slike grenser. Det hører ikke til kommunen, og skal ikke ha punkt.
+
+    ``curves`` gir grensen hver kant i ``part`` er en del av.
+    """
+    return all(_is_edge(curves[abs(edge)]) for ring in part.rings for edge in ring)
 
 
 def _areas(edges: Mapping[int, list[NE]]) -> list[_Part]:

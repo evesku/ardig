@@ -375,6 +375,29 @@ def test_one_surface_at_a_time(loose):
     assert loose.workspace.layers.surfaces.featureCount() == 0 and 3 in points(loose)
 
 
+def test_selected_surfaces_become_points_and_surfaces_again(window, tmp_path):
+    path = tmp_path / "tre.sos"
+    lines = [curve(n, (0, e), (10000, e), extra="..ARAVGRTYPE 3000\n") for n, e in ((2, 7000), (3, 14000))]
+    inside = [point(n, 5000, e, extra=FIELD) for n, e in ((4, 3000), (5, 10000), (6, 17000))]
+    document(FRAME, *lines, *inside).write(path)
+    assert window.open(path)
+    window.canvas.refresh()
+    editing, places = window.editing, (100030, 100100, 100170)
+    editing.form.trigger()
+    assert window.workspace.layers.surfaces.featureCount() == 3
+
+    for number, e in enumerate(places):
+        click(window, 6600050, e, Qt.KeyboardModifier.ShiftModifier if number else Qt.KeyboardModifier.NoModifier)
+    editing.dissolve_one.trigger()
+    assert window.workspace.layers.surfaces.featureCount() == 0 and len(window.workspace.chosen) == 3
+
+    editing.form_one.trigger()
+    assert window.workspace.layers.surfaces.featureCount() == 3 and len(window.workspace.chosen) == 3
+    assert not editing.form_one.isChecked() and message(window).startswith("3 flater er dannet")
+    editing.undo()  # alle tre i ett steg
+    assert window.workspace.layers.surfaces.featureCount() == 0
+
+
 def test_surface_forming_is_in_the_topology_module(loose):
     listed = {function.action for function in loose.topology.functions}
     assert {loose.editing.form, loose.editing.form_one, loose.editing.dissolve_one, loose.topology.check} <= listed

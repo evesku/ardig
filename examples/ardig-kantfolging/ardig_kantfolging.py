@@ -15,11 +15,12 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from functools import lru_cache
-from typing import NamedTuple
 
 import numpy as np
 
 from ardig.builtin import number
+from ardig.edges import REACH, RESOLUTION, TOLERANCE, Picture, follow_edge, simplify  # noqa: F401
+from ardig.edges import distance as _distance
 from ardig.extensions import Parameter, Registry, Tool, ToolResult
 from ardig.redraw import redraw_boundary
 from ardig.sosi import Document, Group, SosiError
@@ -27,24 +28,6 @@ from ardig.topology import CURVES
 
 XY = tuple[float, float]
 
-RESOLUTION = 0.4
-"""Meter per piksel i bildet som hentes, og mellom stedene som prøves."""
-REACH = 25.0
-"""Hvor langt fra den rette linjen mellom to klikk kanten kan ligge, i meter."""
-BULGE = 0.2
-"""Hvor langt fra den rette linjen kanten kan ligge, som del av lengden mellom klikkene."""
-SLACK = 3
-"""Hvor mange steg et klikk kan bomme på kanten."""
-BAND = 1.6
-"""Hvor bredt belte som sammenlignes på hver side av kanten, i meter."""
-STEEPEST = 1
-"""Hvor mange steg linjen kan flytte seg sidelengs for hvert steg framover."""
-BEND = 0.8
-"""Prisen for å flytte seg ett steg sidelengs. En tydelig kant gir 1 for hvert steg."""
-WEAKEST = 12.0
-"""Minste fargeforskjell over kanten, fra 0 til 255. Under dette blir linjen rett."""
-TOLERANCE = 0.5
-"""Hvor mye linjen kan endres når overflødige punkt fjernes, i meter."""
 ACCEPTED = 2.0
 """Hvor langt fra grensen linjen kan ligge når klikkene telles, i meter."""
 SHORTEST = 30.0
@@ -65,125 +48,6 @@ def register(registry: Registry) -> None:
         )
     )
     registry.add_tool(Tool("mål-kanter", "beta: tell klikk for grensene i kartutsnittet", measure_visible))
-
-
-class Picture(NamedTuple):
-    """Et bilde i minnet, med nord opp."""
-
-    pixels: np.ndarray
-    """Rad, kolonne og farge."""
-    left: float
-    top: float
-    resolution: float
-
-    def sample(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """Fargene på stedene. Utenfor bildet brukes den nærmeste pikselen."""
-        rows, columns = self.pixels.shape[:2]
-        column = np.clip((x - self.left) / self.resolution, 0, columns - 1).astype(int)
-        row = np.clip((self.top - y) / self.resolution, 0, rows - 1).astype(int)
-        return self.pixels[row, column, :3].astype(np.float32)
-
-
-def follow_edge(picture: Picture, clicks: Sequence[XY]) -> list[XY]:
-    """Linjen gjennom klikkene, lagt langs kanten der den er tydelig."""
-    line = [clicks[0]]
-    for start, end in zip(clicks, clicks[1:]):
-        line += simplify(_between(picture, start, end), TOLERANCE)[1:]
-    return line
-
-
-def _between(picture: Picture, start: XY, end: XY) -> list[XY]:
-    """Følg kanten fra et klikk til det neste.
-
-    Bildet rettes ut til en stripe langs den rette linjen. Hver kolonne er et steg
-    framover, og hver rad er en avstand til siden.
-    """
-    a, b = np.array(start), np.array(end)
-    length = float(np.hypot(*(b - a)))
-    steps = int(length / RESOLUTION)
-    if steps < 8:
-        return [start, end]
-    reach = int(min(REACH, length * BULGE) / RESOLUTION)
-    band = round(BAND / RESOLUTION)
-    forward = (b - a) / length
-    side = np.array([-forward[1], forward[0]])
-    along = np.linspace(0, length, steps + 1)
-    offsets = np.arange(-reach - band, reach + band + 1) * RESOLUTION
-    x = a[0] + forward[0] * along + side[0] * offsets[:, None]
-    y = a[1] + forward[1] * along + side[1] * offsets[:, None]
-    strip = _smooth(picture.sample(x, y), band)
-
-    # Fargen i beltene på hver side av alle stedene i stripen.
-    total = np.cumsum(np.pad(strip, ((1, 0), (0, 0), (0, 0))), axis=0)
-    means = (total[band:] - total[:-band]) / band
-    below, above = means[:-band], means[band:]
-    contrast = above - below
-    # Klikkene viser hvilken overgang som skal følges, også når en annen er skarpere.
-    near = slice(reach - SLACK, reach + SLACK + 1)
-    ends = [(near.start + int(np.linalg.norm(contrast[near, c], axis=1).argmax()), c) for c in (0, steps)]
-    change = np.mean([contrast[end] for end in ends], axis=0)
-    strength = float(np.linalg.norm(change))
-    if strength < WEAKEST:
-        return [start, end]
-    sides = [(colors, np.mean([colors[end] for end in ends], axis=0)) for colors in (below, above)]
-    unlike = sum(np.linalg.norm(colors - wanted, axis=2) for colors, wanted in sides) / (2 * strength)
-    weak = 1 - np.clip(contrast @ change / strength**2, 0, 1)
-    path = _best_path((weak + np.clip(unlike, 0, 1)) / 2)
-    places = a + forward * along[:, None] + side * ((path - reach) * RESOLUTION)[:, None]
-    return [start, *map(tuple, places[1:-1].tolist()), end]
-
-
-def _smooth(strip: np.ndarray, width: int) -> np.ndarray:
-    """Gjennomsnittet langs stripen, så enkelttrær og striper betyr mindre."""
-    padded = np.pad(strip, ((0, 0), (width + 1, width), (0, 0)), mode="edge")
-    total = np.cumsum(padded, axis=1, dtype=np.float64)
-    return (total[:, 2 * width + 1 :] - total[:, : -2 * width - 1]) / (2 * width + 1)
-
-
-def _best_path(cost: np.ndarray) -> np.ndarray:
-    """Den billigste raden for hver kolonne, fra midten i den første til midten i den siste."""
-    rows, columns = cost.shape
-    middle, big = rows // 2, 1e9
-    best = np.full(rows, big)
-    best[middle] = 0
-    moves = range(-STEEPEST, STEEPEST + 1)
-    chosen = np.zeros((columns, rows), dtype=np.int8)
-    for column in range(1, columns):
-        padded = np.pad(best, STEEPEST, constant_values=big)
-        options = np.stack([padded[STEEPEST + m : STEEPEST + m + rows] + BEND * abs(m) for m in moves])
-        pick = options.argmin(axis=0)
-        chosen[column] = pick - STEEPEST
-        best = options[pick, np.arange(rows)] + cost[:, column]
-    path = np.empty(columns, dtype=int)
-    path[-1] = middle
-    for column in range(columns - 1, 0, -1):
-        path[column - 1] = path[column] + chosen[column, path[column]]
-    return path
-
-
-def simplify(line: Sequence[XY], tolerance: float) -> list[XY]:
-    """Fjern punkt som ligger nærmere enn ``tolerance`` fra linjen uten dem (Douglas-Peucker)."""
-    points = np.asarray(line, dtype=float)
-    keep, waiting = {0, len(points) - 1}, [(0, len(points) - 1)]
-    while waiting:
-        first, last = waiting.pop()
-        if last - first < 2:
-            continue
-        distance = _distance(points[first + 1 : last], points[[first, last]])
-        worst = int(distance.argmax())
-        if distance[worst] > tolerance:
-            middle = first + 1 + worst
-            keep.add(middle)
-            waiting += [(first, middle), (middle, last)]
-    return [tuple(points[i].tolist()) for i in sorted(keep)]
-
-
-def _distance(places: np.ndarray, line: np.ndarray) -> np.ndarray:
-    """Avstanden fra hvert sted til nærmeste sted på linjen."""
-    a, step = line[:-1], np.diff(line, axis=0)
-    square = np.maximum((step**2).sum(axis=1), 1e-12)
-    along = np.clip(((places[:, None] - a) * step).sum(axis=2) / square, 0, 1)
-    return np.linalg.norm(places[:, None] - (a + along[:, :, None] * step), axis=2).min(axis=1)
 
 
 # Verktøyene
@@ -310,41 +174,26 @@ def _canvas():
     return canvas
 
 
-def _is_picture(layer) -> bool:
-    """Høydemodeller og temakart fra filer har ett bånd, og viser ingen kanter i terrenget."""
-    return layer.providerType() == "wms" or layer.bandCount() >= 3
-
-
 def fetch(left: float, bottom: float, right: float, top: float) -> Picture:
     """Tegn det øverste bakgrunnskartet i dette området til et bilde i minnet."""
-    from qgis.core import QgsMapRendererParallelJob, QgsMapSettings, QgsRasterLayer, QgsRectangle
-    from qgis.PyQt.QtCore import QEventLoop, QSize
-    from qgis.PyQt.QtGui import QColor, QImage
+    from qgis.core import QgsMapRendererParallelJob
+    from qgis.PyQt.QtCore import QEventLoop
+
+    from ardig.gui import edge_picture
 
     canvas = _canvas()
-    layer = next((layer for layer in canvas.layers() if isinstance(layer, QgsRasterLayer) and _is_picture(layer)), None)
+    layer = edge_picture.background(canvas)
     if layer is None:
         raise SosiError("Slå på et flybilde under «Kartlag» først")
-    columns, rows = (int((high - low) / RESOLUTION) + 1 for low, high in ((left, right), (bottom, top)))
-    if max(columns, rows) > LARGEST:
+    if max(edge_picture.size(left, bottom, right, top)) > LARGEST:
         raise SosiError(f"Området er for stort. Zoom inn til under {LARGEST * RESOLUTION / 1000:.1f} km")
-    settings = QgsMapSettings()
-    settings.setLayers([layer])
-    settings.setDestinationCrs(canvas.mapSettings().destinationCrs())
-    settings.setOutputSize(QSize(columns, rows))
-    settings.setExtent(QgsRectangle(left, top - rows * RESOLUTION, left + columns * RESOLUTION, top))
-    settings.setBackgroundColor(QColor(0, 0, 0, 0))
-    settings.setOutputImageFormat(QImage.Format.Format_ARGB32)
-    job = QgsMapRendererParallelJob(settings)
+    job = QgsMapRendererParallelJob(edge_picture.settings(canvas, layer, left, bottom, right, top))
     waiting = QEventLoop()
     job.finished.connect(waiting.quit)
     job.start()
     # Brukeren skal ikke kunne endre dokumentet mens bildet hentes.
     waiting.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
-    image = job.renderedImage().convertToFormat(QImage.Format.Format_RGBA8888)
-    data = image.constBits()
-    data.setsize(image.sizeInBytes())
-    pixels = np.frombuffer(data, np.uint8).reshape(rows, image.bytesPerLine() // 4, 4)[:, :columns].copy()
-    if (pixels[..., 3] == 0).any():
+    picture = edge_picture.picture(job.renderedImage(), left, top)
+    if picture is None:
         raise SosiError("Bakgrunnskartet mangler bilder her")
-    return Picture(pixels[..., :3], left, top, RESOLUTION)
+    return picture

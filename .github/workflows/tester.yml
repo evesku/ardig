@@ -93,3 +93,24 @@ jobs:
         run: /usr/bin/python3 -c "import qgis.gui; from qgis.core import Qgis; print(Qgis.version())"
       # Med en skjerm har Qt også OpenGL, så visningen i 3D blir testet her.
       - run: xvfb-run -a /usr/bin/python3 -m pytest -n 4 --durations 5
+
+  dokumentasjon:
+    name: Dokumentasjonen følger med
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          if grep -q '^src/' <<< "$changed" && ! grep -qx 'docs/endringslogg.md' <<< "$changed" \
+             && ! git log --format=%B "$BASE..$HEAD" | grep -q '^Uten-dokumentasjon: .'; then
+            echo "Endringer i src/ trenger en linje i docs/endringslogg.md, se docs/utvikling/dokumentasjon.md."
+            exit 1
+          fi

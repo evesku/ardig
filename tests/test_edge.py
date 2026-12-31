@@ -6,6 +6,8 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
+from ardig.edges import ahead  # noqa: E402
+
 from ardig.extensions import load_registry  # noqa: E402
 from ardig.sosi import Document, SosiError  # noqa: E402
 
@@ -74,3 +76,45 @@ def test_tools_need_the_map_window():
     tools = load_registry([EXAMPLE])[0].tools
     with pytest.raises(SosiError, match="kartvinduet"):
         tools["mål-kanter"].run(document)
+
+
+def test_the_suggestion_follows_the_edge_onwards(edge):
+    image = picture(edge, arc)
+    drawn = [(float(arc(np.array(n))), float(n)) for n in (5.0, 15.0, 25.0)]
+    found = ahead(image, drawn)
+    assert found[-1][1] > 55
+    assert max(abs(x - arc(np.array(y))) for x, y in found) < 1
+    assert len(found) < 15
+
+
+def test_the_suggestion_stops_where_the_edge_does(edge):
+    image = picture(edge, arc)
+    rows = int(50 / edge.RESOLUTION)
+    image.pixels[:rows] = (40, 60, 30)  # Ingen kant nord for 50 m.
+    found = ahead(image, [(float(arc(np.array(n))), float(n)) for n in (5.0, 25.0)])
+    assert 40 < found[-1][1] < 55
+
+
+def test_no_suggestion_without_an_edge(edge):
+    assert ahead(picture(edge, arc, light=(40, 60, 30)), [(50.0, 5.0), (52.0, 25.0)]) == []
+    assert ahead(picture(edge, arc), [(10.0, 5.0), (10.0, 25.0)]) == []
+
+
+def test_the_suggestion_is_smooth_along_a_ragged_edge(edge):
+    """En veikant: vegetasjon, en ujevn skulder og en rett kjørebane like utenfor."""
+    size = int(100 / edge.RESOLUTION)
+    east = np.arange(size) * edge.RESOLUTION
+    random = np.random.default_rng(0)
+    shoulder = 50 + np.repeat(random.uniform(-1.2, 1.2, size // 6 + 1), 6)[:size]
+    pixels = np.full((size, size, 3), (60, 75, 50), dtype=float)
+    pixels[east >= shoulder[:, None]] = (140, 130, 105)
+    pixels[:, east >= 53] = (185, 180, 170)
+    pixels += random.normal(0, 25, pixels.shape)
+    image = edge.Picture(np.clip(pixels, 0, 255).astype(np.uint8), 0, 100, edge.RESOLUTION)
+
+    line = [(50.0, 5.0), (50.0, 20.0)]
+    for _ in range(2):
+        line += ahead(image, line)
+    assert line[-1][1] > 60
+    directions = [np.degrees(np.arctan2(b[0] - a[0], b[1] - a[1])) for a, b in zip(line, line[1:])]
+    assert np.all(np.abs(np.diff(directions)) < 15)

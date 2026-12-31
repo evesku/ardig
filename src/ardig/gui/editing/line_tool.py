@@ -14,6 +14,7 @@ from ...topology import EditRejected
 from ..common import ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
+from .suggestion import Suggestion
 
 
 PAN_HELP = "Dra med midtre museknapp, eller hold Shift og dra, for å flytte kartet"
@@ -31,6 +32,10 @@ class LineTool(QgsMapTool):
     HELP = ""
     REFUSED = ""
     """Det meldingen begynner med når linjen ikke kan brukes."""
+    SUGGESTS = True
+    """Om det kan foreslås hvordan linjen går videre."""
+    STOPS = True
+    """Om forslaget skal slutte på den første grensen det møter."""
 
     finished = pyqtSignal(object)
     """Resultatet når linjen er brukt."""
@@ -63,6 +68,15 @@ class LineTool(QgsMapTool):
         self._band.setWidth(3)
         self.setCursor(Qt.CursorShape.CrossCursor)
         canvas.keyPressed.connect(self._key_pressed)
+        self.suggest = False
+        """Om brukeren vil ha forslag."""
+        self._accepted: list[tuple[int, int]] = []
+        """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
+        self._suggestion = (
+            Suggestion(canvas, self._accept, layers.nearest_boundary if self.STOPS else None, self)
+            if self.SUGGESTS
+            else None
+        )
 
     @property
     def drawing(self) -> bool:
@@ -106,6 +120,23 @@ class LineTool(QgsMapTool):
         self.add(event.mapPoint())
         if self._points:
             self._preview(self.path())
+            self.propose()
+
+    def propose(self) -> None:
+        """Foreslå fortsettelsen på nytt, eller fjern forslaget."""
+        if self._suggestion is None:
+            return
+        if not self.suggest:
+            self._suggestion.clear()
+        else:
+            self._suggestion.propose(self._points)  # Uten et flybilde kommer det ikke noe forslag.
+
+    def _accept(self, points: list[QgsPointXY]) -> None:
+        before = len(self._points)
+        self._points.extend(points)
+        self._accepted.append((before, len(self._points)))
+        self._preview(self.path())
+        self.propose()
 
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
         if self._pan_start is not None:
@@ -150,6 +181,7 @@ class LineTool(QgsMapTool):
                 self.finish()
                 if self._points:
                     self._points = before  # linjen kunne ikke brukes, så brukeren tegner videre
+                    self.propose()
                 return
         try:
             result = self.run(self.path())
@@ -162,13 +194,20 @@ class LineTool(QgsMapTool):
 
     def remove_last(self) -> None:
         if self._points:
-            self._points.pop()
+            if self._accepted and self._accepted[-1][1] == len(self._points):
+                del self._points[self._accepted.pop()[0] :]
+            else:
+                self._points.pop()
             self._preview(self.path())
+            self.propose()
 
     def cancel(self) -> None:
         self._points, self._pointer, self._pan_start, self.valid = [], None, None, False
         self._band.reset(Qgis.GeometryType.Line)
         self._marker.hide()
+        self._accepted = []
+        if self._suggestion:
+            self._suggestion.clear()
 
     def deactivate(self) -> None:
         self.cancel()
@@ -180,6 +219,8 @@ class LineTool(QgsMapTool):
         self.canvas().keyPressed.disconnect(self._key_pressed)
         for item in (self._marker, self._band):
             self.canvas().scene().removeItem(item)
+        if self._suggestion:
+            self._suggestion.dispose()
         self.deleteLater()
 
     def _key_pressed(self, event) -> None:

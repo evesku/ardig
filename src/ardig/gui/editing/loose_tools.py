@@ -96,6 +96,7 @@ class PointTool(SurfaceTool):
 
     HELP = "Klikk i området punktet gjelder. 1 til 9, C og V velger klassen. Esc avslutter"
     REFUSED = "Ikke noe nytt punkt"
+    SUGGESTS = False
 
     def __init__(self, canvas: QgsMapCanvas, session: Session, finder: VertexFinder, layers: DocumentLayers):
         super().__init__(canvas, session, finder, layers)
@@ -148,6 +149,7 @@ class FormTool(LineTool):
 
     HELP = "Klikk på et punkt, eller inne i området, for å danne flaten. Ctrl+Z angrer. Esc avslutter"
     REFUSED = "Ingen flate dannet"
+    SUGGESTS = False
 
     def snap(self, point: QgsPointXY) -> tuple[QgsPointXY, bool]:
         return point, False

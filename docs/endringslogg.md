@@ -1,0 +1,64 @@
+# Endringslogg
+
+Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
+
+## 31.12.2026
+
+- Etabler dokumentasjonen i `docs/`, og krev at den følger med hver endring
+
+- Glatt ut forslaget til videre grenseføring (#89)
+- Ha forslag på fra start, og valget under pilen på «Ny grense» (#88)
+- Ikke krev punkt i områder utenfor kommunen (#87)
+- Foreslå hvordan en linje går videre langs kanten mens den tegnes (beta) (#86)
+- Gi visningene hurtigtaster på Ctrl og et tall (#85)
+- La «Dann flate» og «Slå sammen» gjelde hele utvalget (#84)
+
+## 30.12.2026
+
+- Ikke vis halvferdige bakgrunnskart, som kunne krasje QGIS, og skjul tokenet i loggen (#83)
+- Fest og knytt dratte punkt til nabogrensenes punkter (#82)
+- Ikke tegn en ny grense oppå den den forlenger (#81)
+- «Rett alt» i topologien (#80)
+- Tette punkt og spisser, lovlig løs ende, og knytt sammen ender (#79)
+- La X-modusen slutte av seg selv, og skriv minnebruken i loggen (#78)
+- Skriv i loggen hva kartet gjorde, og stedet i C++ ved krasj (#77)
+- Dann flate for ett punkt, og ny modul Topologi (#76)
+- La kartet, flybildene og 3D bytte plass, og ikke la paneler løsnes (#75)
+- Foreslå fotodatoer fra Norge i bilder under Registrering (#74)
+- Vis informasjon overalt i kartet, sammen med strengen (#73)
+- List opp objektene i arbeidslisten, og merk de godkjente i kartet (#72)
+- Gjør teksten fra INFORMASJON like lesbar som strengene (#71)
+- Vis hurtigtasten under navnet i verktøylinjene over kartet (#70)
+- Skriv en logg som også viser harde krasj (#69)
+- Vis funksjonene i åpne moduler som verktøylinje over kartet (#68)
+- Tegn strenger på grenser og punkt uten arealtype i kartet (#67)
+- Kopier egenskaper mellom punkt, kurver og flater (#66)
+- Vis koden først, og gi full redigering av egenskapene (#63)
+- La hurtigtastene virke mens en modulmeny er åpen (#62)
+- Vis signaturen til den valgte klassen når et nytt punkt settes (#64)
+- Velg hvilken fil det skal digitaliseres i (#65)
+
+## 29.12.2026
+
+- Fortsett etter en uventet feil, og lagre med ett trykk (#61)
+- Fjern verktøylinjene øverst, og gi modulene hurtigtaster (#60)
+- Skill ut alle modulene, og vis dem i en rad til venstre (#59)
+- Kall utvidelser for plugin (#58)
+- Skill ut Arbeidsflyt som første modul (#57)
+- La venstre museknapp bare tegne når et tegneverktøy er på (#56)
+- Gjør det raskere å avslutte en linje og sette klassen (#55)
+- Åpne Google Street View fra kartet (#54)
+- Gi knappene lik skrift, og zoom med Page Up og Page Down (#52)
+- Flytt kartet når det dras, og bare valgte grenser etter et klikk (#53)
+- Samle verktøyene etter hva de gjør (#51)
+- Gi bare den nye delen av en grense ny dato (#49)
+- La «Sammenlign» og 3D vises samtidig (#50)
+- Gi strengene egen bryter og hvit kant (#48)
+- Rett 3D på Wayland med NVIDIA (#47)
+- Vis kartet i 3D over terrenget fra Kartverket (#46)
+- Bytt visning av flatene, og vis signaturer og hele fritekster i dem (#45)
+- Søk etter navn eller tast i «Hurtigtaster» (#44)
+- Finn og rett feil i topologien før flatene dannes (#43)
+- La panelene flyttes, minimeres og skjules (#42)
+- Ta Kartverkets to kart ut av «Kartlag» som standard (#41)
+- Skill påkrevde og valgfrie egenskaper i menyen (#40)

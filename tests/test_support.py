@@ -414,3 +414,43 @@ def test_the_list_shows_the_numbers(window):
     rows, option = window.visualisation.background._list, QStyleOptionViewItem()
     rows.itemDelegate().initStyleOption(option, rows.model().index(0, 0))
     assert option.text == f"1  {FILE.name}"
+
+
+def test_ctrl_and_a_number_shows_and_hides_the_views(window, monkeypatch):
+    module = window.visualisation
+    actions = module.aerial_action, module.compare_action, module.relief_action, module.services_action, module.street_action
+    assert [action.shortcut().toString() for action in actions] == ["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5"]
+    assert [key.toString() for key in module.compare_action.shortcuts()] == ["Ctrl+2", "W"]
+    panel, opened = module.background, []
+    monkeypatch.setattr(panel, "choose", lambda: opened.append(True))
+
+    # Uten noen kart fra WMS eller WMTS åpnes dialogen, og knappen står ikke på.
+    module.services_action.trigger()
+    assert opened and not module.services_action.isChecked()
+
+    monkeypatch.setattr(panel, "_read", lambda source: (QgsVectorLayer("Point?crs=EPSG:25833", source.name, "memory"), ""))
+    panel.add("En", "url=https://example.invalid/en")
+    panel.add("To", "url=https://example.invalid/to")
+    item_named(panel, "To").setCheckState(Qt.CheckState.Unchecked)
+    assert module.services_action.isChecked()
+
+    module.services_action.trigger()
+    assert not module.services_action.isChecked() and panel.names == []
+    module.services_action.trigger()
+    assert module.services_action.isChecked() and panel.names == ["En"]  # bare de som var på
+
+    module.hide_support.trigger()
+    assert not module.services_action.isChecked()
+    module.services_action.trigger()
+    assert module.services_action.isChecked() and panel.names == ["En"]
+
+    # Innloggingen avbrytes: flybildet er ikke på, og knappen sier det samme.
+    monkeypatch.setattr(panel, "log_in", lambda: False)
+    monkeypatch.setattr(type(panel.login), "known", property(lambda _: False))
+    module.aerial_action.trigger()
+    assert not module.aerial_action.isChecked() and not panel.aerial_on
+    monkeypatch.setattr(type(panel.login), "known", property(lambda _: True))
+    module.aerial_action.trigger()
+    assert module.aerial_action.isChecked() and panel.aerial_on
+    module.aerial_action.trigger()
+    assert not module.aerial_action.isChecked() and not panel.aerial_on

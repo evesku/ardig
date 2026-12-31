@@ -204,6 +204,24 @@ def test_area_without_a_point_has_nothing_to_choose():
     assert [fault.message for fault in missing] == ["Området på 10,00 daa mangler punkt"] and not missing[0].fixes
 
 
+@pytest.mark.parametrize("mark", ["..LTEMA 9101", "..OBJTYPE KantUtsnitt"])
+def test_area_inside_the_edge_of_the_map_needs_no_point(mark):
+    def outline(edge: str):
+        return document(FRAME.replace("\n", f"\n{edge}\n", 1))
+
+    assert kinds(outline("..OBJTYPE ArealressursGrense")) == [f.NO_POINT]
+    assert kinds(outline(mark)) == []
+    with_point = document(FRAME.replace("\n", f"\n{mark}\n", 1), point(2, 100, 100))
+    assert kinds(with_point) == [] and form_surfaces(with_point).formed == (2,)
+
+
+def test_area_partly_bounded_by_the_edge_of_the_map_still_needs_a_point():
+    frame = FRAME.replace("\n", "\n..LTEMA 9101\n", 1)
+    doc = document(frame, curve(2, (0, 10000), (10000, 10000)), point(3, 100, 100))
+    assert kinds(doc).count(f.NO_POINT) == 1
+    assert [place.message for place in form_surfaces(doc).places] == ["Området på 10,00 daa mangler punkt"]
+
+
 def test_point_outside_its_surface_is_moved_inside():
     doc = document(FRAME, ".FLATE 2:\n..ARTYPE 21\n..REF :1\n..NØ\n-500 -500\n")
     assert kinds(doc) == [f.SURFACE] and find_faults(doc)[0].safe

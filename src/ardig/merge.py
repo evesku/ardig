@@ -8,6 +8,7 @@ blir stående, så kurvene rundt er urørt.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .sosi import Document, Group, SosiError
@@ -28,6 +29,27 @@ def neighbours(document: Document, surface: Group) -> set[int]:
     curves = {abs(ref) for ring in surface.rings for ref in ring}
     users = {index for curve in curves for index in document.surfaces_by_curve.get(curve, ())}
     return {index for index in users if document.groups[index].serial != surface.serial}
+
+
+def merge_order(document: Document, serial: int, others: Sequence[int]) -> list[int]:
+    """Rekkefølgen flatene i ``others`` kan slås inn i flaten ``serial``, en om gangen.
+
+    Gir SosiError når en av dem ikke henger sammen med de andre.
+    """
+    order, left = [], list(others)
+    while left:
+        for other in left:
+            try:
+                document = merge_surfaces(document, serial, other).document
+            except SosiError as error:
+                failed = error
+                continue
+            order.append(other)
+            left.remove(other)
+            break
+        else:
+            raise failed
+    return order
 
 
 def merge_surfaces(document: Document, serial: int, other: int) -> MergeResult:

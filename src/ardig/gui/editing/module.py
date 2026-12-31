@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import date
 from functools import partial
 from typing import Any
 
-from qgis.core import QgsGeometry, QgsPointXY
+from qgis.core import QgsGeometry, QgsPointXY, QgsSettings
 from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QLabel
@@ -16,7 +17,7 @@ from ...copying import copyable
 from ...details import CODE, detail, kind_of, leaf, optional_properties, other_properties, parsed, required_properties
 from ...evaluation import FAILURES, ToolRun
 from ...extensions import ToolResult
-from ...merge import neighbours
+from ...merge import merge_order, neighbours
 from ...properties import free_text, with_initials
 from ...rules import AllowedCombinations, FreeText, Specification, coded, object_value
 from ...sosi import Document, Group, SosiError
@@ -39,6 +40,10 @@ from .redraw_tool import RedrawTool
 from .registration_panel import RegistrationPanel
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
+
+
+SUGGEST = "ardig/forslag"
+"""Om det foreslås hvordan linjen går videre. Huskes."""
 
 
 class Editing(Module):
@@ -134,7 +139,7 @@ class Editing(Module):
         self.merge = add(
             "Slå sammen",
             self._merge_changed,
-            "Utvid den valgte flaten, eller den under pekeren, med naboen du klikker på",
+            "Slå sammen de valgte flatene. Er bare én valgt, utvides den med naboen du klikker på",
             icon="merge",
             key="sla_sammen",
             default="S",
@@ -171,6 +176,15 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
+        self.suggest = add(
+            "Foreslå videre (beta)",
+            self._suggest_changed,
+            "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. Tab godtar",
+            icon="next",
+            key="forslag",
+            checkable=True,
+            checked=QgsSettings().value(SUGGEST, True, type=bool),
+        )
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -184,7 +198,7 @@ class Editing(Module):
         self.form_one = add(
             "Dann flate",
             self._form_one_changed,
-            "Dann bare flaten du klikker i, av punktet der",
+            "Dann flatene rundt de valgte punktene. Er ingen valgt, dannes den du klikker i",
             icon="form",
             key="dann_flate",
             default="Shift+F",
@@ -219,6 +233,8 @@ class Editing(Module):
             default="Ctrl+V",
             repeats=False,
         )
+        # Valget ligger under pilen på «Ny grense», men gjelder alle tegneverktøyene.
+        self._set_options(self.boundary, self.suggest)
         self.drawing_actions = (
             self.split,
             self.merge,
@@ -242,7 +258,7 @@ class Editing(Module):
         self.dissolve_one = add(
             "Flate til punkt",
             self._dissolve_chosen,
-            "Gjør den valgte flaten, eller den under pekeren, om til punkt med de samme egenskapene",
+            "Gjør de valgte flatene, eller den under pekeren, om til punkt med de samme egenskapene",
             icon="unformed",
             key="flate_til_punkt",
             repeats=False,
@@ -284,6 +300,10 @@ class Editing(Module):
         )
         self.edit_classes = add("Endre hurtigklasser", self._edit_quick_classes, icon="edit")
 
+    def _set_options(self, action: QAction, *options: QAction) -> None:
+        place = next(i for i, function in enumerate(self.functions) if function.action is action)
+        self.functions[place] = replace(self.functions[place], options=options)
+
     # Modulen
 
     def open(self, saved: Mapping[str, Any]) -> None:
@@ -320,6 +340,7 @@ class Editing(Module):
         for tool in self._drawing_tools:
             tool.message.connect(message)
             tool.left.connect(self.stop_tool)
+        self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
     @property
@@ -336,6 +357,20 @@ class Editing(Module):
             self.copy_tool,
         )
         return tools if self.move_tool else ()
+
+    def _suggest_changed(self) -> None:
+        on = self.suggest.isChecked()
+        QgsSettings().setValue(SUGGEST, on)
+        self._use_suggestions()
+        self.workspace.message.emit(
+            "Forslag er på. Ha et flybilde på, tegn som vanlig, og trykk Tab for å godta det gule" if on else "Forslag er av"
+        )
+
+    def _use_suggestions(self) -> None:
+        for tool in self._drawing_tools:
+            if isinstance(tool, LineTool):
+                tool.suggest = self.suggest.isChecked()
+                tool.propose()
 
     def close(self) -> None:
         for tool in (self.move_tool, *self._drawing_tools):
@@ -547,6 +582,10 @@ class Editing(Module):
         if not self.merge.isChecked():
             self.stop_tool()
             return
+        if len(chosen := self._chosen_surfaces()) > 1:
+            self.stop_tool()
+            self._merge_chosen(chosen)
+            return
         self._release(self.merge)
         self._choose_class(None)
         document, pointed = self.session.document, None
@@ -556,6 +595,30 @@ class Editing(Module):
         if pointed is not None and (kept is None or pointed not in neighbours(document, document.groups[kept])):
             kept = pointed
         self._pick_for_merge(kept)
+
+    def _chosen_surfaces(self) -> list[int]:
+        """Gruppenumrene til flatene som er valgt, i rekkefølgen de ble valgt."""
+        return [index for index in self.workspace.chosen if index in self.workspace.layers.areas]
+
+    def _merge_chosen(self, indexes: list[int]) -> None:
+        """Slå sammen de valgte flatene. Den første beholder egenskapene sine."""
+        document = self.session.document
+        kept, *others = (document.groups[index].serial for index in indexes)
+        try:
+            order = merge_order(document, kept, others)
+            result = self.session.run("slå-sammen", *({"flate": kept, "med": other} for other in order))
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke slått sammen. {reason(error)}")
+            return
+        self.workspace.edited.emit(self.session.previous)
+        self.workspace.select(indexes[0])
+        self.show_surface()
+        area = area_text(self.workspace.layers.areas[indexes[0]])
+        text = f"{len(indexes)} flater er slått sammen til flate {kept}, som nå er {area}. "
+        text += "Den har egenskapene til flaten du valgte først"
+        lost = [message for message in result.messages if "«" in message]
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.workspace.message.emit(". ".join([text, *lost, *findings]))
 
     def _pick_for_merge(self, index: int | None) -> None:
         """Velg flaten som skal utvides. Er pekeren over en nabo, vises resultatet med en gang."""
@@ -700,6 +763,12 @@ class Editing(Module):
         if not self.form_one.isChecked():
             self.stop_tool()
             return
+        document = self.session.document
+        points = [document.groups[index] for index in self.workspace.chosen if is_area_point(document.groups[index])]
+        if points:
+            self.stop_tool()
+            self._form_chosen(points)
+            return
         self._release(self.form_one)
         self._choose_class(None)
         self.form_tool.start()
@@ -718,6 +787,23 @@ class Editing(Module):
         text = f"{result.messages[0]}, på {area_text(self.workspace.layers.areas[index])}"
         self.workspace.message.emit(". ".join([text, *result.messages[1:], *findings]))
 
+    def _form_chosen(self, points: list[Group]) -> None:
+        """Dann flatene rundt de valgte punktene, i ett steg. Kan en av dem ikke dannes, skjer ingenting."""
+        steps = [{"sted": list(self.session.document.to_world(point.coordinates[0]))} for point in points]
+        try:
+            result = self.session.run("dann-flate", *steps)
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ingen flater dannet. {reason(error)}")
+            return
+        self.workspace.edited.emit(self.session.previous)
+        serials = [point.serial for point in points]
+        self.workspace.choose([i for i, group in enumerate(result.document.groups) if group.serial in serials])
+        self.show_surface()
+        which = f"Flate {serials[0]} er dannet" if len(serials) == 1 else f"{len(serials)} flater er dannet"
+        cut = [message for message in result.messages if "delt" in message]
+        findings = map(str, (*result.new.rules, *result.new.findings))
+        self.workspace.message.emit(". ".join([which, *cut, *findings]))
+
     def _dissolve_chosen(self) -> None:
         if not self.session or self._busy():
             return
@@ -732,8 +818,10 @@ class Editing(Module):
         except FAILURES as error:
             self.workspace.message.emit(f"Ikke gjort om. {reason(error)}")
             return
-        self.workspace.select(None)
         self._after_loose(result)
+        # Punktene står igjen som utvalget, så det kan gjøres mer med dem.
+        self.workspace.choose(indexes)
+        self.show_surface()
 
     def _delete_chosen(self) -> None:
         if not self.session or self._busy():

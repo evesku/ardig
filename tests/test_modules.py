@@ -7,10 +7,10 @@ ROOT = Path(__file__).parent.parent / "src" / "ardig"
 
 MODULES = {
     # Virker uten QGIS, og kjenner ingen moduler.
-    "kjerne": """__init__ builtin cli copying details evaluation extensions faults form island loose merge newparts properties
+    "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form island loose merge newparts properties
         redraw repair rules session sosi split topology""",
     # Det flere moduler i vinduet deler.
-    "felles": "gui.__init__ gui.common gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
+    "felles": "gui.__init__ gui.common gui.edge_picture gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
@@ -19,6 +19,7 @@ MODULES = {
     "redigering": """gui.editing.__init__ gui.editing.copy_tool gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
         gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.properties_panel
         gui.editing.quick_classes gui.editing.redraw_tool gui.editing.registration_panel gui.editing.split_tool
+        gui.editing.suggestion
         gui.editing.surface_panel""",
     "topologi": """gui.topology.__init__ gui.topology.join_tool gui.topology.module
         gui.topology.topology_panel""",

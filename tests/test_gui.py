@@ -724,6 +724,25 @@ def test_selected_surface_can_vanish_on_redo(window, only_areas):
     assert window.workspace.selected is None
 
 
+def test_selected_surfaces_are_merged_at_once(window, only_areas):
+    assert window.open(only_areas)
+    before = areas(window)
+    click(window, 6600050, 100030)
+    click(window, 6600020, 100180, Qt.KeyboardModifier.ShiftModifier)
+    window.editing.merge.trigger()
+    assert areas(window) == pytest.approx({5: before[5] + before[6], 7: before[7]})
+    assert not window.editing.merge.isChecked() and "Flate 5" in shown(window)
+    assert message(window).startswith("2 flater er slått sammen til flate 5, som nå er 19,60 daa")
+    window.editing.undo()
+    assert areas(window) == pytest.approx(before) and not window.workspace.session.can_undo
+
+    # 5 og 7 er ikke naboer, og da skjer ingenting.
+    click(window, 6600050, 100030)
+    click(window, 6600050, 100150, Qt.KeyboardModifier.ShiftModifier)
+    window.editing.merge.trigger()
+    assert message(window).startswith("Ikke slått sammen") and not window.workspace.session.can_undo
+
+
 def test_split_and_merge_replace_each_other(window, only_areas):
     assert window.open(only_areas)
     click(window, 6600050, 100030)

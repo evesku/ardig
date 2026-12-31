@@ -1,0 +1,27 @@
+# Beslutninger
+
+Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes som ikke går fram av koden.
+
+## Mål og avgrensning
+
+- SOSI er det primære dataformatet. GDAL og QGIS kan lese SOSI, men ikke skrive, så ARDig har egen skriver.
+- ARDig skal være styrt av en produktspesifikasjon og kontrollere fortløpende, med moduler og pluginer uten endring i kjernen.
+- FYSAK er inspirasjon og funksjonskatalog, ikke noe som skal kopieres.
+- Effektiv bruk er viktigst: få trykk og klikk per oppgave.
+- Støtte for buer er strøket inntil videre.
+- Arealtall er viktige, fordi minstearealet vurderes fortløpende.
+
+## Brukergrensesnittet
+
+- Verktøy av samme type ligger på samme sted. Alle funksjoner ligger i modulene i raden til venstre, og det er ingen faste verktøylinjer øverst.
+- Visningene har hurtigtaster på Ctrl og et tall. En ny visning får neste tall.
+- En handling gjelder alt som er valgt. Grenser kan bare velges én om gangen.
+- Paneler kan flyttes og skjules, men ikke løsnes til egne vinduer.
+- Utvidelser heter «plugin» for brukeren. I koden heter de fortsatt `extensions`.
+- Koden i filen vises alltid først, med navnet i parentes.
+
+## Data og redigering
+
+- Bare den nye delen av en flyttet eller omtegnet grense får ny dato.
+- Modulen «Topologi» har geometri, flater og flatedanning. Modulen «Kontroll» har egenskaper og verdier.
+- Forslag til videre grenseføring er en beta, uten KI-modell.
