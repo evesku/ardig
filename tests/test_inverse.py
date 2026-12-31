@@ -21,7 +21,7 @@ def areas(document: Document) -> dict:
 
 def test_a_join_undoes_a_split_of_a_surface_boundary():
     # Kommentarer på punktene ville gått tapt, så slike grenser slås ikke sammen.
-    document = Document(FILE.read_text().replace(" ! dette punktet flyttes i testene", ""))
+    document = Document(Document.read(FILE).text.replace(" ! dette punktet flyttes i testene", ""))
     place = document.by_serial[1].coordinates[1]
     split = split_boundary(document, 1, place).document
     joined, serial = join_boundaries(split, place)

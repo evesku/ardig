@@ -125,7 +125,7 @@ class ToolRow(QWidget):
                 before, segment = [], []
             previous = function.group, function.pair
             segment.append(function.action)
-            function.action.visibleChanged.connect(self._follow_separators)
+            function.action.changed.connect(self._follow_separators)
             button = QToolButton()
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setIconSize(QSize(18, 18))
