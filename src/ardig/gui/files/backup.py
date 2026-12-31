@@ -42,9 +42,9 @@ class Backup:
         return self._lock.tryLock(0)
 
     def write(self, file: Path, document: Document) -> None:
-        write_file(self.document, document.to_bytes())
+        write_file(self.document, document.to_bytes(), private=True)
         about = {"fil": str(file.absolute()), "tid": datetime.now().isoformat(timespec="seconds")}
-        write_file(self.about, json.dumps(about).encode())
+        write_file(self.about, json.dumps(about).encode(), private=True)
 
     def read(self) -> bool:
         """Les beskrivelsen. False når kopien ikke er hel."""

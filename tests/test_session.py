@@ -1,10 +1,11 @@
+import os
 from pathlib import Path
 
 import pytest
 
 from ardig.extensions import load_registry
 from ardig.gui.vertices import VertexFinder
-from ardig.session import Session
+from ardig.session import Session, write_file
 from ardig.sosi import Document, SosiError
 from ardig.topology import EditRejected
 
@@ -65,6 +66,36 @@ def test_save_never_replaces_the_original(session, tmp_path):
     assert Document.read(out).text == session.document.text
     assert not session.modified
     assert sorted(p.name for p in tmp_path.iterdir()) == ["inn.sos", "ut.sos"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows har ikke disse rettighetene")
+def test_files_keep_their_access(tmp_path):
+    file = tmp_path / "ut.sos"
+    old = os.umask(0o027)
+    try:
+        write_file(file, b"ny")
+        assert file.stat().st_mode & 0o777 == 0o640
+        for mode in (0o664, 0o600, 0o444):
+            file.chmod(mode)
+            write_file(file, b"endret", sync=True)
+            assert file.stat().st_mode & 0o777 == mode
+        write_file(file, b"kopi", private=True)
+        assert file.stat().st_mode & 0o777 == 0o600
+    finally:
+        os.umask(old)
+
+
+def test_a_failed_save_leaves_the_file_as_it_was(tmp_path, monkeypatch):
+    file = tmp_path / "ut.sos"
+    file.write_bytes(b"a\n")
+
+    def full(_file):
+        raise OSError("disken er full")
+
+    monkeypatch.setattr(os, "fsync", full)
+    with pytest.raises(OSError, match="full"):
+        write_file(file, b"b\n", sync=True)
+    assert file.read_bytes() == b"a\n" and list(tmp_path.iterdir()) == [file]
 
 
 def test_vertex_finder(session):

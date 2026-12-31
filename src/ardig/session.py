@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
-import tempfile
+import stat
 from collections.abc import Mapping
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from .evaluation import ToolRun, run_tool, sketch_tool
 from .extensions import Registry, ToolResult
@@ -104,7 +106,7 @@ class Session:
         path = Path(path)
         if not self.may_overwrite and same_file(path, self.path):
             raise SosiError("Originalfilen blir ikke overskrevet. Velg et annet navn")
-        write_file(path, self.document.to_bytes())
+        write_file(path, self.document.to_bytes(), sync=True)
         self._saved = self.document
 
 
@@ -112,13 +114,44 @@ def same_file(one: Path, other: Path) -> bool:
     return one.absolute() == other.absolute() or one.exists() and other.exists() and one.samefile(other)
 
 
-def write_file(path: Path, data: bytes) -> None:
-    """Skriv hele filen, eller ingenting."""
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+def write_file(path: Path, data: bytes, private: bool = False, sync: bool = False) -> None:
+    """Skriv hele filen, eller ingenting.
+
+    En fil som finnes, beholder rettighetene og gruppen sin, og en ny får de vanlige.
+    Med ``private`` kan bare brukeren lese den. Med ``sync`` er innholdet på disken før
+    det tar over navnet, så et strømbrudd ikke ødelegger filen. Det kan ta litt tid.
+    """
+    temporary = path.with_name(f".{path.name}.{uuid4().hex[:8]}")
+    # Lukket for andre til rettighetene er satt, for den gamle filen kan være det.
+    closed = private or path.exists()
     try:
-        with os.fdopen(handle, "wb") as file:
+        with open(temporary, "xb", opener=partial(os.open, mode=0o600) if closed else None) as file:
+            if not private and os.name == "posix":
+                _copy_access(path, file.fileno())
             file.write(data)
+            if sync:
+                file.flush()
+                os.fsync(file.fileno())
         os.replace(temporary, path)
     except BaseException:
-        os.unlink(temporary)
+        temporary.unlink(missing_ok=True)
         raise
+
+
+def _copy_access(path: Path, file: int) -> None:
+    """Gi den åpne filen gruppen og rettighetene til den som finnes fra før."""
+    try:
+        about = path.stat()
+    except FileNotFoundError:
+        return
+    mode = stat.S_IMODE(about.st_mode)
+    try:
+        os.fchown(file, -1, about.st_gid)
+    except OSError:
+        # Brukeren er ikke med i gruppen, og da skal ikke en annen gruppe få tilgangen.
+        if os.fstat(file).st_gid != about.st_gid:
+            mode &= ~stat.S_IRWXG
+    try:
+        os.fchmod(file, mode)
+    except OSError:
+        pass  # Noen nettverksdisker har ikke rettigheter som kan endres.
