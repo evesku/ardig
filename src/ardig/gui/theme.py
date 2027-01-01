@@ -251,6 +251,14 @@ def stylesheet(t: Theme) -> str:
 
     #guide #find {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
     #guide #find:focus {{ border-color: {t.accent}; }}
+    #command {{ background: {t.panel}; border: 1px solid {t.line}; border-radius: 10px; }}
+    #command #find {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.accent}; border-radius: 6px; padding: 7px 9px; }}
+    #command QListWidget {{ background: transparent; border: 0; outline: 0; }}
+    #command QListWidget::item {{ border-radius: 5px; }}
+    #command QListWidget::item:hover {{ background: {t.hover}; }}
+    #command QListWidget::item:selected {{ background: {t.accent_soft}; }}
+    #command #name {{ color: {t.text}; }}
+    #command #name:disabled {{ color: {t.disabled}; }}
     #contents {{ background: transparent; border: 0; outline: 0; }}
     #contents::item {{ padding: 4px 8px; border-radius: 5px; color: {t.text}; }}
     #contents::item:hover {{ background: {t.hover}; }}

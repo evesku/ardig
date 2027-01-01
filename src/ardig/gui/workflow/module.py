@@ -29,7 +29,7 @@ WORKLISTS, SCAN = "arbeidslister", "skanning"
 """Navnene i filen med fremdriften."""
 OLD_WORKLIST = "arbeidsliste"
 """Godkjenningene fra da alle filer hadde den samme arbeidslisten."""
-NO_LIST = "Ingen arbeidsliste ennå. Søk med Ctrl+F, og trykk på «Lag arbeidsliste»"
+NO_LIST = "Ingen arbeidsliste ennå. Lag en spørring med Ctrl+E, og trykk på «Lag arbeidsliste»"
 OBJECTS = {"flater": "Flate", "grenser": "Grense"}
 SHOW_APPROVED = "ardig/godkjente_i_kartet"
 
@@ -79,18 +79,19 @@ class Workflow(Module):
         self.pages += [
             Page("arbeidsliste", "Arbeidsliste", self.worklist_panel),
             Page("skanning", "Skanning", self.scan_panel),
-            Page("sok", "Søk", self.search, status="–"),
+            Page("sok", "Spørring", self.search, status="–"),
         ]
 
     def _add_functions(self) -> None:
         add = self.function
         self.search_action = add(
-            "Søk",
+            "Spørring",
             self._start_search,
             "Finn flater, grenser og punkter etter egenskaper og størrelse",
             icon="search",
             key="sok",
-            default="Ctrl+F",
+            default="Ctrl+E",
+            words="søk utvalg finn objekter",
         )
         self.next_hit = add("Neste treff", lambda: self._step_hit(True), icon="next", key="neste_treff", default="F3")
         self.previous_hit = add(
@@ -249,7 +250,7 @@ class Workflow(Module):
         if text := self.search.take_text():
             self._start_list(text)
         else:
-            self.workspace.message.emit("Ingen treff å lage arbeidsliste av. Skriv hva du vil finne i søkefeltet")
+            self.workspace.message.emit("Ingen treff å lage arbeidsliste av. Skriv hva du vil finne i feltet for spørringen")
 
     def _start_list(self, search: str) -> None:
         """Lag listen, og gå til den første, eller dit brukeren var sist."""
@@ -471,7 +472,7 @@ class Workflow(Module):
             return
         self.workspace.pages.show_page(self.search)
         if self.search.step(forward) is None:
-            self.workspace.message.emit("Ingen treff å gå til. Skriv hva du vil finne i søkefeltet")
+            self.workspace.message.emit("Ingen treff å gå til. Skriv hva du vil finne i feltet for spørringen")
 
     def _go_to_hit(self, record: Record) -> None:
         self._show_object(record)
@@ -507,7 +508,7 @@ class Workflow(Module):
         if not self.workspace.session.specification:
             self.workspace.message.emit("Endre alle treff krever en spesifikasjon")
         elif not self.search.open_bulk():
-            self.workspace.message.emit("Ingen treff å endre. Skriv hva du vil finne i søkefeltet")
+            self.workspace.message.emit("Ingen treff å endre. Skriv hva du vil finne i feltet for spørringen")
 
     def _fill_hits(self, plan: list[Filling]) -> None:
         """Skriv verdiene, i ett steg som kan angres."""

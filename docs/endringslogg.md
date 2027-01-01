@@ -5,6 +5,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 ## 01.01.2027
 
 - «Foreslå videre» er ikke lenger beta. Det er én av/på-knapp (Shift+G), og bildemodellen og forslag ved utydelige kanter er alltid med
+- Nytt «Søk» (Ctrl+F) finner en funksjon etter navnet og bruker den. Det tidligere «Søk» i objektene heter nå «Spørring» og har tasten Ctrl+E
 - «Endre alle treff» (Ctrl+Shift+A) i «Søk» gir alle flatene, grensene og punktene i treffene de samme egenskapene, i ett steg
 - Søket «mangler påkrevd» finner alt som mangler en påkrevd egenskap
 - «Foreslå videre» (beta) følger en nabogrense parallelt når flybildet ikke gir noe forslag

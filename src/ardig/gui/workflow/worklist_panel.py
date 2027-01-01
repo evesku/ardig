@@ -18,7 +18,7 @@ from ...query import Finder
 from ...worklist import Worklist
 from .search_panel import describe
 
-HINT = "Søk etter det du vil gå gjennom, og trykk på «Lag arbeidsliste» under treffene."
+HINT = "Lag en spørring på det du vil gå gjennom, og trykk på «Lag arbeidsliste» under treffene."
 
 
 class ListModel(QAbstractListModel):
