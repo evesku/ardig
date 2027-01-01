@@ -27,6 +27,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [form.py](../../src/ardig/form.py) | Danne flater av grenser og punkt, og gå tilbake igjen. |
 | [fysak.py](../../src/ardig/fysak.py) | Tegnereglene i FYSAK for AR5-data uten flater. |
 | [island.py](../../src/ardig/island.py) | Tegne en ny flate over dem som finnes. |
+| [learned.py](../../src/ardig/learned.py) | Forslag som er lært av linjene brukeren har tegnet før: eksemplene, nettet og søket. |
 | [loose.py](../../src/ardig/loose.py) | Redigere grenser og punkt der flatene ikke er dannet. |
 | [merge.py](../../src/ardig/merge.py) | Sammenslåing av to naboflater. |
 | [node.py](../../src/ardig/node.py) | Sette og fjerne knutepunkt der grenser krysser hverandre. |

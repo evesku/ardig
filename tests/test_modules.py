@@ -7,7 +7,7 @@ ROOT = Path(__file__).parent.parent / "src" / "ardig"
 
 MODULES = {
     # Virker uten QGIS, og kjenner ingen moduler.
-    "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island loose merge newparts node patterns properties
+    "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island learned loose merge newparts node patterns properties
         redraw repair rules session shadows sosi split suggestion_log topology""",
     # Det flere moduler i vinduet deler.
     "felles": "gui.__init__ gui.common gui.edge_picture gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
@@ -17,7 +17,7 @@ MODULES = {
     "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.node_layer gui.view.panels gui.view.signatures gui.view.style",
     "filer": """gui.files.__init__ gui.files.backup gui.files.progress gui.files.file_label gui.files.module""",
     "redigering": """gui.editing.__init__ gui.editing.copy_tool gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
-        gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.pattern_model gui.editing.properties_panel
+        gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.learner gui.editing.pattern_model gui.editing.properties_panel
         gui.editing.quick_classes gui.editing.redraw_tool gui.editing.remove_point_tool gui.editing.registration_panel gui.editing.split_boundary_tool
         gui.editing.split_tool
         gui.editing.suggestion
