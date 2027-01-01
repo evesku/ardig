@@ -245,7 +245,7 @@ def test_a_click_before_the_picture_has_arrived_is_logged(drawing, application, 
 
 @pytest.fixture
 def exit_road(window, application, tmp_path):
-    """«Ny grense» langs nordkanten av en vei mot øst, med avkjøring mot nord fra øst 100150."""
+    """«Ny flate» langs nordkanten av en vei mot øst, med avkjøring mot nord fra øst 100150."""
     from osgeo import gdal, osr
     from qgis.core import QgsPointXY, QgsRectangle
 
@@ -265,10 +265,9 @@ def exit_road(window, application, tmp_path):
     image = None
     window.maps.background.add_file(tmp_path / "vei.tif")
     window.canvas.setExtent(QgsRectangle(100050, 6599950, 100250, 6600070))
-    window.editing.boundary.trigger()
+    window.editing.island.trigger()  # «Ny grense» finnes bare der flatene ikke er dannet.
     tool = window.canvas.mapTool()
-    monkey = tool._suggestion
-    monkey._boundary = None  # Bare bildet avgjør hvor forslagene går.
+    tool._suggestion._boundary = None  # Bare bildet avgjør hvor forslagene går.
     for east in (100080, 100110):
         tool.add(QgsPointXY(east, 6600000))
     tool.propose()
