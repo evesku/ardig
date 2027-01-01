@@ -97,6 +97,8 @@ Er flere flater valgt, slår **«Slå sammen flater»** dem sammen med en gang, 
 
 **Utydelige kanter.** Gir verken fargene, modellen eller nabogrensen noe, foreslår ARDig også der kanten er utydelig, som i overganger mellom myr og skog. Disse forslagene er **oransje** og godtas med **Tab** som de andre. Vent deg flere bom enn ellers, så se over dem.
 
+**Lærte forslag (beta).** Med knappen «Lærte forslag» ved «Foreslå videre» kommer forslagene fra det ARDig har lært av linjene du har tegnet. Den er av fra start, og valget huskes. ARDig lærer av det du tegner mens «Foreslå videre» er på og et flybilde vises, også der det ikke kom noe forslag, og selv om «Lærte forslag» er av. Det må være tegnet minst 25 linjer med omtrent 800 steder før de lærte forslagene brukes. Fram til da virker forslagene som før. Siden trenes det på nytt i bakgrunnen for hver femte linje, og det nye brukes bare når det ikke er dårligere enn det forrige. De lærte forslagene er ofte kortere enn de vanlige, og i skarpe svinger bommer de fortsatt ofte. Bildemodellen og de oransje forslagene brukes ikke samtidig. Det som er lært, ligger i mappen `laering` ved siden av `forslag.jsonl`. Det er tall om farger og kanter, uten bilder og koordinater, og ingenting sendes ut. Slett mappen for å begynne på nytt.
+
 **Følg siste punkt.** Knappen ved «Foreslå videre», eller **Shift+C**, sentrerer kartet på det nyeste punktet mens du tegner med «Ny grense», «Del flate», «Ny flate» eller «Tegn om», i samme målestokk. Det skjer både når du klikker og når du godtar et forslag, og Backspace går tilbake til forrige punkt. Valget er av fra start og huskes.
 
 ## Registrering: dato, opphav og metode

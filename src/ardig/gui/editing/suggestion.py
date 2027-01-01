@@ -4,7 +4,8 @@ Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et f
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
 Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
 blått med hver sin tast. Finnes bildemodellen på maskinen, prøves den der fargene ikke gir noe forslag. Gir bildet
-ingenting, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje.
+ingenting, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje. Med lærte
+forslag brukes i stedet et nett som er trent på linjene brukeren har tegnet før, se ``learner``.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from ...edges import (
     until_boundary,
 )
 from ...habits import Habits
+from ...learned import crop, suggest
 from ...shadows import lighten
 from ...suggestion_log import append, without_credentials
 from .. import edge_picture
@@ -43,6 +45,7 @@ from .pattern_model import PatternModel
 
 if TYPE_CHECKING:
     from ...patterns import Traits
+    from .learner import Learner
 
 COLOR = QColor("#ffd400")
 OTHER_COLOR = QColor("#33b5ff")
@@ -141,6 +144,12 @@ class Suggestion(QObject):
         self._lifted: list[tuple[Picture, Picture | None]] = []
         """De samme bildene med skyggene løftet, regnet ut når de trengs."""
         self._model: PatternModel | None = None
+        self.learner: Learner | None = None
+        """Den som lærer av linjene som tegnes."""
+        self.learned = False
+        """Om forslagene skal komme fra det som er lært."""
+        self._seen_places: dict[tuple[float, float], tuple[list[tuple[float, float]], Picture]] = {}
+        """Slutten på linjen og bildet rundt den for hvert forsøk, til læringen."""
         self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
@@ -209,8 +218,15 @@ class Suggestion(QObject):
             self._fetch(layer, source, tail[-1])
             return
         style = self._habits.near(tail[-1])
-        found, shaded = choices_in_shade(picture, self._lighten(picture), tail, style)
-        if not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
+        self._remember(picture, tail)
+        # Det er bare lært av flybilder.
+        net = self.learner.net if self.learned and self.learner is not None and not picture.relief else None
+        if net is not None:
+            way = suggest(net, picture, tail, style)
+            found, shaded = [way] if way else [], False
+        else:
+            found, shaded = choices_in_shade(picture, self._lighten(picture), tail, style)
+        if net is None and not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
                 self._look(source, picture, tail[-1])
@@ -218,7 +234,7 @@ class Suggestion(QObject):
             if seen[2] is not None:
                 found = choices(picture, tail, style, seen[2])
         turned = False
-        if not found and (way := sideways(picture, tail, style)):
+        if net is None and not found and (way := sideways(picture, tail, style)):
             found, turned = [way], True
         parallel = False
         if not found and self._neighbours is not None:
@@ -226,7 +242,7 @@ class Suggestion(QObject):
             if way := beside(tail, near, style):
                 found, parallel = [way], True
         unclear = False
-        if not found and (way := unclear_choice(picture, tail, style)):
+        if net is None and not found and (way := unclear_choice(picture, tail, style)):
             found, unclear = [way], True
         self._tail = []
         ways = [self._until_boundary(tail[-1], line) for line in found]
@@ -246,7 +262,7 @@ class Suggestion(QObject):
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
         self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style, turned, shaded, unclear, parallel)
+        self._note(layer, tail, style, turned, shaded, unclear, parallel, net is not None)
         if not self.points:
             return
         self._bands[0].setStrokeColor(UNCLEAR_COLOR if unclear else COLOR)
@@ -259,7 +275,8 @@ class Suggestion(QObject):
         self._prepare(layer, source)
 
     def _note(
-        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False, unclear: bool = False, parallel: bool = False
+        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False,
+        unclear: bool = False, parallel: bool = False, learned: bool = False,
     ) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
@@ -283,6 +300,8 @@ class Suggestion(QObject):
             attempt["utydelig"] = True
         if parallel:
             attempt["nabo"] = True  # Fra en nabogrense, ikke fra bildet.
+        if learned:
+            attempt["laert"] = True  # Med lærte forslag, også når det ikke ble noe.
         if self.other:
             attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
@@ -292,6 +311,9 @@ class Suggestion(QObject):
     def save(self, line: list[QgsPointXY]) -> None:
         """Skriv forsøkene til loggen, sammen med linjen slik den ble."""
         attempts, self._attempts = self._attempts, []
+        places, self._seen_places = [*self._seen_places.values()], {}
+        if self.learner is not None and places:
+            self.learner.add([(point.x(), point.y()) for point in line], places)
         if not attempts:
             return
         record = {
@@ -308,7 +330,12 @@ class Suggestion(QObject):
 
     def forget(self) -> None:
         """Linjen ble ikke brukt."""
-        self._attempts = []
+        self._attempts, self._seen_places = [], {}
+
+    def _remember(self, picture: Picture, tail: list[tuple[float, float]]) -> None:
+        """Ta vare på bildet rundt slutten av linjen til den er ferdig, så det kan læres av den."""
+        if self.learner is not None and not picture.relief and (part := crop(picture, tail)) is not None:
+            self._seen_places[tail[-1]] = tail, part
 
     def _prepare(self, layer, source: tuple) -> None:
         """Hent bildet rundt enden av forslaget som vises, og la modellen se på det."""

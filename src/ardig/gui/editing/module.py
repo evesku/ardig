@@ -35,6 +35,7 @@ from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, FormTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
+from .learner import Learner
 from .pattern_model import MEGABYTES, PatternModel, patterns_available
 from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool, extends
@@ -54,6 +55,8 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
+LEARNED = "ardig/laerte_forslag"
+"""Om forslagene skal komme fra det som er lært av linjene brukeren har tegnet. Huskes."""
 FOLLOW = "ardig/folg_siste_punkt"
 """Om kartet sentreres på det nyeste punktet mens det tegnes. Huskes."""
 ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
@@ -162,6 +165,16 @@ class Editing(Module):
             default="Shift+G",
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
+        )
+        self.learner = Learner(self)
+        self.learned = add(
+            "Lærte forslag (beta)",
+            self._learned_changed,
+            "«Foreslå videre» bruker det som er lært av linjene du har tegnet, og blir bedre når du tegner mer",
+            icon="learn",
+            key="laerte_forslag",
+            checkable=True,
+            checked=QgsSettings().value(LEARNED, False, type=bool),
         )
         self.follow = add(
             "Følg siste punkt",
@@ -582,6 +595,20 @@ class Editing(Module):
         if on and self.session is not None and not (patterns_available() and self.model.present):
             self._get_model()
 
+    def _learned_changed(self) -> None:
+        on = self.learned.isChecked()
+        QgsSettings().setValue(LEARNED, on)
+        self._use_suggestions()
+        if not on:
+            text = "Lærte forslag er av. «Foreslå videre» virker som før"
+        elif not self.suggest.isChecked():
+            text = "Lærte forslag er på, men «Foreslå videre» er av"
+        elif self.learner.net is None:
+            text = f"Det må tegnes mer før forslagene kan læres ({self.learner.progress()}). Fram til da virker de som før"
+        else:
+            text = "Forslagene bruker nå det som er lært av linjene dine"
+        self.workspace.message.emit(text)
+
     def _follow_changed(self) -> None:
         on = self.follow.isChecked()
         QgsSettings().setValue(FOLLOW, on)
@@ -640,11 +667,13 @@ class Editing(Module):
             if isinstance(tool, LineTool):
                 tool.follow = self.follow.isChecked()
                 tool.suggest = self.suggest.isChecked()
+                tool.learner, tool.learned = self.learner, self.learned.isChecked()
                 tool.model = self.model if self.model.present and patterns_available() else None
                 tool.propose()
 
     def close(self) -> None:
         self.model.dispose()
+        self.learner.dispose()
         for tool in (self.move_tool, *self._drawing_tools):
             self.canvas.unsetMapTool(tool)
             tool.dispose()

@@ -16,6 +16,7 @@ from ...topology import EditRejected
 from ..common import ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
+from .learner import Learner
 from .pattern_model import PatternModel
 from .suggestion import Suggestion
 
@@ -87,6 +88,10 @@ class LineTool(QgsMapTool):
         """Om brukeren vil ha forslag."""
         self.model: PatternModel | None = None
         """Bildemodellen forslagene skal bruke, når brukeren vil det."""
+        self.learner: Learner | None = None
+        """Den som lærer av linjene, når forslagene er på."""
+        self.learned = False
+        """Om forslagene skal komme fra det som er lært av linjene."""
         self.follow = False
         """Om kartet skal sentreres på det nyeste punktet."""
         self._accepted: list[tuple[int, int]] = []
@@ -186,6 +191,7 @@ class LineTool(QgsMapTool):
         if self._suggestion is None:
             return
         self._suggestion.use(self.model)
+        self._suggestion.learner, self._suggestion.learned = self.learner, self.learned
         if not self.suggest:
             self._suggestion.clear()
         else:
