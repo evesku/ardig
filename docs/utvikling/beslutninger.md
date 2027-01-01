@@ -35,3 +35,4 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 - Et forslag som bommer, koster mer enn et som mangler. Er kanten utydelig, foreslås det ikke noe.
 - Linjen som tegnes, følger alltid pekeren med en gang. Tar kontrollen av den mer enn 30 ms, venter den til pekeren har hvilt et øyeblikk. Et klikk kontrollerer alltid med en gang, og alt kontrolleres når linjen brukes.
 - Et forslag som brukeren klikket i stedet for å godta, vises ikke en gang til med det samme, for gjentakelser er som regel like gale. Det huskes bare til neste forslag, og ingenting lagres.
+- En åpen modul henter fram panelene sine og gir dem kolonnen. Det er midlertidig: oppsettet settes tilbake når modulen lukkes og før det lagres, så å bruke modulene ikke endrer oppsettet. Det brukeren selv ordner mens modulen er åpen, settes ikke tilbake.

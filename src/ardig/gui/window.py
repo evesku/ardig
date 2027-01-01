@@ -135,7 +135,8 @@ class Window(QMainWindow):
         self.settings.extensions.close()
         self.maps.background.file_chosen.connect(self.digitise)
 
-        self.module_tools = ModuleTools(in_bar)
+        self.module_tools = ModuleTools(in_bar, self.settings.panels)
+        self.module_tools.changed.connect(self._focus_panels)
         self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
@@ -203,6 +204,15 @@ class Window(QMainWindow):
             panels.set_status(page.content, page.status)
         assert not pages, f"Panelene {', '.join(pages)} mangler plass"
         self.editing.show_class_keys()
+
+    def _focus_panels(self, name: str, opened: bool) -> None:
+        module = next(module for module in self.modules if module.name == name)
+        if not module.pages:
+            return
+        if opened:
+            self.settings.panels.focus(name, [page.content for page in module.pages], module.icon)
+        else:
+            self.settings.panels.release(name)
 
     # Filen
 
@@ -351,6 +361,7 @@ class Window(QMainWindow):
         for module in self.modules:
             module.set_theme(theme)
         self.module_bar.set_theme(theme)
+        self.module_tools.set_theme(theme)
         self.canvas.refresh()
 
     # Vinduet

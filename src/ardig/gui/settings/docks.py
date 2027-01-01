@@ -15,6 +15,7 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
     QDockWidget,
     QFrame,
+    QLabel,
     QMainWindow,
     QMenu,
     QScrollArea,
@@ -81,8 +82,25 @@ class Panel(QDockWidget):
         self._body = Body(content) if scrolls else content
         layout.addWidget(self._body)
         self.setWidget(side)
+        self._side = side
         self.header = Header(self, panels)
         self.setTitleBarWidget(self.header)
+        self._mark = QLabel()
+        self._mark.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._mark.hide()
+        self.header.layout().insertWidget(1, self._mark)
+
+    def set_mark(self, mark: QIcon | None) -> None:
+        """Merk panelet med ikonet til modulen det hører til, eller fjern merkingen."""
+        if mark:
+            self._mark.setPixmap(mark.pixmap(16, 16))
+        self._mark.setVisible(bool(mark))
+        self._side.layout().setContentsMargins(*[2 if mark else 0] * 4)
+        for widget in (self.header, self._side):
+            if bool(widget.property("marked")) != bool(mark):
+                widget.setProperty("marked", bool(mark))
+                widget.style().unpolish(widget)
+                widget.style().polish(widget)
 
     def set_status(self, text: str, active: bool = False) -> None:
         """Hva som gjelder eller gjenstår. Det står i overskriften og på fanen."""
@@ -156,6 +174,14 @@ class Panels(QObject):
         self.also_reset: list[Callable[[], None]] = []
         self._put_away: list[Panel] = []
         """Panelene som ble skjult samlet, og som skal fram igjen samlet."""
+        self._modules: dict[str, tuple[list[Panel], str]] = {}
+        """Panelene og ikonet til hver åpne modul som har paneler, i rekkefølgen de ble åpnet."""
+        self.mark_icon: Callable[[str], QIcon] = lambda name: QIcon()
+        # Det som er endret for de åpne modulene, og som settes tilbake når de lukkes.
+        self._fetched: list[Panel] = []
+        self._unfolded: list[Panel] = []
+        self._folded: list[Panel] = []
+        self._covered: list[Panel] = []
         options = QMainWindow.DockOption
         window.setDockOptions(options.AllowTabbedDocks | options.AllowNestedDocks)
         window.setTabPosition(Qt.DockWidgetArea.AllDockWidgetAreas, QTabWidget.TabPosition.North)
@@ -211,6 +237,8 @@ class Panels(QObject):
         self.show(self.of(content))
 
     def show(self, panel: Panel) -> None:
+        # Brukeren har bedt om det, så det blir stående når modulen lukkes.
+        self._keep(panel)
         if panel.minimised:
             self.minimise(panel, False)
         panel.show()
@@ -218,7 +246,9 @@ class Panels(QObject):
 
     def bring_forward(self, content: QWidget) -> None:
         """Legg panelet foran de andre fanene, uten å hente det fram når brukeren har skjult det."""
-        if self.of(content).shown:
+        if self.of(content) in self._folded:
+            self.show(self.of(content))
+        elif self.of(content).shown:
             self.of(content).raise_()
 
     def set_status(self, content: QWidget, status: str, active: bool = False) -> None:
@@ -227,6 +257,81 @@ class Panels(QObject):
     def tab_status(self, panel: Panel) -> bool:
         """Fanene som hører sammen fra starten, viser hvor mye som gjenstår i hver av dem."""
         return any(panel in group and len(group) > 1 for groups in self._default.values() for group in groups)
+
+    # Panelene til de åpne modulene
+
+    def focus(self, module: str, contents: list[QWidget], mark: str) -> None:
+        """Hent fram og merk panelene til modulen, og gi dem plassen i kolonnen de står i."""
+        self._unfocus()
+        self._modules[module] = ([self.of(content) for content in contents], mark)
+        self._focus_all()
+
+    def release(self, module: str) -> None:
+        """Modulen er lukket, så oppsettet blir som før den ble åpnet."""
+        self._unfocus()
+        self._modules.pop(module, None)
+        self._focus_all()
+
+    def refresh_marks(self) -> None:
+        for panels, mark in self._modules.values():
+            for panel in panels:
+                if self.window.isVisible():
+                    panel.set_mark(self.mark_icon(mark))
+
+    def _focus_all(self) -> None:
+        # Før vinduet vises virker ikke størrelsene. Da gjøres det i window_shown.
+        if not self._modules or not self.window.isVisible():
+            return
+        wanted = [panel for panels, _ in self._modules.values() for panel in panels]
+        for panels, _ in self._modules.values():
+            for panel in panels:
+                if panel.isHidden():
+                    panel.show()
+                    self._fetched.append(panel)
+                if panel.minimised:
+                    self._unfolded += [other for other in self.group(panel) if other not in self._unfolded]
+                    self._set_folded(panel, False)
+            # Står flere paneler som faner, blir den brukeren har framme stående.
+            for group in {tuple(self.group(panel)) for panel in panels}:
+                front = self._front(list(group))
+                if front not in panels:
+                    self._covered.append(front)
+                    next(panel for panel in panels if panel in group).raise_()
+        for area in (LEFT, RIGHT):
+            groups = self.groups(area)
+            if not any(panel in wanted for group in groups for panel in group):
+                continue
+            for group in groups:
+                if not group[0].minimised and not any(panel in wanted for panel in group):
+                    self._folded += group
+                    self._set_folded(self._front(group), True)
+        self.refresh_marks()
+
+    def _unfocus(self) -> None:
+        for panels, _ in self._modules.values():
+            for panel in panels:
+                panel.set_mark(None)
+        for panel in self._folded:
+            if panel.minimised:
+                self._set_folded(panel, False)
+        for panel in self._unfolded:
+            if not panel.minimised:
+                self._set_folded(panel, True)
+        for panel in reversed(self._covered):
+            if panel.shown:
+                panel.raise_()
+        for panel in self._fetched:
+            panel.hide()
+        self._forget()
+
+    def _forget(self) -> None:
+        self._fetched, self._unfolded, self._folded, self._covered = [], [], [], []
+
+    def _keep(self, panel: Panel) -> None:
+        """Brukeren har selv ordnet panelet, så det skal ikke settes tilbake."""
+        group = self.group(panel)
+        for changed in (self._fetched, self._unfolded, self._folded, self._covered):
+            changed[:] = [other for other in changed if other not in group]
 
     # Oppsettet
 
@@ -249,18 +354,23 @@ class Panels(QObject):
 
     def save(self) -> None:
         settings = QgsSettings()
+        # Det åpne moduler har endret, huskes ikke. Det gjøres på nytt neste gang.
+        self._unfocus()
         settings.setValue(STATE, self.window.saveState(VERSION))
         settings.setValue(MINIMISED, json.dumps([key for key, panel in self.all.items() if panel.minimised]))
+        self._focus_all()
 
     def standard(self) -> None:
         """«Standardoppsett» i menyen. Det gjelder også det som ligger i midten, mellom panelene."""
         self.reset()
         for also in self.also_reset:
             also()
+        self._focus_all()
 
     def reset(self) -> None:
         """Vis alle panelene på plassene de har fra starten."""
         self._put_away = []
+        self._forget()
         for panel in self.all.values():
             panel.set_minimised(False)
             self.window.removeDockWidget(panel)
@@ -284,12 +394,13 @@ class Panels(QObject):
         self._later = None if self.window.isVisible() else self._fit_default
 
     def window_shown(self) -> None:
-        if self._later:
-            QTimer.singleShot(0, self._fit_late)
+        QTimer.singleShot(0, self._fit_late)
 
     def _fit_late(self) -> None:
+        self._unfocus()
         if self._later:
             self._later()
+        self._focus_all()
 
     def groups(self, area: object) -> list[list[Panel]]:
         """Panelene som vises på en side, ovenfra og ned eller fra venstre. Hver liste er faner på samme plass."""
@@ -313,6 +424,7 @@ class Panels(QObject):
 
     def move(self, panel: Panel, area: object, target: Panel | None = None, where: str = "under") -> None:
         """Flytt panelet til en side av vinduet, eller over, under eller som fane på ``target``."""
+        self._keep(panel)
         front = target if where == "fane" else panel
         old = [p for p in self.group(panel) if p is not panel]
         panel.set_minimised(False)
@@ -358,6 +470,10 @@ class Panels(QObject):
             group[0].raise_()
 
     def minimise(self, panel: Panel, on: bool) -> None:
+        self._keep(panel)
+        self._set_folded(panel, on)
+
+    def _set_folded(self, panel: Panel, on: bool) -> None:
         group = self.group(panel)
         for other in group:
             other.set_minimised(on)
