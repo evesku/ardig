@@ -232,11 +232,14 @@ class LineTool(QgsMapTool):
                     self.propose()
                 return
         try:
-            result = self.run(self.path())
+            line = self.path()
+            result = self.run(line)
         except FAILURES as error:
             self._preview(self.path())
             self.message.emit(f"{self.REFUSED}. {reason(error)}")
             return
+        if self._suggestion:
+            self._suggestion.save(line)
         self.cancel()
         self.finished.emit(result)
 
@@ -258,6 +261,7 @@ class LineTool(QgsMapTool):
         self._accepted = []
         if self._suggestion:
             self._suggestion.clear()
+            self._suggestion.forget()
 
     def deactivate(self) -> None:
         self.cancel()

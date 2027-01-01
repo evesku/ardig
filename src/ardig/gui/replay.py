@@ -1,0 +1,194 @@
+"""Spill av de loggede forslagene med andre verdier: ``python -m ardig.gui.replay``.
+
+For hvert forsøk i loggen hentes flybildet på nytt, forslaget regnes ut igjen, og
+det måles mot linjen brukeren endte med. Bare steder der bildet kan hentes, teller.
+Forslaget kuttes ikke ved grenser her, for grensene er ikke i loggen.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import quote
+
+from qgis.core import (
+    QgsApplication,
+    QgsCoordinateReferenceSystem,
+    QgsMapRendererParallelJob,
+    QgsRasterLayer,
+)
+
+from .. import edges, suggestion_log
+from ..habits import Style
+from . import edge_picture
+from .editing.pattern_model import model_folder, patterns, patterns_available
+from .editing.suggestion import SPARE, folder
+from .visualisation import nib
+
+VARIANTS = (
+    ("DOUBTFUL", 0.6), ("DOUBTFUL", 0.8),
+    ("DOUBTFUL_CURVE", 0.55), ("DOUBTFUL_CURVE", 0.75),
+    ("LOST", 0.4), ("LOST", 0.6),
+    ("UNSURE", 1.0), ("UNSURE", 3.0),
+    ("WEAKEST", 8.0), ("WEAKEST", 18.0),
+    ("BAND", 1.2), ("BAND", 2.4),
+)
+"""Verdiene i ``edges`` som prøves hver for seg når ingen er oppgitt."""
+
+
+@contextmanager
+def changed(values: dict[str, float]):
+    """Bruk andre verdier i ``edges`` så lenge blokken varer."""
+    before = {name: getattr(edges, name) for name in values}
+    try:
+        for name, value in values.items():
+            setattr(edges, name, value)
+        yield
+    finally:
+        for name, value in before.items():
+            setattr(edges, name, value)
+
+
+class Photos:
+    """Flybildene i loggen, hentet på nytt."""
+
+    def __init__(self):
+        self._layers: dict[tuple, QgsRasterLayer | None] = {}
+        self._login = nib.NibLogin()
+
+    def layer(self, source: str, provider: str) -> QgsRasterLayer | None:
+        if (source, provider) not in self._layers:
+            full = source
+            if nib.TILE_HOST in source:
+                if not self._login.known:
+                    nib.LoginDialog(self._login).exec()
+                token = quote(f"Bearer {self._login.valid_token()}", safe="")
+                full = f"{source}&http-header:{nib.HEADER}={token}"
+            layer = QgsRasterLayer(full, "flybilde", provider)
+            if not layer.isValid():
+                print("Fikk ikke åpnet et kartlag i loggen, så stedene med det hoppes over", file=sys.stderr)
+            self._layers[source, provider] = layer if layer.isValid() else None
+        return self._layers[source, provider]
+
+    def picture(self, attempt: dict, crs: str) -> edges.Picture | None:
+        layer = self.layer(attempt["lag"]["kilde"], attempt["lag"]["type"])
+        if layer is None:
+            return None
+        x, y = attempt["hale"][-1]
+        around = edges.AHEAD + SPARE
+        left, top = x - around, y + around
+        job = QgsMapRendererParallelJob(
+            edge_picture.settings_for(
+                QgsCoordinateReferenceSystem(crs), layer, left, y - around, x + around, top
+            )
+        )
+        job.start()
+        job.waitForFinished()
+        return edge_picture.picture(job.renderedImage(), left, top, holes=True, relief=attempt["lag"]["relieff"])
+
+
+def suggest(attempt: dict, picture: edges.Picture, model, traits: dict) -> list:
+    """Forslaget slik vinduet ville laget det, med verdiene som gjelder nå."""
+    tail = [tuple(place) for place in attempt["hale"]]
+    style = Style(*attempt["stil"]) if attempt["stil"] else None
+    line = edges.ahead(picture, tail, style)
+    if not line and attempt["modell"] and model is not None and not picture.relief:
+        if "seen" not in traits:
+            traits["seen"] = model.look(picture, tail[-1])
+        line = edges.ahead(picture, tail, style, traits["seen"])
+    return line
+
+
+def replay(records: list[dict], variants: list[dict], fetch, model=None, allowed: float = suggestion_log.HIT):
+    """Meter treff og bom og antall forslag for hver variant, og hvor mange forsøk som ble målt.
+
+    ``fetch`` gir bildet til et forsøk, eller None.
+    """
+    totals = [[0.0, 0.0, 0] for _ in variants]
+    measured = 0
+    for record in records:
+        for attempt in record["forsok"]:
+            drawn = suggestion_log.rest_of(attempt["hale"][-1], record["linje"])
+            picture = None if drawn is None else fetch(attempt, record["crs"])
+            if picture is None:
+                continue
+            measured += 1
+            traits: dict = {}
+            for total, values in zip(totals, variants):
+                with changed(values):
+                    line = suggest(attempt, picture, model, traits)
+                if line:
+                    hit, miss = suggestion_log.score(attempt["hale"][-1], line, drawn, allowed)
+                    total[0] += hit
+                    total[1] += miss
+                    total[2] += 1
+    return totals, measured
+
+
+def _value(text: str) -> tuple[str, float]:
+    name, _, value = text.partition("=")
+    current = getattr(edges, name, None)
+    if not name.isupper() or not isinstance(current, (int, float)):
+        raise argparse.ArgumentTypeError(f"{name} er ikke en verdi i edges.py")
+    return name, type(current)(value)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m ardig.gui.replay", description=__doc__.splitlines()[0])
+    parser.add_argument("logg", type=Path, nargs="*", help="loggfiler. Uten noen brukes din egen")
+    parser.add_argument(
+        "--sett",
+        type=_value,
+        action="append",
+        metavar="NAVN=VERDI",
+        help="prøv denne verdien fra edges.py. Gis den flere ganger, prøves hver for seg",
+    )
+    parser.add_argument("--avvik", type=float, default=suggestion_log.HIT, help="meter fra linjen din som regnes som treff")
+    args = parser.parse_args(argv)
+
+    # Samme innstillinger som ARDig, så den lagrede innloggingen til Norge i bilder finnes.
+    QgsApplication.setOrganizationName(QgsApplication.QGIS_ORGANIZATION_NAME)
+    QgsApplication.setApplicationName(QgsApplication.QGIS_APPLICATION_NAME)
+    application = QgsApplication.instance()
+    if application is None:
+        application = QgsApplication([], True)
+        application.initQgis()
+    from qgis.gui import QgsCredentialDialog
+
+    credentials = QgsCredentialDialog()  # Spør om hovedpassordet i QGIS når det trengs.
+
+    files = args.logg or [folder() / suggestion_log.FILE]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        print(f"Fant ingen logg: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    records = list(suggestion_log.read(files))
+    attempts = [attempt for record in records for attempt in record["forsok"]]
+    shown = [attempt for attempt in attempts if attempt["vist"]]
+    accepted = sum(attempt["godtatt"] for attempt in shown)
+    print(f"{len(records)} linjer, {len(attempts)} forsøk, {len(shown)} forslag vist, {accepted} godtatt")
+
+    model = None
+    if patterns_available() and (model_folder() / patterns.FILE).is_file():
+        model = patterns.Model(model_folder() / patterns.FILE)
+    variants = [{}, *({name: value} for name, value in args.sett or VARIANTS)]
+    try:
+        totals, measured = replay(records, variants, Photos().picture, model, args.avvik)
+    except nib.NibError as error:
+        print(f"Feil: {error}", file=sys.stderr)
+        return 2
+    finally:
+        del credentials
+    print(f"Målt {measured} forsøk\n")
+    print(f"{'Verdi':24}{'Forslag':>8}{'Treff m':>10}{'Bom m':>10}{'Treff %':>9}")
+    for values, (hit, miss, count) in zip(variants, totals):
+        name = ", ".join(f"{key}={value:g}" for key, value in values.items()) or "Som nå"
+        share = 100 * hit / (hit + miss) if hit + miss else 0.0
+        print(f"{name:24}{count:>8}{hit:>10.0f}{miss:>10.0f}{share:>8.0f} %")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

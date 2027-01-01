@@ -9,18 +9,22 @@ fargene ikke gir noe forslag.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from functools import partial
 from math import hypot
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from qgis.core import Qgis, QgsMapRendererParallelJob, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
-from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QObject, QStandardPaths, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
 
 from ...edges import AHEAD, BEHIND, MEET, Picture, ahead, repeats, until_boundary
 from ...habits import Habits
+from ...suggestion_log import append, without_credentials
 from .. import edge_picture
+from ..journal import build, without_secrets, write
 from .pattern_model import PatternModel
 
 if TYPE_CHECKING:
@@ -31,6 +35,12 @@ SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
 """Så mange bilder holdes i minnet."""
+
+
+def folder() -> Path:
+    """Der loggen over forslagene ligger."""
+    data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+    return Path(data) / "ardig" / "forslag"
 
 
 class Suggestion(QObject):
@@ -61,6 +71,8 @@ class Suggestion(QObject):
         """Der linjen sluttet sist det ble spurt om et forslag."""
         self._refused: list[tuple[float, float]] = []
         """Forslaget brukeren klikket i stedet for å godta. Det vises ikke en gang til med det samme."""
+        self._attempts: list[dict] = []
+        """Forsøkene på forslag til linjen som tegnes, til loggen."""
         self._running: dict[QgsMapRendererParallelJob, tuple[tuple, tuple[float, float]]] = {}
         """Bildene som er på vei: hvilket flybilde det er, og midten av området."""
         self._pictures: list[tuple[tuple, Picture]] = []
@@ -142,12 +154,53 @@ class Suggestion(QObject):
             refused, self._refused = self._refused, []
             if repeats(suggested, refused):
                 self.points = []  # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
+        self._note(layer, tail, style)
         if not self.points:
             return
         for point in (QgsPointXY(*tail[-1]), *self.points):
             self._band.addPoint(point)
         self.changed.emit()
         self._prepare(layer, source)
+
+    def _note(self, layer, tail: list[tuple[float, float]], style) -> None:
+        """Husk forsøket, også når det ikke ble noe forslag."""
+        attempt = {
+            "hale": _rounded(tail),
+            "vist": _rounded((point.x(), point.y()) for point in self.points),
+            "godtatt": False,
+            "stil": None if style is None else list(style),
+            "modell": self._model is not None,
+            "lag": {
+                "navn": layer.name(),
+                "type": layer.providerType(),
+                "kilde": without_secrets(without_credentials(layer.source())),
+                "relieff": bool(layer.customProperty(edge_picture.RELIEF_PROPERTY)),
+            },
+        }
+        if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
+            del self._attempts[-1]  # Det samme stedet en gang til.
+        self._attempts.append(attempt)
+
+    def save(self, line: list[QgsPointXY]) -> None:
+        """Skriv forsøkene til loggen, sammen med linjen slik den ble."""
+        attempts, self._attempts = self._attempts, []
+        if not attempts:
+            return
+        record = {
+            "tid": datetime.now().isoformat(timespec="seconds"),
+            "ardig": build(),
+            "crs": self._canvas.mapSettings().destinationCrs().authid(),
+            "linje": _rounded((point.x(), point.y()) for point in line),
+            "forsok": attempts,
+        }
+        try:
+            append(folder(), record)
+        except OSError as error:
+            write(f"Fikk ikke skrevet loggen over forslag: {error}")
+
+    def forget(self) -> None:
+        """Linjen ble ikke brukt."""
+        self._attempts = []
 
     def _prepare(self, layer, source: tuple) -> None:
         """Hent bildet rundt enden av forslaget som vises, og la modellen se på det."""
@@ -208,6 +261,8 @@ class Suggestion(QObject):
         if points:
             self.clear()
             self._end = None  # Det neste punktet er godtatt, ikke klikket.
+            if self._attempts:
+                self._attempts[-1]["godtatt"] = True
             self._accept(points)
 
     def dispose(self) -> None:
@@ -244,3 +299,7 @@ class Suggestion(QObject):
         kept, meeting = until_boundary(start, line, lambda place, reach: self._gap(QgsPointXY(*place), reach))
         result = [QgsPointXY(*place) for place in kept]
         return result if meeting is None else [*result, self._boundary(QgsPointXY(*meeting), MEET)[0]]
+
+
+def _rounded(places) -> list[list[float]]:
+    return [[round(float(x), 2), round(float(y), 2)] for x, y in places]

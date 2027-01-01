@@ -8,7 +8,7 @@ ROOT = Path(__file__).parent.parent / "src" / "ardig"
 MODULES = {
     # Virker uten QGIS, og kjenner ingen moduler.
     "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island loose merge newparts patterns properties
-        redraw repair rules session sosi split topology""",
+        redraw repair rules session sosi split suggestion_log topology""",
     # Det flere moduler i vinduet deler.
     "felles": "gui.__init__ gui.common gui.edge_picture gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
@@ -39,7 +39,7 @@ MODULES = {
         gui.settings.module gui.settings.module_bar gui.settings.module_tools gui.settings.pick_tool
         gui.settings.shortcuts gui.settings.tool_form""",
     # Setter modulene sammen, og kan bruke alt.
-    "vindu": "gui.__main__ gui.errors gui.redrawing gui.trail gui.window",
+    "vindu": "gui.__main__ gui.errors gui.redrawing gui.replay gui.trail gui.window",
 }
 OWNER = {file: module for module, files in MODULES.items() for file in files.split()}
 SHARED = {

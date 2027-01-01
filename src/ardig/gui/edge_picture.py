@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from qgis.core import QgsMapSettings, QgsRasterLayer, QgsRectangle
+from qgis.core import QgsCoordinateReferenceSystem, QgsMapSettings, QgsRasterLayer, QgsRectangle
 from qgis.gui import QgsMapCanvas
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtGui import QColor, QImage
@@ -34,10 +34,17 @@ def size(left: float, bottom: float, right: float, top: float) -> tuple[int, int
 
 
 def settings(canvas: QgsMapCanvas, layer: QgsRasterLayer, left: float, bottom: float, right: float, top: float) -> QgsMapSettings:
+    """Tegn laget i området, i koordinatsystemet til kartet."""
+    return settings_for(canvas.mapSettings().destinationCrs(), layer, left, bottom, right, top)
+
+
+def settings_for(
+    system: QgsCoordinateReferenceSystem, layer: QgsRasterLayer, left: float, bottom: float, right: float, top: float
+) -> QgsMapSettings:
     columns, rows = size(left, bottom, right, top)
     result = QgsMapSettings()
     result.setLayers([layer])
-    result.setDestinationCrs(canvas.mapSettings().destinationCrs())
+    result.setDestinationCrs(system)
     result.setOutputSize(QSize(columns, rows))
     result.setExtent(QgsRectangle(left, top - rows * RESOLUTION, left + columns * RESOLUTION, top))
     result.setBackgroundColor(QColor(0, 0, 0, 0))

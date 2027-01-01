@@ -195,3 +195,31 @@ def test_the_switch_has_its_own_button_with_the_model_under_the_arrow(window):
     switch.click()
     assert editing.suggest.isChecked()
     assert buttons[editing.boundary].menu() is None
+
+
+def test_the_outcome_is_logged_and_can_be_replayed(drawing, application, tmp_path):
+    from ardig import suggestion_log
+    from ardig.gui import replay
+
+    tool = drawing
+    tool._suggestion.take()
+    assert wait(application, lambda: not tool._suggestion._running)
+    tool.finish()
+    assert not tool.drawing
+
+    (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
+    first = record["forsok"][0]
+    assert first["godtatt"] and first["vist"]
+    assert record["linje"][-1] == pytest.approx(first["vist"][-1], abs=0.1)
+
+    photos = replay.Photos()
+    (same, shut), measured = replay.replay([record], [{}, {"WEAKEST": 10000.0}], photos.picture)
+    assert measured
+    assert same[0] > 10 and same[1] < 1
+    assert shut == [0.0, 0.0, 0]
+    assert replay.edges.WEAKEST != 10000.0
+
+
+def test_a_line_that_is_cancelled_is_not_logged(drawing, application, tmp_path):
+    drawing.cancel()
+    assert not (tmp_path / "forslag").exists()
