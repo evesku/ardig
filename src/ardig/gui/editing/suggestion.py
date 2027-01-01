@@ -20,7 +20,18 @@ from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, QRectF, QStandardPaths, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetricsF
 
-from ...edges import AHEAD, BEHIND, MEET, Picture, choices, choices_in_shade, repeats, sideways, until_boundary
+from ...edges import (
+    AHEAD,
+    BEHIND,
+    MEET,
+    Picture,
+    choices,
+    choices_in_shade,
+    repeats,
+    sideways,
+    unclear_choice,
+    until_boundary,
+)
 from ...habits import Habits
 from ...shadows import lighten
 from ...suggestion_log import append, without_credentials
@@ -34,6 +45,8 @@ if TYPE_CHECKING:
 COLOR = QColor("#ffd400")
 OTHER_COLOR = QColor("#33b5ff")
 """Fargen på det andre forslaget ved et veiskille."""
+UNCLEAR_COLOR = QColor("#ff7a00")
+"""Fargen på et forslag der kanten er utydelig."""
 SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
@@ -121,6 +134,8 @@ class Suggestion(QObject):
         self._lifted: list[tuple[Picture, Picture | None]] = []
         """De samme bildene med skyggene løftet, regnet ut når de trengs."""
         self._model: PatternModel | None = None
+        self.unclear = False
+        """Om det også skal foreslås ved utydelige kanter."""
         self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
@@ -200,6 +215,9 @@ class Suggestion(QObject):
         turned = False
         if not found and (way := sideways(picture, tail, style)):
             found, turned = [way], True
+        unclear = False
+        if not found and self.unclear and (way := unclear_choice(picture, tail, style)):
+            found, unclear = [way], True
         self._tail = []
         ways = [self._until_boundary(tail[-1], line) for line in found]
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
@@ -218,9 +236,10 @@ class Suggestion(QObject):
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
         self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style, turned, shaded)
+        self._note(layer, tail, style, turned, shaded, unclear)
         if not self.points:
             return
+        self._bands[0].setStrokeColor(UNCLEAR_COLOR if unclear else COLOR)
         keys = self.keys() if self.other else ("", "")
         for way, band, tag, key in zip(ways, self._bands, self._tags, keys):
             for point in (QgsPointXY(*tail[-1]), *way):
@@ -230,7 +249,7 @@ class Suggestion(QObject):
         self._prepare(layer, source)
 
     def _note(
-        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False
+        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False, unclear: bool = False
     ) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
@@ -250,6 +269,8 @@ class Suggestion(QObject):
             attempt["til_siden"] = True  # Fra søket til siden, så det kan måles for seg.
         if shaded:
             attempt["skygge"] = True  # Fra bildet uten skygger.
+        if unclear:
+            attempt["utydelig"] = True
         if self.other:
             attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:

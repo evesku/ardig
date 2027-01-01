@@ -68,6 +68,12 @@ UNSURE = 2.0
 """Så mange meter kuttes av enden på et forslag. Der er kanten dårligst bestemt."""
 EVEN = 5.0
 """Forslaget glattes over så mange meter."""
+WEAKEST_UNCLEAR = 6.0
+"""Som ``WEAKEST``, når det også foreslås ved utydelige kanter."""
+DOUBTFUL_UNCLEAR = 0.9
+"""Som ``DOUBTFUL``, ved utydelige kanter."""
+LOST_UNCLEAR = 0.75
+"""Som ``LOST``, ved utydelige kanter."""
 CURVES = (0, 0.02, 0.05, 0.1, 0.17, 0.25, 0.4)
 """Hvor krappe buene linjen kan følge i en sving, er: 1 delt på radiusen i meter."""
 PIECE = 8
@@ -326,6 +332,22 @@ def choices(
     return [_finish(way, line, aside, style, None) for way in lines]
 
 
+def unclear_choice(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
+    """Et forslag der kanten er for utydelig for ``choices``, uten stedet linjen slutter nå. Tom når ingen er."""
+    tail = _every(line, RESOLUTION, BEHIND)
+    if len(tail) * RESOLUTION < SHORTEST:
+        return []
+    edge = _learn(picture, tail, None, weakest=WEAKEST_UNCLEAR)
+    if edge is None:
+        return []
+    likeness, aside, behind, _ = edge
+    path, paid = _onwards(picture, likeness, tail, aside, behind, DOUBTFUL_UNCLEAR)
+    count = _sure(paid, LOST_UNCLEAR)
+    if count * RESOLUTION <= SHORTEST:
+        return []
+    return _finish(path[len(tail) - 1 : len(tail) + count], line, aside, style, None)
+
+
 def choices_in_shade(
     picture: Picture, lifted: Picture | None, line: Sequence[XY], style: Style | None = None
 ) -> tuple[list[list[XY]], bool]:
@@ -572,9 +594,9 @@ def _onwards(
     return path, paid
 
 
-def _sure(paid: list[float]) -> int:
+def _sure(paid: list[float], lost: float | None = None) -> int:
     """Hvor mange av stedene som beholdes, når enden der kanten er borte, kuttes."""
-    sure = np.flatnonzero(np.array(paid) <= LOST)
+    sure = np.flatnonzero(np.array(paid) <= (LOST if lost is None else lost))
     return (int(sure[-1]) if len(sure) else -1) + 1 - round(UNSURE / RESOLUTION)
 
 
@@ -760,13 +782,16 @@ def _direction(places: np.ndarray) -> np.ndarray:
     return forward / max(float(np.hypot(*forward)), 1e-9)
 
 
-def _learn(picture: Picture, tail: np.ndarray, traits: Traits | None) -> tuple[Likeness, int, float, float] | None:
+def _learn(
+    picture: Picture, tail: np.ndarray, traits: Traits | None, weakest: float | None = None
+) -> tuple[Likeness, int, float, float] | None:
     """Skillet mellom de to sidene av linjen, eller None når de er for like.
 
     Gir likheten med hver side, hvor mange steg til venstre for linjen kanten
     ligger, prisen for å følge kanten langs linjen, og hvor godt sidene skilles. Fargene og trekkene veies
     etter hvor godt de skiller sidene (lineær diskriminantanalyse).
     """
+    weakest = WEAKEST if weakest is None else weakest
     along = np.gradient(tail, axis=0)
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
     normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
@@ -780,7 +805,7 @@ def _learn(picture: Picture, tail: np.ndarray, traits: Traits | None) -> tuple[L
             looks[first : first + band].reshape(-1, looks.shape[-1]) for first in (shift, shift + band + 1)
         )
         change = left.mean(axis=0) - right.mean(axis=0)
-        if np.linalg.norm(change) < WEAKEST:
+        if np.linalg.norm(change) < weakest:
             continue
         # Tillegget gjør at en farge eller et trekk som nesten ikke varierer, ikke bestemmer alt.
         varies = (np.cov(left.T) + np.cov(right.T)) / 2
