@@ -35,3 +35,9 @@ def test_logs_can_be_put_after_each_other(tmp_path):
     file = tmp_path / "a" / suggestion_log.FILE
     file.write_text(file.read_text("utf-8") + '{"halv', "utf-8")
     assert [record["linje"] for record in suggestion_log.read([file, file])] == [[1], [2], [1], [2]]
+
+
+def test_a_suggestion_that_was_removed_again_counts_as_drawn_by_the_user():
+    attempt = {"godtatt": True, "vist": [[0, 20]]}
+    assert suggestion_log.taken(attempt, [[0, 0], [0, 20], [0, 30]])
+    assert not suggestion_log.taken(attempt, [[0, 0], [10, 20]])

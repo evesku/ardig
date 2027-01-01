@@ -5,6 +5,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 ## 01.01.2027
 
 - Når du åpner en modul, kommer panelene dens fram, får plassen i kolonnen og merkes, og en knapp først på linjen viser og skjuler hvert av dem. Lukker du modulen, blir oppsettet som før
+- Ta med i loggen over forslagene også stedene du klikker videre fra før flybildet er hentet, og mål stedene du klikker selv for seg
 - Logg lokalt hvordan det gikk med forslagene til videre grenseføring (beta), og prøv andre verdier mot loggen med `python -m ardig.gui.replay`
 - Tegn en grense som krysser seg selv med «Ny grense»: den får knutepunkt i krysset og deles der, som mot andre grenser
 - Rett at et punkt kunne flyttes, knyttes eller fjernes slik at to like punkt ble stående etter hverandre på grensen

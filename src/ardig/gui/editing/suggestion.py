@@ -123,6 +123,8 @@ class Suggestion(QObject):
             tail.insert(0, point)
             length += step
         self._tail = [(point.x(), point.y()) for point in tail]
+        # Med en gang, så stedet kommer med også når brukeren klikker videre før bildet er hentet.
+        self._note(layer, self._tail, self._habits.near(self._tail[-1]))
         self._find()
 
     def _find(self) -> None:
