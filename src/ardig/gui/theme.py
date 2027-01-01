@@ -225,6 +225,10 @@ def stylesheet(t: Theme) -> str:
     #panelheader {{ background: {t.hover}; }}
     #panelheader QToolButton {{ padding: 0; border-radius: 4px; }}
     #panelheader QToolButton:hover {{ background: {t.accent_soft}; }}
+    #panelheader[marked="true"] {{ background: {t.accent_soft}; }}
+    #side[marked="true"] {{ border: 2px solid {t.accent}; }}
+    #toolrow #panelbutton {{ border: 1px solid {t.accent}; color: {t.accent}; padding: 4px 8px; }}
+    #toolrow #panelbutton:checked {{ background: {t.accent}; color: {t.panel}; }}
     #droptarget {{ background: {t.accent_soft}; border: 2px solid {t.accent}; }}
     QMainWindow > QTabBar {{ background: {t.panel}; }}
     QMainWindow > QTabBar::tab {{ background: {t.panel}; color: {t.muted}; border: 0; border-bottom: 2px solid {t.line}; padding: 3px 6px; min-height: 32px; }}

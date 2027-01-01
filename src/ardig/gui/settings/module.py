@@ -99,6 +99,8 @@ class Settings(Module):
 
     def set_theme(self, theme: Theme) -> None:
         self.theme_action.setIcon(icon("sun" if theme is DARK else "moon", theme))
+        self.panels.mark_icon = lambda name: icon(name, theme, 16)
+        self.panels.refresh_marks()
         for panel in self.panels.all.values():
             panel.set_icons(*(icon(name, theme, 16) for name in ("next", "skip", "more", "close")))
 
