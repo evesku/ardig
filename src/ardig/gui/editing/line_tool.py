@@ -87,6 +87,8 @@ class LineTool(QgsMapTool):
         """Om brukeren vil ha forslag."""
         self.model: PatternModel | None = None
         """Bildemodellen forslagene skal bruke, når brukeren vil det."""
+        self.follow = False
+        """Om kartet skal sentreres på det nyeste punktet."""
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
@@ -171,10 +173,13 @@ class LineTool(QgsMapTool):
         if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             self._pan_start = event.pixelPoint()
             return
+        before = len(self._points)
         self.add(event.mapPoint())
         if self._points:
             self._preview(self.path())
             self.propose()
+            if len(self._points) > before:
+                self._center()
 
     def propose(self) -> None:
         """Foreslå fortsettelsen på nytt, eller fjern forslaget."""
@@ -192,6 +197,16 @@ class LineTool(QgsMapTool):
         self._accepted.append((before, len(self._points)))
         self._preview(self.path())
         self.propose()
+        self._center()
+
+    def _center(self) -> None:
+        """Sentrer kartet på det nyeste punktet, i samme målestokk, når brukeren vil det."""
+        # Bare verktøyene som tegner en linje, og ikke de der klikkene peker ut noe.
+        if not (self.follow and self.SUGGESTS and self._points):
+            return
+        self._pointer = None  # Pekeren er et annet sted i kartet etter flyttingen.
+        self.canvas().setCenter(self._points[-1])
+        self.canvas().refresh()
 
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
         if self._pan_start is not None:
@@ -267,6 +282,7 @@ class LineTool(QgsMapTool):
                 self._points.pop()
             self._preview(self.path())
             self.propose()
+            self._center()
 
     def cancel(self) -> None:
         self._points, self._pointer, self._pan_start, self.valid = [], None, None, False

@@ -54,6 +54,8 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
+FOLLOW = "ardig/folg_siste_punkt"
+"""Om kartet sentreres på det nyeste punktet mens det tegnes. Huskes."""
 ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
 """Overskriftene i verktøylinjen, etter hva filen må ha for at funksjonene skal virke."""
 
@@ -160,6 +162,16 @@ class Editing(Module):
             default="Shift+G",
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
+        )
+        self.follow = add(
+            "Følg siste punkt",
+            self._follow_changed,
+            "Mens du tegner, sentreres kartet på det nyeste punktet",
+            icon="follow",
+            key="folg_siste_punkt",
+            default="Shift+C",
+            checkable=True,
+            checked=QgsSettings().value(FOLLOW, False, type=bool),
         )
         self.split = add(
             "Del flate",
@@ -569,6 +581,14 @@ class Editing(Module):
         if on and self.session is not None and not (patterns_available() and self.model.present):
             self._get_model()
 
+    def _follow_changed(self) -> None:
+        on = self.follow.isChecked()
+        QgsSettings().setValue(FOLLOW, on)
+        self._use_suggestions()
+        self.workspace.message.emit(
+            "Kartet følger nå det siste punktet du tegner" if on else "Kartet følger ikke lenger det siste punktet"
+        )
+
     def _how_to_take(self) -> str:
         key = key_text(self.take)
         return f"trykk {key}" if key else "velg en hurtigtast til «Godta forslag»"
@@ -617,6 +637,7 @@ class Editing(Module):
     def _use_suggestions(self) -> None:
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool):
+                tool.follow = self.follow.isChecked()
                 tool.suggest = self.suggest.isChecked()
                 tool.model = self.model if self.model.present and patterns_available() else None
                 tool.propose()

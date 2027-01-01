@@ -109,7 +109,7 @@ def test_a_click_opens_and_closes_the_tools_above_the_map(window, application):
     assert [tool.defaultAction() for tool in row.buttons] == listed
     editing = window.editing
     # Bryteren for forslag står øverst.
-    assert listed[:3] == [editing.undo_action, editing.redo_action, editing.suggest]
+    assert listed[:4] == [editing.undo_action, editing.redo_action, editing.suggest, editing.follow]
     assert row.buttons[2].menu() is None
     split = next(tool for tool in row.buttons if tool.defaultAction() is window.editing.split)
     QTest.mouseClick(split, Qt.MouseButton.LeftButton)

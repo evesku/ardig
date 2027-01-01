@@ -24,6 +24,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Ny flate | F |
 | Ny grense | G |
 | Foreslå videre | Shift+G |
+| Følg siste punkt | Shift+C |
 | Godta forslag | Tab |
 | Godta det blå forslaget | Shift+Tab |
 | Nytt punkt | N |
