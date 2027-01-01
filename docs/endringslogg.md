@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Ny rekkefølge i modulraden: Filer, Kartlag, Visning, Redigering, Topologi, Kontroll, Arbeidsflyt, Visualisering og Innstillinger, og tallene 1 til 9 følger den
 - Gjør det meste i «Redigering» mulig begge veier, med parene ved siden av hverandre: nytt er «Slå sammen grenser», «Legg til knekkpunkt», «Løsne ender», «Slett grense» og «Slett punkt», og «Flate til punkt» heter «Fjern flate»
 - Del en grense uten knutepunkt med Alt+klikk i «Splitt grense», så endene kan flyttes og kortes inn hver for seg
 - Vis alle forslag til videre grenseføring (beta) i gult, også dem fra bildemodellen

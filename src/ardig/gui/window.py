@@ -113,7 +113,19 @@ class Window(QMainWindow):
             self.settings,
             self.maps,
         )
-        """I rekkefølgen de står i raden til venstre. Hver av dem får vite om en endring etter dem foran."""
+        """Hver av dem får vite om en endring etter dem foran, og kartlagene deres ligger øverst i samme rekkefølge."""
+        in_bar = (
+            self.files,
+            self.maps,
+            self.view,
+            self.editing,
+            self.topology,
+            self.control,
+            self.workflow,
+            self.visualisation,
+            self.settings,
+        )
+        """I rekkefølgen de står i raden til venstre, og i den rekkefølgen tallene åpner dem."""
         # Disse viser noe fra en annen modul.
         self.topology.functions += self.editing.hand_over_forming()
         self.topology.panel.add_button(self.editing.form)
@@ -122,8 +134,8 @@ class Window(QMainWindow):
         self.settings.extensions.close()
         self.maps.background.file_chosen.connect(self.digitise)
 
-        self.module_tools = ModuleTools(self.modules)
-        self.module_bar = ModuleBar(self.modules, self.settings.panels.show_page, self.module_tools)
+        self.module_tools = ModuleTools(in_bar)
+        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]

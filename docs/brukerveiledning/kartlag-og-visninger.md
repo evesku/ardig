@@ -1,6 +1,6 @@
 # Kartlag og visninger
 
-Flybilder, høydemodeller, egne lag, Street View og 3D. Flybildet, høydemodellene og lagene hører til modulen «Kartlag» (**9**). «Sammenlign», 3D og Street View hører til «Visualisering».
+Flybilder, høydemodeller, egne lag, Street View og 3D. Flybildet, høydemodellene og lagene hører til modulen «Kartlag» (**2**). «Sammenlign», 3D og Street View hører til «Visualisering».
 
 ## Visningene og tastene deres
 

@@ -14,7 +14,7 @@ from ardig.gui.keys import ROW_UNDER, key_text  # noqa: E402
 from ardig.gui.settings.docks import STATE, VERSION  # noqa: E402
 from ardig.gui.window import Window  # noqa: E402
 
-NAMES = ["Filer", "Redigering", "Topologi", "Kontroll", "Arbeidsflyt", "Visning", "Visualisering", "Innstillinger", "Kartlag"]
+NAMES = ["Filer", "Kartlag", "Visning", "Redigering", "Topologi", "Kontroll", "Arbeidsflyt", "Visualisering", "Innstillinger"]
 
 
 def entries(window, name):
@@ -190,7 +190,7 @@ def test_a_right_click_shows_the_menu(window):
     button, menu = window.module_bar.buttons["Redigering"], window.module_bar.menus["Redigering"]
     button.customContextMenuRequested.emit(button.rect().center())
     assert menu.isVisible() and not button.isChecked()
-    QTest.keyClick(menu, Qt.Key.Key_2)
+    QTest.keyClick(menu, Qt.Key.Key_4)
     assert not menu.isVisible() and window.module_tools.opened == ["Redigering"]
 
 
