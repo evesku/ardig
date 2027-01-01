@@ -86,6 +86,10 @@ AGREE = 1.5
 """Så langt fra hverandre kan etappene og buene gå før forslaget kuttes der, i meter."""
 LOOSE_END = 2.0
 """Så mye av enden på den korteste av dem trenger ikke å stemme, i meter."""
+ARM = 8.0
+"""Så langt må begge gå forbi skillet for at de vises som to veier, i meter."""
+FORK = 4.0
+"""Så langt fra hverandre må de to veiene ende, i meter."""
 BENDS = (1.5, 2.0, 3.0, 4.5, 6.5, 9.0)
 """Hvor krappe svingene rundt en ende kan være: radiusen i meter."""
 ANGLES = (100, 120, 140, 160, 180)
@@ -267,9 +271,17 @@ def _between(picture: Picture, start: XY, end: XY) -> list[XY]:
 def ahead(
     picture: Picture, line: Sequence[XY], style: Style | None = None, traits: Traits | None = None
 ) -> list[XY]:
+    """Det første av forslagene fra ``choices``, eller tom når det ikke er noen."""
+    return next(iter(choices(picture, line, style, traits)), [])
+
+
+def choices(
+    picture: Picture, line: Sequence[XY], style: Style | None = None, traits: Traits | None = None
+) -> list[list[XY]]:
     """Forslag til hvordan linjen går videre, uten stedet den slutter nå. Tom når kanten ikke er tydelig.
 
-    Slutten på linjen viser hvordan det ser ut på hver side av kanten. Så følges
+    Det er som regel ett forslag, og to ved et veiskille, med det som svinger minst
+    først. Slutten på linjen viser hvordan det ser ut på hver side av kanten. Så følges
     skillet mellom de to en etappe om gangen, og hver etappe ser i retningen den
     forrige endte i. Samtidig følges skillet med buer, som kommer lenger i svinger.
     Er det ingen kant rett fram, prøves krappe svinger tilbake, som i
@@ -284,19 +296,37 @@ def ahead(
         return []
     likeness, aside, behind, strength = edge
     doubtful = DOUBTFUL if traits is None else DOUBTFUL_TRAITS
-    follow = _follow if traits is None and not picture.relief else _onwards
-    path, paid = follow(picture, likeness, tail, aside, behind, doubtful)
-    count, bend = _sure(paid), None
-    if (count + 1) * RESOLUTION <= SHORTEST:
+    forks = traits is None and not picture.relief
+    follow = _follow if forks else lambda *given: [_onwards(*given)]
+    found = follow(picture, likeness, tail, aside, behind, doubtful)
+    if len(found) == 1 and (_sure(found[0][1]) + 1) * RESOLUTION <= SHORTEST:
         # Rett fram er det ingen kant. Kanskje den snur, som i enden av en vei.
         possible = traits is None and strength >= CLEAR and picture.covers(tail[-1], AROUND_BEND)
         around = _around(likeness, tail, aside, behind) if possible else None
         if around is None:
             return []
         places, bend, forward = around
-        path, paid = follow(picture, likeness, np.vstack([tail, places]), 0, behind, doubtful, forward)
+        path, paid = follow(picture, likeness, np.vstack([tail, places]), 0, behind, doubtful, forward)[0]
         count = len(places) + max(_sure(paid), -round(UNSURE / RESOLUTION))
-    found = path[len(tail) - 1 : len(tail) + count]
+        return [_finish(path[len(tail) - 1 : len(tail) + count], line, aside, style, bend)]
+    lines = [path[len(tail) - 1 : len(tail) + _sure(paid)] for path, paid in found]
+    lines = [way for way in lines if (len(way)) * RESOLUTION > SHORTEST]
+    if len(lines) > 1:
+        lines.sort(key=_turned)
+    return [_finish(way, line, aside, style, None) for way in lines]
+
+
+def _turned(way: np.ndarray) -> float:
+    """Hvor mye veien bøyer av fra retningen den begynner i, der den ender."""
+    first, last = _direction(way[: round(HEADING / RESOLUTION)]), way[-1] - way[0]
+    return float(abs(np.arctan2(first[0] * last[1] - first[1] * last[0], first @ last)))
+
+
+def _finish(
+    found: np.ndarray, line: Sequence[XY], aside: int, style: Style | None, bend: tuple[int, int] | None
+) -> list[XY]:
+    """Gjør stedene langs kanten til punktene i et forslag."""
+    found = found.copy()
     # Linjen holder den avstanden til kanten som brukeren har valgt.
     along = _even(np.gradient(found[1:], axis=0))
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
@@ -323,11 +353,12 @@ def _follow(
     behind: float,
     doubtful: float,
     forward: np.ndarray | None = None,
-) -> tuple[np.ndarray, list[float]]:
-    """Følg kanten med både etapper og buer. Gir det samme som ``_onwards``.
+) -> list[tuple[np.ndarray, list[float]]]:
+    """Følg kanten med både etapper og buer. Gir en eller to veier, hver som fra ``_onwards``.
 
     Etappene er sikrest der kanten er nokså rett, og buene kommer lenger i svinger.
-    Går de samme vei, brukes den som kommer lengst. Skilles de, stopper forslaget der.
+    Går de samme vei, brukes den som kommer lengst. Skilles de, og begge går et stykke
+    videre til hver sin kant, er begge med. Ellers stopper forslaget der de skilles.
     """
     found = []
     for path, paid in (
@@ -339,17 +370,20 @@ def _follow(
     stages, curves = found
     shortest = round((SHORTEST + UNSURE) / RESOLUTION)
     if len(curves[1]) <= shortest:
-        return stages
+        return [stages]
     if len(stages[1]) <= shortest:
-        return curves
+        return [curves]
     # Enden på det korteste er usikker. Etappene går for eksempel litt forbi et hjørne før de stopper.
     count = min(len(stages[1]), len(curves[1])) - round(LOOSE_END / RESOLUTION)
     short, long = sorted((path[len(tail) - 1 :] for path, _ in found), key=len)
     away = distance(long[1 : max(count, 1) + 1], short)
     if away.max() > AGREE:
         count = int((away > AGREE).argmax())
-        return stages[0][: len(tail) + count], stages[1][:count]
-    return curves if len(curves[1]) >= len(stages[1]) + PIECE // 2 else stages
+        arm = (len(short) - count) * RESOLUTION
+        if arm >= ARM and distance(long[[len(short) - 1]], short)[0] >= FORK:
+            return [stages, curves]
+        return [(stages[0][: len(tail) + count], stages[1][:count])]
+    return [curves if len(curves[1]) >= len(stages[1]) + PIECE // 2 else stages]
 
 
 def _along_curves(

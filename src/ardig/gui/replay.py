@@ -92,15 +92,15 @@ class Photos:
 
 
 def suggest(attempt: dict, picture: edges.Picture, model, traits: dict) -> list:
-    """Forslaget slik vinduet ville laget det, med verdiene som gjelder nå."""
+    """Forslagene slik vinduet ville laget dem, med verdiene som gjelder nå. To ved et veiskille."""
     tail = [tuple(place) for place in attempt["hale"]]
     style = Style(*attempt["stil"]) if attempt["stil"] else None
-    line = edges.ahead(picture, tail, style)
-    if not line and attempt["modell"] and model is not None and not picture.relief:
+    found = edges.choices(picture, tail, style)
+    if not found and attempt["modell"] and model is not None and not picture.relief:
         if "seen" not in traits:
             traits["seen"] = model.look(picture, tail[-1])
-        line = edges.ahead(picture, tail, style, traits["seen"])
-    return line
+        found = edges.choices(picture, tail, style, traits["seen"])
+    return found
 
 
 def replay(records: list[dict], variants: list[dict], fetch, model=None, allowed: float = suggestion_log.HIT):
@@ -122,9 +122,13 @@ def replay(records: list[dict], variants: list[dict], fetch, model=None, allowed
             traits: dict = {}
             for total, values in zip(totals[kind], variants):
                 with changed(values):
-                    line = suggest(attempt, picture, model, traits)
-                if line:
-                    hit, miss = suggestion_log.score(attempt["hale"][-1], line, drawn, allowed)
+                    found = suggest(attempt, picture, model, traits)
+                if found:
+                    # Brukeren velger, så det beste av to forslag teller.
+                    hit, miss = max(
+                        (suggestion_log.score(attempt["hale"][-1], line, drawn, allowed) for line in found),
+                        key=lambda score: score[0] - score[1],
+                    )
                     total[0] += hit
                     total[1] += miss
                     total[2] += 1
@@ -173,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
     shown = [attempt for attempt in attempts if attempt["vist"]]
     accepted = sum(suggestion_log.taken(attempt, record["linje"]) for record in records for attempt in record["forsok"])
     print(f"{len(records)} linjer, {len(attempts)} forsøk, {len(shown)} forslag vist, {accepted} godtatt")
+    forks = [
+        missed
+        for record in records
+        for attempt in record["forsok"]
+        if (missed := suggestion_log.neither(attempt, record["linje"], args.avvik)) is not None
+    ]
+    blue = sum(attempt.get("blaa", False) for attempt in attempts)
+    print(f"Veiskiller med to forslag: {len(forks)}, det blå valgt {blue}, ingen av dem passet {sum(forks)}")
 
     model = None
     if patterns_available() and (model_folder() / patterns.FILE).is_file():

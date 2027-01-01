@@ -29,6 +29,8 @@ def pressed(event) -> QKeySequence | None:
     key, modifiers = event.key(), Qt.KeyboardModifier
     if key in (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Meta, 0, -1):
         return None
+    if key == Qt.Key.Key_Backtab:  # Slik heter Shift+Tab i Qt.
+        key = Qt.Key.Key_Tab
     held = [m for m in (modifiers.ControlModifier, modifiers.AltModifier, modifiers.MetaModifier) if event.modifiers() & m]
     # Shift er alt med i tegn som «!» og «?», men ikke i bokstaver og taster som F5.
     text = event.text()

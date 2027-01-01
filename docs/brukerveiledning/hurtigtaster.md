@@ -25,6 +25,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Ny grense | G |
 | Bildemodell i forslagene (beta) | Shift+G |
 | Godta forslag | Tab |
+| Godta det blå forslaget | Shift+Tab |
 | Nytt punkt | N |
 | Slå sammen flater | S |
 | Dann flate | Shift+F |
