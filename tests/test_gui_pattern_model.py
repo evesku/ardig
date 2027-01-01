@@ -1,4 +1,4 @@
-"""Valget «Bildemodell i forslagene», med en etterligning av modellen."""
+"""Bildemodellen i «Foreslå videre», med en etterligning av modellen."""
 
 import pytest
 
@@ -44,28 +44,31 @@ def without_colors(monkeypatch):
     monkeypatch.setattr(suggestion, "choices", lambda p, line, style, traits=None: real(p, line, style, traits) if traits else [])
     monkeypatch.setattr(suggestion, "sideways", lambda *_: [])  # Søket til siden bruker også bare fargene.
     monkeypatch.setattr(suggestion, "choices_in_shade", lambda *_: ([], False))  # Også skyggehjelpen.
+    monkeypatch.setattr(suggestion, "unclear_choice", lambda *_: [])
 
 
-def test_it_is_off_from_the_start(window):
-    assert not window.editing.use_model.isChecked()
+def toggle(window):
+    """Forslagene av og på igjen, slik at modellen tas med."""
+    window.editing.suggest.trigger()
+    window.editing.suggest.trigger()
 
 
 def test_the_model_is_used_only_where_the_colors_give_nothing(window, model, drawing, application, without_colors):  # noqa: F811
     from ardig.gui.editing.suggestion import COLOR
 
     drawing.propose()
-    assert not drawing._suggestion.points
-    window.editing.use_model.trigger()
+    assert not drawing._suggestion.points  # Filen ble åpnet før modellen fantes.
+    toggle(window)
     assert wait(application, lambda: drawing._suggestion.points)
     assert all(abs(point.x() - 100150) < 2.5 for point in drawing._suggestion.points)
     assert drawing._suggestion._bands[0].strokeColor() == COLOR
-    window.editing.use_model.trigger()
+    window.editing.suggest.trigger()
     assert not drawing._suggestion.points
 
 
 def test_the_suggestions_from_the_colors_stay_the_same(window, model, drawing, application):  # noqa: F811
     before = list(drawing._suggestion.points)
-    window.editing.use_model.trigger()
+    toggle(window)
     assert drawing._suggestion.points == before
 
 
@@ -76,14 +79,14 @@ def test_a_model_that_fails_gives_no_suggestion_and_says_so(window, model, drawi
     said = []
     window.workspace.message.connect(said.append)
     monkeypatch.setattr(model, "look", fail)
-    window.editing.use_model.trigger()
+    toggle(window)
     assert wait(application, lambda: any("virket ikke" in text for text in said))
     assert not drawing._suggestion.points
     assert not drawing._suggestion._looking
 
 
 def test_closing_the_file_while_the_model_is_looking(window, model, drawing, application, without_colors):  # noqa: F811
-    window.editing.use_model.trigger()
+    toggle(window)
     assert window.close_file()
     application.processEvents()
     assert not window.editing.model._jobs
@@ -95,13 +98,11 @@ def test_it_asks_before_the_model_is_fetched(window, model, monkeypatch):
     fetched = []
     monkeypatch.setattr(editing.model, "fetch", lambda: fetched.append(1))
     monkeypatch.setattr(editing, "_may_fetch", lambda: False)
-    editing.use_model.trigger()
-    assert not fetched and not editing.use_model.isChecked()
+    toggle(window)
+    assert not fetched and editing.suggest.isChecked()  # Forslagene virker uten modellen.
     monkeypatch.setattr(editing, "_may_fetch", lambda: True)
-    editing.use_model.trigger()
-    assert fetched and not editing.use_model.isChecked()
-    editing.model.fetched.emit()
-    assert editing.use_model.isChecked()
+    toggle(window)
+    assert fetched
 
 
 def test_only_the_right_file_is_kept(window, model, monkeypatch):
@@ -119,11 +120,12 @@ def test_only_the_right_file_is_kept(window, model, monkeypatch):
     assert editing.model.present
 
 
-def test_without_onnxruntime_it_says_what_is_missing(window, model, monkeypatch):
+def test_without_onnxruntime_the_suggestions_still_work(window, model, monkeypatch):
     from ardig.gui.editing import module
 
     said = []
+    window.workspace.message.connect(said.append)
+    window.editing.model.file.unlink()
     monkeypatch.setattr(module, "patterns_available", lambda: False)
-    monkeypatch.setattr(window.editing, "error", lambda title, _text: said.append(title))
-    window.editing.use_model.trigger()
-    assert said and not window.editing.use_model.isChecked()
+    toggle(window)
+    assert window.editing.suggest.isChecked() and any("onnxruntime" in text for text in said)

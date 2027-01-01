@@ -87,8 +87,6 @@ class LineTool(QgsMapTool):
         """Om brukeren vil ha forslag."""
         self.model: PatternModel | None = None
         """Bildemodellen forslagene skal bruke, når brukeren vil det."""
-        self.unclear = False
-        """Om det også skal foreslås ved utydelige kanter."""
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
@@ -183,7 +181,6 @@ class LineTool(QgsMapTool):
         if self._suggestion is None:
             return
         self._suggestion.use(self.model)
-        self._suggestion.unclear = self.unclear
         if not self.suggest:
             self._suggestion.clear()
         else:

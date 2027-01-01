@@ -1,10 +1,10 @@
-"""Beta: forslag til hvordan linjen brukeren tegner, går videre langs kanten i flybildet.
+"""Forslag til hvordan linjen brukeren tegner, går videre langs kanten i flybildet.
 
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
 Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
-blått med hver sin tast. Er bildemodellen slått på, prøves den der fargene ikke gir noe forslag. Gir bildet
-ingenting, følges en nabogrense linjen går parallelt med.
+blått med hver sin tast. Finnes bildemodellen på maskinen, prøves den der fargene ikke gir noe forslag. Gir bildet
+ingenting, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje.
 """
 
 from __future__ import annotations
@@ -141,8 +141,6 @@ class Suggestion(QObject):
         self._lifted: list[tuple[Picture, Picture | None]] = []
         """De samme bildene med skyggene løftet, regnet ut når de trengs."""
         self._model: PatternModel | None = None
-        self.unclear = False
-        """Om det også skal foreslås ved utydelige kanter."""
         self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
@@ -228,7 +226,7 @@ class Suggestion(QObject):
             if way := beside(tail, near, style):
                 found, parallel = [way], True
         unclear = False
-        if not found and self.unclear and (way := unclear_choice(picture, tail, style)):
+        if not found and (way := unclear_choice(picture, tail, style)):
             found, unclear = [way], True
         self._tail = []
         ways = [self._until_boundary(tail[-1], line) for line in found]
