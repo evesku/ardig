@@ -203,7 +203,8 @@ def stylesheet(t: Theme) -> str:
     QToolBar::separator {{ background: {t.line}; width: 1px; margin: 6px; }}
     #modulebutton::menu-indicator {{ image: none; }}
     #moduler {{ border-bottom: 0; padding: 4px 2px; border-right: 1px solid {t.line}; }}
-    #modulebutton {{ padding: 6px 0; }}
+    #modulebutton {{ padding: 5px 0; }}
+    #modulebutton[bottom="true"] {{ padding: 3px 0; }}
     #modulebutton, #modulebutton:checked {{ background: transparent; color: {t.text}; border-left: 3px solid transparent; border-radius: 0; }}
     #modulebutton:checked {{ color: {t.accent}; border-left-color: {t.accent}; }}
     #modulebutton:hover {{ background: {t.hover}; }}
@@ -247,6 +248,18 @@ def stylesheet(t: Theme) -> str:
     #kind {{ font-size: 11pt; font-weight: 600; }}
     #area {{ font-size: 23pt; font-weight: 600; }}
     #remark {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 6px; padding: 8px 10px; }}
+
+    #guide #find {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 8px; }}
+    #guide #find:focus {{ border-color: {t.accent}; }}
+    #contents {{ background: transparent; border: 0; outline: 0; }}
+    #contents::item {{ padding: 4px 8px; border-radius: 5px; color: {t.text}; }}
+    #contents::item:hover {{ background: {t.hover}; }}
+    #contents::item:selected {{ background: {t.accent_soft}; }}
+    #contents::item:disabled {{ color: {t.muted}; background: transparent; }}
+    #page {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 8px; }}
+    #help QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 6px 12px; }}
+    #help QPushButton:hover {{ background: {t.hover}; }}
+    #help QPushButton:focus {{ border-color: {t.accent}; }}
 
     #compare, #relief {{ background: {t.panel}; border-right: 1px solid {t.line}; }}
     #compare QPushButton {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.line}; border-radius: 6px; padding: 5px 12px; }}

@@ -33,6 +33,8 @@ def test_all_seven_modules_are_shown_to_the_left(window):
 def test_the_menus_have_every_function_and_panel_once(window):
     listed = [action for name in NAMES for action in entries(window, name)]
     for module in window.modules:
+        if module is window.guide:  # «Hjelp» og «Dokumentasjon» er egne knapper, uten meny.
+            continue
         for function in module.functions:
             assert listed.count(function.action) == function.listed
         names = [action.text() for action in entries(window, module.name)]
