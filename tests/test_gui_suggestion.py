@@ -339,3 +339,35 @@ def test_a_neighbouring_boundary_is_followed_where_the_picture_gives_nothing(dra
     assert tool._suggestion.points[-1].y() == pytest.approx(6600026, abs=0.1)
     assert tool._suggestion.points[-1].x() == pytest.approx(100120, abs=0.1)
     assert asked and tool._suggestion._attempts[-1]["nabo"]
+
+
+def test_the_map_can_follow_the_newest_point(drawing, window):
+    from qgis.core import QgsPointXY
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    tool, canvas = drawing, window.canvas
+
+    def at(east, north):
+        center = canvas.center()
+        return abs(center.x() - east) < 0.5 and abs(center.y() - north) < 0.5
+
+    def click(point):
+        pixel = canvas.mapSettings().mapToPixel().transform(point)
+        QTest.mouseClick(canvas.viewport(), Qt.MouseButton.LeftButton, pos=pixel.toQPointF().toPoint())
+
+    scale, before = canvas.scale(), QgsPointXY(canvas.center())
+    click(QgsPointXY(100150, 6600018))
+    assert at(before.x(), before.y())  # Av fra start.
+    tool.remove_last()
+    window.editing.follow.trigger()
+    click(QgsPointXY(100160, 6600020))
+    newest = tool._points[-1]
+    assert at(newest.x(), newest.y()) and canvas.scale() == pytest.approx(scale)
+    tool.remove_last()
+    assert at(100150, 6600015)
+    tool.propose()
+    tool._accept([QgsPointXY(100150, 6600030)])
+    assert at(100150, 6600030)
+    window.editing.follow.trigger()
+    assert not tool.follow

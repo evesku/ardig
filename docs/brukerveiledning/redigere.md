@@ -97,6 +97,8 @@ Er flere flater valgt, slår **«Slå sammen flater»** dem sammen med en gang, 
 
 **Utydelige kanter.** Gir verken fargene, modellen eller nabogrensen noe, foreslår ARDig også der kanten er utydelig, som i overganger mellom myr og skog. Disse forslagene er **oransje** og godtas med **Tab** som de andre. Vent deg flere bom enn ellers, så se over dem.
 
+**Følg siste punkt.** Knappen ved «Foreslå videre», eller **Shift+C**, sentrerer kartet på det nyeste punktet mens du tegner med «Ny grense», «Del flate», «Ny flate» eller «Tegn om», i samme målestokk. Det skjer både når du klikker og når du godtar et forslag, og Backspace går tilbake til forrige punkt. Valget er av fra start og huskes.
+
 ## Registrering: dato, opphav og metode
 
 Under «Registrering» i panelet «Egenskaper» velger du verdier som settes på alt du endrer etterpå: datoen til flybildet, opphav og klassifiseringsmetode. Flytter du et punkt eller tegner om, gjelder de bare den nye delen av grensen, som da blir en egen grense med målemetoden `dig`, nøyaktighet 200 og synbarhet 0. «Behold» lar den gamle verdien stå. Alt er av når du åpner en fil. Under datoen står forslag fra Norge i bilder: de nyeste flybildene som dekker midten av kartet, høyst fem i bakgrunnskartet og fem andre. Du kan fortsatt velge hvilken som helst dato i kalenderen. Listen hentes bare mens «Registrering» er åpen, og krever ingen innlogging. Et prosjekt har bare én dato i listen, og noen gamle har trolig bare årstall.
