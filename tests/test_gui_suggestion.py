@@ -180,15 +180,12 @@ def test_the_key_works_only_in_the_map_while_a_suggestion_is_shown(window, drawi
     assert not take.isEnabled()
 
 
-def test_the_switch_has_its_own_button_with_the_model_under_the_arrow(window):
-    from qgis.PyQt.QtWidgets import QToolButton
-
+def test_the_switch_has_its_own_button_without_a_menu(window):
     window.module_tools.toggle("Redigering") if "Redigering" not in window.module_tools.opened else None
     buttons = {button.defaultAction(): button for button in window.module_tools.rows["Redigering"].buttons}
     editing = window.editing
     switch = buttons[editing.suggest]
-    assert switch.menu().actions() == [editing.unclear, editing.use_model]
-    assert switch.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
+    assert switch.menu() is None
     assert not switch.isHidden() and switch.isChecked()
     switch.click()
     assert not editing.suggest.isChecked()

@@ -10,7 +10,7 @@ from functools import partial
 from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QAction
-from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QMenu, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ..keys import ROW_UNDER, ButtonKey
 from ..module import Module, Page
@@ -140,7 +140,6 @@ class ToolRow(QWidget):
             flow.addWidget(button)
         self.buttons: list[QToolButton] = []
         self._keys = []  # Uten dette slutter tastene å følge med.
-        options = {action for function in module.functions for action in function.options}
         self._groups: list[tuple[QLabel, list[QAction]]] = []
         self._separators: list[tuple[QFrame, list[QAction], list[QAction]]] = []
         """Streken, knappene foran den og knappene i paret eller rekken etter."""
@@ -149,7 +148,7 @@ class ToolRow(QWidget):
         previous: tuple[str, str] | None = None
         pairs = {function.action: (function.group, function.pair) for function in module.functions if function.pair}
         for function in module.functions:
-            if not function.listed or function.action in options:
+            if not function.listed:
                 continue
             if function.group and (not self._groups or self._groups[-1][0].text() != function.group):
                 heading = QLabel(function.group)
@@ -177,12 +176,6 @@ class ToolRow(QWidget):
             button.setDefaultAction(function.action)
             if function.action.menu():
                 button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-            elif function.options:
-                # Et klikk på knappen velger funksjonen, og pilen viser valgene.
-                menu = QMenu(button)
-                menu.addActions(function.options)
-                button.setMenu(menu)
-                button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             flow.addWidget(button)
             self.buttons.append(button)
             self._keys.append(ButtonKey(button, function.action))

@@ -74,7 +74,7 @@ def delete_window(window) -> None:
 def window(application, backups, monkeypatch):
     from qgis.core import QgsSettings
 
-    from ardig.gui.editing import line_tool
+    from ardig.gui.editing import line_tool, module, pattern_model
     from ardig.gui.visualisation import projects
     from ardig.gui.window import Window
 
@@ -82,6 +82,9 @@ def window(application, backups, monkeypatch):
     monkeypatch.setattr(projects, "PROJECTS_URL", "http://127.0.0.1:9/projects")
     # En treg testmaskin skal ikke utsette kontrollen av linjen som tegnes.
     monkeypatch.setattr(line_tool, "SLOW", 60.0)
+    # Bildemodellen på maskinen skal ikke brukes, og ingen dialog skal stå og vente på svar.
+    monkeypatch.setattr(pattern_model, "model_folder", lambda: backups.parent / "modeller")
+    monkeypatch.setattr(module.Editing, "_may_fetch", lambda self: False)
     QgsSettings().remove("ardig")
     window = Window()
     window.show()

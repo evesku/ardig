@@ -23,7 +23,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Splitt grense | Shift+D |
 | Ny flate | F |
 | Ny grense | G |
-| Bildemodell i forslagene (beta) | Shift+G |
+| Foreslå videre | Shift+G |
 | Godta forslag | Tab |
 | Godta det blå forslaget | Shift+Tab |
 | Nytt punkt | N |

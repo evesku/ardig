@@ -35,7 +35,7 @@ from .line_tool import LineTool, SurfaceTool
 from .loose_tools import BoundaryTool, FormTool, PointTool
 from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
-from .pattern_model import INSTALL, MEGABYTES, PatternModel, patterns_available
+from .pattern_model import MEGABYTES, PatternModel, patterns_available
 from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool, extends
 from .remove_point_tool import RemovePointTool
@@ -54,10 +54,6 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
-UNCLEAR = "ardig/forslag_utydelig"
-"""Om det også foreslås ved utydelige kanter. Huskes."""
-MODEL = "ardig/forslag_modell"
-"""Om forslagene også bruker bildemodellen. Huskes."""
 ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
 """Overskriftene i verktøylinjen, etter hva filen må ha for at funksjonene skal virke."""
 
@@ -152,35 +148,18 @@ class Editing(Module):
         redo = QKeySequence(QKeySequence.StandardKey.Redo).toString()  # Ctrl+Y på Windows
         self.undo_action = add("Angre", self.undo, icon="undo", key="angre", default="Ctrl+Z")
         self.redo_action = add("Gjør om", self.redo, icon="redo", key="gjor_om", default=redo)
+        self.model = PatternModel(self)
+        self.model.fetched.connect(self._model_fetched)
+        self.model.failed.connect(self._model_failed)
         self.suggest = add(
-            "Foreslå videre (beta)",
+            "Foreslå videre",
             self._suggest_changed,
             "Mens du tegner, foreslås det hvordan grensen går videre langs kanten i flybildet. «Godta forslag» godtar",
             icon="next",
             key="forslag",
-            checkable=True,
-            checked=QgsSettings().value(SUGGEST, True, type=bool),
-        )
-        self.unclear = add(
-            "Forslag ved utydelige kanter (beta)",
-            self._unclear_changed,
-            "Foreslå også der kanten er for utydelig for et vanlig forslag. Disse forslagene er oransje",
-            key="utydelige_kanter",
-            checkable=True,
-            checked=QgsSettings().value(UNCLEAR, False, type=bool),
-        )
-        self.model = PatternModel(self)
-        self.model.fetched.connect(self._model_fetched)
-        self.model.failed.connect(self._model_failed)
-        wanted = QgsSettings().value(MODEL, False, type=bool)
-        self.use_model = add(
-            "Bildemodell i forslagene (beta)",
-            self._model_changed,
-            "La en liten KI-modell på maskinen lete der fargene ikke gir noe forslag",
-            key="bildemodell",
             default="Shift+G",
             checkable=True,
-            checked=wanted and self.model.present and patterns_available(),
+            checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
         self.split = add(
             "Del flate",
@@ -415,7 +394,6 @@ class Editing(Module):
             default="Ctrl+V",
             repeats=False,
         )
-        self._set_options(self.suggest, self.unclear, self.use_model)
         self.drawing_actions = (
             self.split,
             self.merge,
@@ -496,10 +474,6 @@ class Editing(Module):
         self.edit_classes = add("Endre hurtigklasser", self._edit_quick_classes, icon="edit", group=ANY)
         order = ("", ANY, FORMED, LOOSE)
         self.functions.sort(key=lambda function: order.index(function.group))
-
-    def _set_options(self, action: QAction, *options: QAction) -> None:
-        place = next(i for i, function in enumerate(self.functions) if function.action is action)
-        self.functions[place] = replace(self.functions[place], options=options)
 
     # Modulen
 
@@ -588,21 +562,12 @@ class Editing(Module):
         QgsSettings().setValue(SUGGEST, on)
         self._use_suggestions()
         self.workspace.message.emit(
-            f"Forslag er på. Ha et flybilde på, tegn som vanlig, og {self._how_to_take()} for å godta det gule"
+            f"Forslag er på. Ha et flybilde på, tegn som vanlig, og {self._how_to_take()} for å godta forslaget"
             if on
             else "Forslag er av"
         )
-
-    def _unclear_changed(self) -> None:
-        on = self.unclear.isChecked()
-        QgsSettings().setValue(UNCLEAR, on)
-        if on and not self.suggest.isChecked():
-            self.suggest.setChecked(True)
-            QgsSettings().setValue(SUGGEST, True)
-        self._use_suggestions()
-        self.workspace.message.emit(
-            "Forslag ved utydelige kanter er " + ("på. De er oransje" if on else "av")
-        )
+        if on and self.session is not None and not (patterns_available() and self.model.present):
+            self._get_model()
 
     def _how_to_take(self) -> str:
         key = key_text(self.take)
@@ -619,31 +584,12 @@ class Editing(Module):
         self.take.setEnabled(any(tool.suggesting for tool in lines))
         self.take_other.setEnabled(any(tool.forked for tool in lines))
 
-    def _model_changed(self) -> None:
-        on = self.use_model.isChecked()
-        if on and not (patterns_available() and self.model.present):
-            self.use_model.setChecked(False)  # Slås på når modellen er klar.
-            self._get_model()
-            return
-        self._keep_model(on)
-
-    def _keep_model(self, on: bool) -> None:
-        QgsSettings().setValue(MODEL, on)
-        self.use_model.setChecked(on)
-        if on and not self.suggest.isChecked():
-            self.suggest.setChecked(True)
-            QgsSettings().setValue(SUGGEST, True)
-        self._use_suggestions()
-        self.workspace.message.emit(
-            "Bildemodellen er på" if on else "Bildemodellen er av"
-        )
-
     def _get_model(self) -> None:
-        """Hent modellen, når brukeren sier ja til det."""
-        if self.session is None:
-            self.workspace.message.emit("Åpne en fil før du slår på bildemodellen")
-        elif not patterns_available():
-            self.error("Bildemodellen mangler onnxruntime", INSTALL)
+        """Hent bildemodellen, når brukeren sier ja til det. Forslagene virker også uten."""
+        if not patterns_available():
+            self.workspace.message.emit(
+                "Forslag er på, uten bildemodellen. Den trenger onnxruntime, se «Dokumentasjon»"
+            )
         elif self.model.fetching:
             self.workspace.message.emit("Bildemodellen hentes …")
         elif self._may_fetch():
@@ -662,7 +608,8 @@ class Editing(Module):
         return answer == buttons.Yes
 
     def _model_fetched(self) -> None:
-        self._keep_model(True)
+        self._use_suggestions()
+        self.workspace.message.emit("Bildemodellen er hentet og brukes i forslagene")
 
     def _model_failed(self, text: str) -> None:
         self.workspace.message.emit(text)
@@ -671,8 +618,7 @@ class Editing(Module):
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool):
                 tool.suggest = self.suggest.isChecked()
-                tool.unclear = self.unclear.isChecked()
-                tool.model = self.model if self.use_model.isChecked() else None
+                tool.model = self.model if self.model.present and patterns_available() else None
                 tool.propose()
 
     def close(self) -> None:

@@ -1,4 +1,4 @@
-"""Bildemodellen i vinduet: hentes når brukeren slår den på, og regner uten at vinduet stopper."""
+"""Bildemodellen i vinduet: hentes når brukeren sier ja til det, og regner uten at vinduet stopper."""
 
 from __future__ import annotations
 
@@ -21,12 +21,6 @@ except ImportError:  # numpy følger med QGIS på Windows, men er en egen pakke 
 
 MEGABYTES = 24
 """Hvor stor modellen er."""
-INSTALL = (
-    "Modellen trenger Python-pakken onnxruntime, som ikke følger med QGIS.\n\n"
-    "Windows: Åpne «OSGeo4W Shell» fra startmenyen, og kjør «python -m pip install --user onnxruntime».\n"
-    "Linux: Installer pakken for systemet, for eksempel python-onnxruntime-cpu på Arch.\n\n"
-    "Start ARDig på nytt etterpå. Forslagene virker som før uten den."
-)
 LOOK = 20
 """Så ofte ses det etter om modellen er ferdig, i millisekunder."""
 
