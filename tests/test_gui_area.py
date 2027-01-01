@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
-from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import QEvent, Qt
-from qgis.PyQt.QtGui import QKeyEvent
-from qgis.PyQt.QtTest import QTest
+import pytest
 
-from test_gui import LEFT, click, message, only_areas, pixel, pull, view_center  # noqa: F401
+pytest.importorskip("qgis.gui")
+
+from qgis.core import QgsApplication  # noqa: E402
+from qgis.PyQt.QtCore import QEvent, Qt  # noqa: E402
+from qgis.PyQt.QtGui import QKeyEvent  # noqa: E402
+from qgis.PyQt.QtTest import QTest  # noqa: E402
+
+from test_gui import LEFT, click, message, only_areas, pixel, pull, view_center  # noqa: E402, F401
 
 SHIFT = Qt.KeyboardModifier.ShiftModifier
 
