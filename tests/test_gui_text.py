@@ -85,7 +85,7 @@ def test_unfinished_text_is_kept_when_the_user_goes_on(opened, tmp_path):
 def test_several_surfaces_get_the_same_text(opened):
     click(opened, *FIELD)
     write(opened, "en")
-    click(opened, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    click(opened, *FOREST, Qt.KeyboardModifier.ControlModifier)
     field = opened.editing.surface.text
     assert field.text() == "" and field.placeholderText() == "Flere verdier"
     QTest.keyClick(opened.canvas, Qt.Key.Key_K)

@@ -291,7 +291,7 @@ class Workflow(Module):
     def _chosen_in_list(self) -> list[int]:
         """Serienumrene til det som er valgt i kartet og er med i arbeidslisten."""
         serials = [self.workspace.session.document.groups[index].serial for index in self.workspace.chosen]
-        return [serial for serial in serials if serial in self.worklist]
+        return [serial for serial in (*serials, *self.workspace.curves) if serial in self.worklist]
 
     def _approve_chosen(self) -> None:
         """Godkjenn det som er valgt, eller det listen står på når ingenting er valgt. Kartet blir stående."""
@@ -302,7 +302,7 @@ class Workflow(Module):
             self.workspace.message.emit(NO_LIST)
             return
         serials = self._chosen_in_list()
-        if not serials and not self.workspace.chosen and self.worklist.current in self.worklist:
+        if not serials and not (self.workspace.chosen or self.workspace.curves) and self.worklist.current in self.worklist:
             serials = [self.worklist.current]
         if not serials:
             self._fill_worklist()

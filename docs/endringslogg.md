@@ -3,6 +3,8 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 ## 01.01.2027
 - «Søk» åpnes med Mellomrom (Ctrl+F virker fortsatt). I arbeidslisten og skanningen er F7 neste, F5 forrige og F6 godkjenn
 - F1 til F4 brukes ikke lenger som hurtigtaster: «Neste treff» har Ctrl+G og «Forrige treff» Ctrl+Shift+G
+
+- Velg flere med et område: hold Shift og dra en boks, eller klikk ut et polygon og slipp Shift. Alt som overlapper blir valgt, også grenser, og flere grenser kan nå være valgt samtidig. Shift+klikk legger ikke lenger til ett objekt, bruk Ctrl+klikk
 - «Søk» har fått en knapp nederst til venstre, over «Hjelp», med tasten Ctrl+F ved siden av
 - «Følg siste punkt» (Shift+C) sentrerer kartet på det nyeste punktet mens du tegner
 - «Foreslå videre» er ikke lenger beta. Det er én av/på-knapp (Shift+G), og bildemodellen og forslag ved utydelige kanter er alltid med
