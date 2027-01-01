@@ -54,6 +54,9 @@ AREA_TYPES = {
     "81": ("Ferskvann", "145,231,255"),
     "82": ("Hav", "204,254,254"),
     "99": ("Ikke kartlagt", "255,255,255"),
+    # Bare i AR50. 10 har fargen til bebygd, og 20 fargen til fulldyrka jord.
+    "10": ("Bebygd og samferdsel", "252,219,214"),
+    "20": ("Jordbruk", "255,209,110"),
 }
 LABEL_CANDIDATES = 0.2
 """Plassene QGIS prøver for et arealtall, per kvadratcentimeter av flaten.

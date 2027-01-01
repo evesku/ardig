@@ -41,3 +41,11 @@ def test_ar50_gets_no_specification():
     assert specification_for(read(), registry).name == "FKB-AR5"
     ar50 = read("..SOSI-VERSJON 4.5\n", "..SOSI-VERSJON 4.5\n" + CATALOG)
     assert specification_for(ar50, registry) is None
+
+
+def test_ar50_area_types_have_colors():
+    pytest.importorskip("qgis.gui")
+    from ardig.gui.view.style import AREA_TYPES
+
+    assert AREA_TYPES["10"][1] == AREA_TYPES["11"][1]
+    assert AREA_TYPES["20"][1] == AREA_TYPES["21"][1]

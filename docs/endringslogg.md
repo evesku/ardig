@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Vis arealtype 10 og 20 i AR50 med fargene til bebygd og fulldyrka jord, i stedet for grått
 - Kjenn igjen AR50-filer, og vurder dem ikke mot AR5-reglene
 - Når du åpner en modul, kommer panelene dens fram, får plassen i kolonnen og merkes, og en knapp først på linjen viser og skjuler hvert av dem. Lukker du modulen, blir oppsettet som før
 - Vis knutepunktene i kartet som mørke, runde prikker, så de skiller seg fra de andre punktene
