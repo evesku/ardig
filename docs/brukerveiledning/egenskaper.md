@@ -36,7 +36,7 @@ Nederst, under «Valgfritt», står fritekst og informasjon. De får aldri rød 
 1. Velg det som skal få egenskapene: en grense, eller én eller flere flater eller punkt. Er ingenting valgt, gjelder det under pekeren.
 2. Trykk **Ctrl+C**, og klikk på gruppen du vil kopiere fra. Den blir grønn når du peker på den.
 
-**Ctrl+Shift+C** gjør det samme, men lar deg velge hva som skal med. Listen viser alle egenskapene på gruppen, og hva målet har nå. Alt er krysset av første gang, og valgene dine huskes. **Ctrl+V** kopierer de samme egenskapene fra den samme gruppen til det du velger etterpå. I et tekstfelt kopierer og limer tastene inn tekst som vanlig.
+**«Velg egenskaper å kopiere fra …» (Ctrl+Shift+C)** gjør det samme, men lar deg velge hva som skal med. Listen viser alle egenskapene på gruppen, og hva målet har nå. Alt er krysset av første gang, og valgene dine huskes. **Ctrl+V** kopierer de samme egenskapene fra den samme gruppen til det du velger etterpå. I et tekstfelt kopierer og limer tastene inn tekst som vanlig.
 
 Egenskaper som ikke kan kopieres, blir ikke med, og står dempet med årsaken i listen. Det gjelder for eksempel `IDENT` og `OBJTYPE`, og arealtypen når målet er en grense. Fotodatoen og de andre valgene under «Registrering» settes ikke, for verdiene skal være som på kilden. På kommandolinjen heter verktøyet `kopier`:
 

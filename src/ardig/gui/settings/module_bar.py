@@ -47,7 +47,13 @@ class CornerKey(KeyLabel):
 class ModuleBar(QToolBar):
     """Et klikk på en modul åpner eller lukker verktøylinjen dens over kartet. Et høyreklikk viser det samme som en meny."""
 
-    def __init__(self, modules: Iterable[Module], show_page: Callable[[QWidget], None], tools: ModuleTools):
+    def __init__(
+        self,
+        modules: Iterable[Module],
+        show_page: Callable[[QWidget], None],
+        tools: ModuleTools,
+        bottom: Iterable[Function] = (),
+    ):
         super().__init__("Moduler")
         self._tools = tools
         self.menus: dict[str, QMenu] = {}
@@ -58,13 +64,7 @@ class ModuleBar(QToolBar):
         self.functions: list[Function] = []
         """Hurtigtastene som åpner og lukker modulene."""
         for number, module in enumerate(modules, 1):
-            button = QToolButton()
-            button.setObjectName("modulebutton")
-            button.setText(module.name)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setIconSize(QSize(22, 22))
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button = self._button(module.name)
             button.setCheckable(True)
             button.clicked.connect(partial(self._toggle, module.name))
             self.menus[module.name] = self._menu(module, show_page, button)
@@ -86,6 +86,42 @@ class ModuleBar(QToolBar):
             for action in modes:
                 action.toggled.connect(partial(self._show_active, button, modes))
         tools.changed.connect(lambda name, on: self.buttons[name].setChecked(on))
+        self._add_bottom(bottom)
+
+    def _add_bottom(self, functions: Iterable[Function]) -> None:
+        """Knapper nederst i raden, som gjør noe med en gang i stedet for å åpne en modul.
+
+        De har bare navnet, så raden fortsatt får plass på en lav skjerm. Tasten står i forklaringen.
+        """
+        space = QWidget()
+        space.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self.addWidget(space)
+        self.bottom: dict[str, QToolButton] = {}
+        for function in functions:
+            action = function.action
+            button = self._button(action.text())
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+            button.setProperty("bottom", True)
+            button.clicked.connect(partial(self._run, action))
+            button.setToolTip(action.toolTip())
+            action.changed.connect(partial(self._show_tip, button, action))
+            self.bottom[action.text()] = button
+            self.addWidget(button)
+
+    def _run(self, action: QAction, _checked: bool = False) -> None:
+        self._close_menus()
+        action.trigger()
+
+    @staticmethod
+    def _button(text: str) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("modulebutton")
+        button.setText(text)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        button.setIconSize(QSize(22, 22))
+        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        return button
 
     def refresh(self, layer_keys: bool) -> None:
         """La tastene være i fred mens talltastene slår kartlag av og på."""
@@ -104,7 +140,8 @@ class ModuleBar(QToolBar):
     def _keep_room(self) -> None:
         """Alle modulene skal alltid synes, så vinduet kan ikke bli lavere enn dem."""
         spacing = self.layout().spacing()
-        height = sum(button.sizeHint().height() + spacing for button in self.buttons.values())
+        buttons = (*self.buttons.values(), *self.bottom.values())
+        height = sum(button.sizeHint().height() + spacing for button in buttons)
         self.setMinimumHeight(height + 8)
 
     def _menu(self, module: Module, show_page: Callable[[QWidget], None], parent: QWidget) -> QMenu:

@@ -1,6 +1,6 @@
 # Hurtigtaster
 
-Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vinduet viser alle, og der kan du endre dem. Noen funksjoner har to taster, som «Zoom inn». Da har de to felt, og begge kan endres eller fjernes hver for seg.
+Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger» viser alle, og der kan du endre dem. Noen funksjoner har to taster, som «Zoom inn». Da har de to felt, og begge kan endres eller fjernes hver for seg.
 
 ## Filer og angring
 
@@ -109,3 +109,5 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Åpne og lukke modulene | 1 til 9 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |
+| Hjelp | F1 |
+| Dokumentasjon | Shift+F1 |

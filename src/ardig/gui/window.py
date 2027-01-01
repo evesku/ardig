@@ -27,6 +27,7 @@ from ..sosi import Document
 from .control.module import Control
 from .editing.module import Editing
 from .files.module import Files
+from .guide.module import Guide
 from .journal import write
 from .keys import show_keys
 from .module import Function, Module
@@ -102,6 +103,7 @@ class Window(QMainWindow):
         self.maps = Maps(self.workspace, registry, self)
         self.visualisation = Visualisation(self.workspace, self.maps, self)
         self.settings = Settings(self.workspace, registry, self)
+        self.guide = Guide(self.workspace, lambda: self.functions, self)
         self.modules: tuple[Module, ...] = (
             self.files,
             self.editing,
@@ -112,6 +114,7 @@ class Window(QMainWindow):
             self.visualisation,
             self.settings,
             self.maps,
+            self.guide,
         )
         """Hver av dem får vite om en endring etter dem foran, og kartlagene deres ligger øverst i samme rekkefølge."""
         in_bar = (
@@ -137,7 +140,7 @@ class Window(QMainWindow):
 
         self.module_tools = ModuleTools(in_bar, self.settings.panels)
         self.module_tools.changed.connect(self._focus_panels)
-        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools)
+        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools, self.guide.functions)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]
