@@ -187,7 +187,7 @@ def test_the_switch_has_its_own_button_with_the_model_under_the_arrow(window):
     buttons = {button.defaultAction(): button for button in window.module_tools.rows["Redigering"].buttons}
     editing = window.editing
     switch = buttons[editing.suggest]
-    assert switch.menu().actions() == [editing.use_model]
+    assert switch.menu().actions() == [editing.unclear, editing.use_model]
     assert switch.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
     assert not switch.isHidden() and switch.isChecked()
     switch.click()
