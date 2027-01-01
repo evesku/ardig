@@ -328,3 +328,17 @@ def test_the_replay_sends_the_token_to_norge_i_bilder(monkeypatch):
     source = "url=" + quote(f"{replay.nib.TILE_HOST}/wmts", safe="")  # Slik QGIS skriver den i loggen.
     replay.Photos().layer(source, "wms")
     assert opened == [f"{source}&http-header:{replay.nib.HEADER}=Bearer%20abc"]
+
+
+def test_a_neighbouring_boundary_is_followed_where_the_picture_gives_nothing(drawing, application):
+    from qgis.core import QgsPointXY
+
+    tool = drawing
+    assert wait(application, lambda: not tool._suggestion._running)
+    asked = []
+    tool._suggestion._neighbours = lambda point, reach: asked.append(reach) or [[(100122, 6600000), (100122, 6600060)]]
+    tool._points = [QgsPointXY(100120, 6600005), QgsPointXY(100120, 6600018)]  # Jevn farge på begge sider.
+    tool.propose()
+    assert tool._suggestion.points[-1].y() == pytest.approx(6600026, abs=0.1)
+    assert tool._suggestion.points[-1].x() == pytest.approx(100120, abs=0.1)
+    assert asked and tool._suggestion._attempts[-1]["nabo"]

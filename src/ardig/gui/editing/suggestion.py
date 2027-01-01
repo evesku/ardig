@@ -3,7 +3,8 @@
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
 Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
-blått med hver sin tast. Er bildemodellen slått på, prøves den der fargene ikke gir noe forslag.
+blått med hver sin tast. Er bildemodellen slått på, prøves den der fargene ikke gir noe forslag. Gir bildet
+ingenting, følges en nabogrense linjen går parallelt med.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from ...edges import (
     BEHIND,
     MEET,
     Picture,
+    beside,
     choices,
     choices_in_shade,
     repeats,
@@ -47,6 +49,8 @@ OTHER_COLOR = QColor("#33b5ff")
 """Fargen på det andre forslaget ved et veiskille."""
 UNCLEAR_COLOR = QColor("#ff7a00")
 """Fargen på et forslag der kanten er utydelig."""
+NEIGHBOURS = 12.0
+"""Så nær enden av linjen må en grense gå for å kunne følges, i meter."""
 SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
@@ -105,14 +109,17 @@ class Suggestion(QObject):
         gap: Callable[[QgsPointXY, float], float | None],
         habits: Habits,
         parent: QObject,
+        neighbours: Callable[[QgsPointXY, float], list[list[tuple[float, float]]]] | None = None,
     ):
         """``accept`` får punktene brukeren godtar. ``boundary`` finner en grense forslaget skal stoppe på.
 
-        ``gap`` gir avstanden til nærmeste grense innenfor en rekkevidde.
+        ``gap`` gir avstanden til nærmeste grense innenfor en rekkevidde, og ``neighbours``
+        punktene i grensene der, så forslaget kan følge en av dem når bildet ikke gir noe.
         """
         super().__init__(parent)
         self._canvas, self._accept, self._boundary, self._gap = canvas, accept, boundary, gap
         self._habits = habits
+        self._neighbours = neighbours
         self.points: list[QgsPointXY] = []
         """Forslaget som vises."""
         self.other: list[QgsPointXY] = []
@@ -215,6 +222,11 @@ class Suggestion(QObject):
         turned = False
         if not found and (way := sideways(picture, tail, style)):
             found, turned = [way], True
+        parallel = False
+        if not found and self._neighbours is not None:
+            near = self._neighbours(QgsPointXY(*tail[-1]), NEIGHBOURS)
+            if way := beside(tail, near, style):
+                found, parallel = [way], True
         unclear = False
         if not found and self.unclear and (way := unclear_choice(picture, tail, style)):
             found, unclear = [way], True
@@ -236,7 +248,7 @@ class Suggestion(QObject):
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
         self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style, turned, shaded, unclear)
+        self._note(layer, tail, style, turned, shaded, unclear, parallel)
         if not self.points:
             return
         self._bands[0].setStrokeColor(UNCLEAR_COLOR if unclear else COLOR)
@@ -249,7 +261,7 @@ class Suggestion(QObject):
         self._prepare(layer, source)
 
     def _note(
-        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False, unclear: bool = False
+        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False, unclear: bool = False, parallel: bool = False
     ) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
@@ -271,6 +283,8 @@ class Suggestion(QObject):
             attempt["skygge"] = True  # Fra bildet uten skygger.
         if unclear:
             attempt["utydelig"] = True
+        if parallel:
+            attempt["nabo"] = True  # Fra en nabogrense, ikke fra bildet.
         if self.other:
             attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:

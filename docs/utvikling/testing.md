@@ -28,7 +28,7 @@ Flybildene hentes på nytt, og for Norge i bilder brukes den lagrede innlogginge
 
 Øverst står hvor mange veiskiller med to forslag som er målt, hvor ofte det blå ble valgt, og hvor ofte linjen gikk en annen vei enn begge. Et sted med to forslag teller i tabellene med det beste av dem.
 
-Tallene må leses med to forbehold. Et godtatt forslag er en del av linjen, så verdiene som gjelder nå, får en fordel i den andre tabellen. Forslagene kuttes heller ikke ved grenser her.
+Tallene må leses med to forbehold. Et godtatt forslag er en del av linjen, så verdiene som gjelder nå, får en fordel i den andre tabellen. Forslagene kuttes heller ikke ved grenser her, og forslagene fra en nabogrense måles ikke.
 
 ## Pakke til Windows
 

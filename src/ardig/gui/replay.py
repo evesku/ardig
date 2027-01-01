@@ -4,7 +4,8 @@ For hvert forsøk i loggen hentes flybildet på nytt, forslaget regnes ut igjen,
 det måles mot linjen brukeren endte med. Stedene der brukeren klikket selv, er dem
 det skal læres av. De godtatte forslagene måles for seg, så det som virker ikke blir
 dårligere. Bare steder der bildet kan hentes, teller.
-Forslaget kuttes ikke ved grenser her, for grensene er ikke i loggen.
+Forslaget kuttes ikke ved grenser her, for grensene er ikke i loggen, og derfor er
+forslagene fra en nabogrense heller ikke med.
 """
 
 from __future__ import annotations
@@ -119,7 +120,8 @@ def replay(records: list[dict], variants: list[dict], fetch, model=None, allowed
     for record in records:
         for attempt in record["forsok"]:
             drawn = suggestion_log.rest_of(attempt["hale"][-1], record["linje"])
-            picture = None if drawn is None else fetch(attempt, record["crs"])
+            # Forslag fra en nabogrense kan ikke regnes ut her, for grensene er ikke i loggen.
+            picture = None if drawn is None or attempt.get("nabo") else fetch(attempt, record["crs"])
             if picture is None:
                 continue
             kind = int(suggestion_log.taken(attempt, record["linje"]))
