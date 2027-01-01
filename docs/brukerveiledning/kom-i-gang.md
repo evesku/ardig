@@ -26,6 +26,7 @@ Nederst til høyre står navnet på filen, om den er endret, og et kryss som luk
 Nederst i raden til venstre ligger to knapper:
 
 - **«Hjelp» (F9)** åpner et lite vindu om verktøyet du har på: hva det gjør, tasten og avsnittet om det i brukerveiledningen. Har du ikke noe verktøy på, viser vinduet hvordan du kommer i gang. Verktøyet er fortsatt på.
+- **«Søk» (Ctrl+F)** finner en funksjon etter navnet. Feltet åpnes øverst i kartet. Skriv for eksempel «spørring» eller «flate», velg med piltastene og trykk **Enter**, så brukes funksjonen. Hver rad viser modulen og hurtigtasten, og funksjoner som ikke kan brukes nå, er grå. **Esc** lukker feltet.
 - **«Dokumentasjon» (Shift+F9)** åpner brukerveiledningen og referansen, med innholdsliste og søk. Søket viser sidene som har alle ordene, og merker stedene på siden.
 
 Begge vinduene kan stå oppe mens du arbeider, og lukkes med **Esc** når du er i dem.

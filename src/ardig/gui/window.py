@@ -103,7 +103,7 @@ class Window(QMainWindow):
         self.maps = Maps(self.workspace, registry, self)
         self.visualisation = Visualisation(self.workspace, self.maps, self)
         self.settings = Settings(self.workspace, registry, self)
-        self.guide = Guide(self.workspace, lambda: self.functions, self)
+        self.guide = Guide(self.workspace, self._named_functions, self)
         self.modules: tuple[Module, ...] = (
             self.files,
             self.editing,
@@ -140,7 +140,8 @@ class Window(QMainWindow):
 
         self.module_tools = ModuleTools(in_bar, self.settings.panels)
         self.module_tools.changed.connect(self._focus_panels)
-        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools, self.guide.functions)
+        bottom = [function for function in self.guide.functions if function.action is not self.guide.search_action]
+        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools, bottom)
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]
@@ -180,6 +181,11 @@ class Window(QMainWindow):
     @property
     def functions(self) -> list[Function]:
         return [function for module in self.modules for function in module.functions]
+
+    def _named_functions(self) -> list[tuple[str, Function]]:
+        """Alle funksjonene, med navnet på modulen. Til «Søk»."""
+        found = [(module.name, function) for module in self.modules for function in module.functions]
+        return [*found, *(("Modulraden", function) for function in self.module_bar.functions)]
 
     def _place_module_bar(self) -> None:
         """Et oppsett fra før raden fantes, kan legge den et annet sted."""

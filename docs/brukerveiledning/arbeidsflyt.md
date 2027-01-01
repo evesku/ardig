@@ -1,10 +1,10 @@
-# Søk, arbeidsliste og skanning
+# Spørring, arbeidsliste og skanning
 
 Slik går du gjennom en fil uten å hoppe over noe.
 
-## Søk
+## Spørring
 
-«Søk» finner flater, grenser og punkter etter egenskaper og størrelse. Trykk **Ctrl+F**, og skriv det du leter etter. Treffene blir lilla i kartet mens du skriver, og panelet viser antallet og det samlede arealet:
+«Spørring» finner flater, grenser og punkter etter egenskaper og størrelse. Trykk **Ctrl+E**, og skriv det du leter etter. Treffene blir lilla i kartet mens du skriver, og panelet viser antallet og det samlede arealet:
 
 | Du skriver | Du finner |
 | --- | --- |
@@ -18,9 +18,9 @@ Slik går du gjennom en fil uten å hoppe over noe.
 
 - **Enter** går til det første treffet, **F3** til det neste og **Shift+F3** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
 - **Ctrl+A** velger alle flatene i treffene, så du kan endre dem samlet.
-- **Tab** setter inn det første forslaget, og piltastene velger et annet. Er feltet tomt, står de siste søkene øverst. Esc tømmer feltet.
+- **Tab** setter inn det første forslaget, og piltastene velger et annet. Er feltet tomt, står de siste spørringene øverst. Esc tømmer feltet.
 
-Linjen under feltet viser hvordan søket ble forstått. Du kan bruke navnene på kodene eller kodene selv, og alle egenskapene i filen. Tegnene er `=`, `!=`, `<`, `<=`, `>` og `>=`, og du kan også skrive «under» og «over». `*` står for hva som helst i en verdi. «og» binder sterkere enn «eller», og parenteser virker. Areal er i dekar hvis du ikke skriver m² eller ha, og lengde er i meter. `ikke skog` gir de andre flatene, og ikke grensene, for de har ingen arealtype. Treffene følger med når du endrer noe.
+Linjen under feltet viser hvordan spørringen ble forstått. Du kan bruke navnene på kodene eller kodene selv, og alle egenskapene i filen. Tegnene er `=`, `!=`, `<`, `<=`, `>` og `>=`, og du kan også skrive «under» og «over». `*` står for hva som helst i en verdi. «og» binder sterkere enn «eller», og parenteser virker. Areal er i dekar hvis du ikke skriver m² eller ha, og lengde er i meter. `ikke skog` gir de andre flatene, og ikke grensene, for de har ingen arealtype. Treffene følger med når du endrer noe.
 
 `mangler påkrevd` finner alt som mangler minst én påkrevd egenskap, også arealtype, treslag, bonitet eller grunnforhold.
 
@@ -28,7 +28,7 @@ Linjen under feltet viser hvordan søket ble forstått. Du kan bruke navnene på
 
 Har du glemt datoene på det du har digitalisert, kan du fylle dem inn på alt samtidig:
 
-1. Søk etter det som skal endres, for eksempel `mangler datafangstdato`.
+1. Lag en spørring på det som skal endres, for eksempel `mangler datafangstdato`.
 2. Trykk på «Endre alle treff» under «Lag arbeidsliste», eller **Ctrl+Shift+A**.
 3. Fyll ut egenskapene. Tomme felt endres ikke. Knappen øverst sier hvor mange flater, grenser og punkter som endres, og under feltene står det for hver verdi.
 4. Trykk på «Endre», eller **Enter**. **Esc** eller «Avbryt» lukker skjemaet uten å endre noe.
@@ -46,11 +46,11 @@ Bare objekter som mangler en verdi får den. Kryss av for «Overskriv verdier so
 
 De godkjente merkes også i kartet: flater med tynn grønn skravur, punkter med en grønn hake ved siden av, og grenser i listen med en grønn strek. **Shift+Z** («Godkjente i kartet» under Arbeidsflyt) slår merkingen av og på. «Bare grenser» skjuler den.
 
-«Jordbruksarealer» er et ferdig søk etter arealtype 21, 22 og 23. Knappen ligger i søket når feltet er tomt, og i fanen «Arbeidsliste» til du har laget en liste. Der lager den listen med en gang. Søket står under `arbeidsliste` i spesifikasjonen.
+«Jordbruksarealer» er en ferdig spørring på arealtype 21, 22 og 23. Knappen ligger i spørringen når feltet er tomt, og i fanen «Arbeidsliste» til du har laget en liste. Der lager den listen med en gang. Den står under `arbeidsliste` i spesifikasjonen.
 
 Listen går i striper fram og tilbake fra nord mot sør, og kan også ha grenser og punkter. Kartet beholder målestokken din så lenge flaten får plass og ikke blir for liten. Flaten er valgt når du kommer til den, så hurtigklassene virker med en gang, også når «Tegn om» er på. Tegneverktøyet du bruker er på til du trykker Esc. Listen følger søket: det som ikke passer lenger etter en endring, går ut, og det som begynner å passe, kommer inn.
 
-ARDig husker hvor du er og hva du har godkjent til neste gang du åpner filen, eller filen du har lagret endringene i. Hvert søk har sin egen framdrift, så du kan bytte liste og komme tilbake. Det ligger i en liten fil ved siden av SOSI-filen, `dinfil.sos.ardig.json`. Ta den med når du flytter filen til en annen maskin, så fortsetter du der du slapp. Kan ARDig ikke skrive i mappen, ligger det i en egen mappe på maskinen.
+ARDig husker hvor du er og hva du har godkjent til neste gang du åpner filen, eller filen du har lagret endringene i. Hver spørring har sin egen framdrift, så du kan bytte liste og komme tilbake. Det ligger i en liten fil ved siden av SOSI-filen, `dinfil.sos.ardig.json`. Ta den med når du flytter filen til en annen maskin, så fortsetter du der du slapp. Kan ARDig ikke skrive i mappen, ligger det i en egen mappe på maskinen.
 
 ## Skanning
 

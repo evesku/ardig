@@ -58,7 +58,7 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 
 | Funksjon | Tast |
 | --- | --- |
-| Søk | Ctrl+F |
+| Spørring | Ctrl+E |
 | Neste treff | F3 |
 | Forrige treff | Shift+F3 |
 | Velg alle treff | Ctrl+A |
@@ -107,6 +107,7 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 
 | Funksjon | Tast |
 | --- | --- |
+| Søk | Ctrl+F |
 | Åpne og lukke modulene | 1 til 9 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |
