@@ -42,6 +42,7 @@ def without_colors(monkeypatch):
 
     real = suggestion.choices
     monkeypatch.setattr(suggestion, "choices", lambda p, line, style, traits=None: real(p, line, style, traits) if traits else [])
+    monkeypatch.setattr(suggestion, "sideways", lambda *_: [])  # Søket til siden bruker også bare fargene.
 
 
 def test_it_is_off_from_the_start(window):

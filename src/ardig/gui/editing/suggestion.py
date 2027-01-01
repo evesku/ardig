@@ -20,7 +20,7 @@ from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, QRectF, QStandardPaths, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetricsF
 
-from ...edges import AHEAD, BEHIND, MEET, Picture, choices, repeats, until_boundary
+from ...edges import AHEAD, BEHIND, MEET, Picture, choices, repeats, sideways, until_boundary
 from ...habits import Habits
 from ...suggestion_log import append, without_credentials
 from .. import edge_picture
@@ -194,6 +194,9 @@ class Suggestion(QObject):
                 return
             if seen[2] is not None:
                 found = choices(picture, tail, style, seen[2])
+        turned = False
+        if not found and (way := sideways(picture, tail, style)):
+            found, turned = [way], True
         self._tail = []
         ways = [self._until_boundary(tail[-1], line) for line in found]
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
@@ -212,7 +215,7 @@ class Suggestion(QObject):
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
         self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style)
+        self._note(layer, tail, style, turned)
         if not self.points:
             return
         keys = self.keys() if self.other else ("", "")
@@ -223,7 +226,7 @@ class Suggestion(QObject):
         self.changed.emit()
         self._prepare(layer, source)
 
-    def _note(self, layer, tail: list[tuple[float, float]], style) -> None:
+    def _note(self, layer, tail: list[tuple[float, float]], style, turned: bool = False) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
             "hale": _rounded(tail),
@@ -238,6 +241,8 @@ class Suggestion(QObject):
                 "relieff": bool(layer.customProperty(edge_picture.RELIEF_PROPERTY)),
             },
         }
+        if turned:
+            attempt["til_siden"] = True  # Fra søket til siden, så det kan måles for seg.
         if self.other:
             attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
