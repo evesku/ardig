@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from qgis.core import (
     Qgis,
@@ -74,7 +74,13 @@ TERRAIN = Source("Terrengmodell (DTM)")
 SURFACE_MODEL = Source("Overflatemodell (DOM)")
 RELIEF = {TERRAIN: "dtm", SURFACE_MODEL: "dom"}
 """Skyggerelieff fra den nasjonale høydemodellen til Kartverket, som er åpen og uten innlogging."""
-BASES = (NIB, *RELIEF)
+ECONOMIC = Source("Økonomisk kartverk")
+"""Det skannede Økonomiske kartverket fra WMS-en til NIBIO."""
+ECONOMIC_URL = "https://wms.nibio.no/cgi-bin/ok_raster"
+ECONOMIC_LAYER = "ok_raster"
+BUILT_IN = (*RELIEF, ECONOMIC)
+"""Lagene som følger med, i tillegg til flybildet. De står alltid i listen."""
+BASES = (NIB, *BUILT_IN)
 """Lagene som dekker hele kartet. Det som slås på med knapp eller tast, legges øverst av dem."""
 RELIEF_URL = "https://wms.geonorge.no/skwms1/wms.hoyde"
 KEYS = 9
@@ -162,11 +168,11 @@ class BackgroundPanel(QWidget):
         # Før støttelagene kom, var bare navnet og kilden lagret.
         added = [Source(name, uri, *rest) for name, uri, *rest in _load(settings.value(SOURCES, "[]"))]
         order = {key: number for number, key in enumerate(_load(settings.value(ORDER, "[]")))}
-        sources = [SURFACES, NIB, *added, *(source for source in RELIEF if source.key in order)]
+        sources = [SURFACES, NIB, *added, *(source for source in BUILT_IN if source.key in order)]
         sources.sort(key=lambda source: order.get(source.key, len(order)))
-        # En modell som ikke har vært i listen før, legges øverst av kartene bak filen.
+        # Et innebygd lag som ikke har vært i listen før, legges øverst av kartene bak filen.
         at = sources.index(SURFACES) + 1
-        sources[at:at] = [source for source in RELIEF if source.key not in order]
+        sources[at:at] = [source for source in BUILT_IN if source.key not in order]
         for source in sources:
             self._insert(self._list.count(), source, source.key in visible or not source.from_file and source.name in visible)
         self._list.itemChanged.connect(self._toggled)
@@ -222,7 +228,7 @@ class BackgroundPanel(QWidget):
         return any(on and other == source for other, on in self._sources())
 
     def toggle_base(self, source: Source) -> None:
-        """Slå flybildet eller en høydemodell av eller på. Slås det på, legges det over de andre to."""
+        """Slå flybildet eller et annet innebygd lag av eller på. Slås det på, legges det over de andre."""
         if not self._ready():
             return
         sources = [other for other, _ in self._sources()]
@@ -569,6 +575,8 @@ class BackgroundPanel(QWidget):
             return support, support.note
         if source == NIB:
             uri = self.login.uri_for(self._system)
+        elif source == ECONOMIC:
+            uri = economic_uri(self._system.authid())
         elif source in RELIEF:
             uri = relief_uri(RELIEF[source], self._system.authid())
         else:
@@ -683,15 +691,18 @@ def relief_uri(model: str, system: str) -> str:
     """Kilden til skyggerelieffet, slik QGIS skriver den. ``model`` er ``dtm`` eller ``dom``."""
     # Tjenesten for sone 33 dekker hele landet, også i koordinatsystemene uten egen tjeneste.
     zone = {"EPSG:25832": "25832", "EPSG:25835": "25835"}.get(system, "25833")
-    return urlencode(
-        {
-            "crs": system,
-            "format": "image/png",
-            "layers": f"NHM_{model.upper()}_{zone}:skyggerelieff",
-            "styles": "default",
-            "url": f"{RELIEF_URL}-{model}-nhm-{zone}",
-        }
-    )
+    return _wms_uri(system, f"NHM_{model.upper()}_{zone}:skyggerelieff", f"{RELIEF_URL}-{model}-nhm-{zone}")
+
+
+def economic_uri(system: str) -> str:
+    """Kilden til Økonomisk kartverk, slik QGIS skriver den."""
+    return _wms_uri(system, ECONOMIC_LAYER, ECONOMIC_URL)
+
+
+def _wms_uri(system: str, layer: str, url: str) -> str:
+    parts = {"crs": system, "format": "image/png", "layers": layer, "styles": "default", "url": url}
+    # QGIS finner ikke kartet når kolonet i koordinatsystemet er kodet.
+    return urlencode(parts, safe="/:", quote_via=quote)
 
 
 def _own(source: Source) -> bool:

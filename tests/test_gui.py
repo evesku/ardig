@@ -1784,14 +1784,14 @@ def test_tiles_lie_under_the_surfaces(window, server):
 
 def test_the_old_kartverket_maps_are_gone_from_a_saved_list(window):
     settings, old = QgsSettings(), ["Kartverket, gråtone", "Kartverket, farger"]
-    assert window.maps.background._list.count() == 4  # Filen, de to høydemodellene og Norge i bilder.
+    assert window.maps.background._list.count() == 5  # Filen, de to høydemodellene, Økonomisk kartverk og Norge i bilder.
     settings.setValue(background.SOURCES, json.dumps([["Mitt kart", "url=mitt", "wms", ""], ["Eldre", "url=eldre"]]))
     settings.setValue(background.VISIBLE, json.dumps([old[1], "url=mitt"]))
     settings.setValue(background.ORDER, json.dumps(["url=mitt", old[0], "Flatene i filen", old[1], "Norge i bilder", "url=eldre"]))
     panel = background.BackgroundPanel(window.canvas)
     assert [(source.name, on) for source, on in panel._sources()] == [
         ("Mitt kart", True), ("Flatene i filen", True), ("Terrengmodell (DTM)", False), ("Overflatemodell (DOM)", False),
-        ("Norge i bilder", False), ("Eldre", False)
+        ("Økonomisk kartverk", False), ("Norge i bilder", False), ("Eldre", False)
     ]
 
 
