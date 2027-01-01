@@ -335,8 +335,8 @@ def test_a_drawn_boundary_is_marked_by_how_clear_the_edge_is(drawing, window, ea
     from qgis.core import QgsPointXY
 
     window.editing.registration.unsure.setChecked(True)
-    window.editing.boundary.trigger()
-    tool = window.canvas.mapTool()
+    tool = window.editing.boundary_tool
+    tool.start()  # Filen har flater, så knappen «Ny grense» er ikke på.
     assert tool.mark_unsure
     before = window.editing.session.document
     for north in (6600130, 6600170):  # Nord for flatene.
