@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from dataclasses import replace
 from functools import partial
 
 from qgis.core import QgsSettings
@@ -12,7 +13,9 @@ from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QFrame, QLabel, QLayout, QMenu, QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ..keys import ROW_UNDER, ButtonKey
-from ..module import Module
+from ..module import Module, Page
+from ..theme import Theme, icon
+from .docks import Panel, Panels
 
 OPEN = "ardig/apne_moduler"
 GAP = 2
@@ -82,10 +85,47 @@ class FlowLayout(QLayout):
         return y + height - area.y()
 
 
+class PanelButton(QToolButton):
+    """Viser og skjuler et panel. Den er fylt mens panelet er framme."""
+
+    def __init__(self, page: Page, mark: str, panels: Panels):
+        super().__init__()
+        self.setObjectName("panelbutton")
+        self.setText(f"Panelet {page.name}")
+        self.setToolTip(f"Vis eller skjul panelet {page.name}")
+        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.setIconSize(QSize(18, 18))
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCheckable(True)
+        self.mark, self._panels = mark, panels
+        self._panel: Panel = panels.of(page.content)
+        self._panel.installEventFilter(self)
+        self.clicked.connect(self._press)
+        self.setChecked(not self._panel.isHidden())
+
+    def set_theme(self, theme: Theme) -> None:
+        # Ikonet får fargen til teksten, både på fylt og tom bunn.
+        self.setIcon(icon(self.mark, replace(theme, accent=theme.panel), 18))
+
+    def _press(self) -> None:
+        panel = self._panel
+        # Ligger panelet bak en annen fane eller er minimert, hentes det fram i stedet for å skjules.
+        if not panel.isHidden() and not panel.minimised and not panel.visibleRegion().isEmpty():
+            panel.hide()
+        else:
+            self._panels.show(panel)
+        self.setChecked(not panel.isHidden())
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self.setChecked(not self._panel.isHidden())
+        return False
+
+
 class ToolRow(QWidget):
     """Funksjonene i en modul, med hurtigtastene."""
 
-    def __init__(self, module: Module):
+    def __init__(self, module: Module, panels: Panels):
         super().__init__()
         self.setObjectName("toolrow")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -95,6 +135,9 @@ class ToolRow(QWidget):
         name.setObjectName("rowname")
         name.setContentsMargins(0, 0, 0, ROW_UNDER - 3)  # På linje med navnene på knappene.
         flow.addWidget(name)
+        self.panel_buttons = [PanelButton(page, module.icon, panels) for page in module.pages]
+        for button in self.panel_buttons:
+            flow.addWidget(button)
         self.buttons: list[QToolButton] = []
         self._keys = []  # Uten dette slutter tastene å følge med.
         options = {action for function in module.functions for action in function.options}
@@ -174,8 +217,10 @@ class ModuleTools(QScrollArea):
     changed = pyqtSignal(str, bool)
     """Modulen er åpnet eller lukket."""
 
-    def __init__(self, modules: Iterable[Module]):
+    def __init__(self, modules: Iterable[Module], panels: Panels):
         super().__init__()
+        self._panels = panels
+        self._theme: Theme | None = None
         self._area: QWidget | None = None
         self._height = 0
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -216,7 +261,7 @@ class ModuleTools(QScrollArea):
 
     def minimumSizeHint(self) -> QSize:
         """Vinduet kan gjøres lavere selv om mange moduler er åpne, men ingen knapp skal bli klippet."""
-        buttons = [button for name in self.opened for button in self.rows[name].buttons]
+        buttons = [button for name in self.opened for button in (*self.rows[name].buttons, *self.rows[name].panel_buttons)]
         if not buttons:
             return QSize(0, 0)
         margins = self.rows[self.opened[0]].layout().contentsMargins()
@@ -236,6 +281,12 @@ class ModuleTools(QScrollArea):
     def opened(self) -> list[str]:
         return [name for name in self._modules if name in self.rows and not self.rows[name].isHidden()]
 
+    def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        for row in self.rows.values():
+            for button in row.panel_buttons:
+                button.set_theme(theme)
+
     def restore(self) -> None:
         """Åpne modulene som var åpne sist."""
         try:
@@ -254,7 +305,9 @@ class ModuleTools(QScrollArea):
         if on and name not in self.rows:
             order = list(self._modules)
             place = sum(order.index(other) < order.index(name) for other in self.rows)
-            self.rows[name] = ToolRow(self._modules[name])
+            self.rows[name] = ToolRow(self._modules[name], self._panels)
+            for button in self.rows[name].panel_buttons:
+                button.set_theme(self._theme)
             self._layout.insertWidget(place, self.rows[name])
         self.rows[name].setVisible(on)
         self.setVisible(bool(self.opened))

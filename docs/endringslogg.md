@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Når du åpner en modul, kommer panelene dens fram, får plassen i kolonnen og merkes, og en knapp først på linjen viser og skjuler hvert av dem. Lukker du modulen, blir oppsettet som før
 - Vis knutepunktene i kartet som mørke, runde prikker, så de skiller seg fra de andre punktene
 - Nytt i «Redigering»: «Sett knutepunkt» deler grenser som krysser uten knutepunkt, og «Fjern knutepunkt» slår dem sammen igjen
 - Flytt «Knytt sammen ender» og «Løsne ender» fra «Topologi» til «Redigering», side om side
