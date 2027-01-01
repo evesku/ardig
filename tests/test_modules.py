@@ -8,7 +8,7 @@ ROOT = Path(__file__).parent.parent / "src" / "ardig"
 MODULES = {
     # Virker uten QGIS, og kjenner ingen moduler.
     "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island loose merge newparts node patterns properties
-        redraw repair rules session sosi split suggestion_log topology uncertain""",
+        redraw repair rules session shadows sosi split suggestion_log topology uncertain""",
     # Det flere moduler i vinduet deler.
     "felles": "gui.__init__ gui.common gui.edge_picture gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.

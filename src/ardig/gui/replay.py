@@ -22,7 +22,7 @@ from qgis.core import (
     QgsRasterLayer,
 )
 
-from .. import edges, suggestion_log
+from .. import edges, shadows, suggestion_log
 from ..habits import Style
 from . import edge_picture
 from .editing.pattern_model import model_folder, patterns, patterns_available
@@ -36,6 +36,7 @@ VARIANTS = (
     ("UNSURE", 1.0), ("UNSURE", 3.0),
     ("WEAKEST", 8.0), ("WEAKEST", 18.0),
     ("BAND", 1.2), ("BAND", 2.4),
+    ("IN_SHADE", 0.3), ("IN_SHADE", 1.0),
 )
 """Verdiene i ``edges`` som prøves hver for seg når ingen er oppgitt."""
 
@@ -95,7 +96,9 @@ def suggest(attempt: dict, picture: edges.Picture, model, traits: dict) -> list:
     """Forslagene slik vinduet ville laget dem, med verdiene som gjelder nå. To ved et veiskille."""
     tail = [tuple(place) for place in attempt["hale"]]
     style = Style(*attempt["stil"]) if attempt["stil"] else None
-    found = edges.choices(picture, tail, style)
+    if "lifted" not in traits:
+        traits["lifted"] = None if picture.relief else shadows.lighten(picture)
+    found = edges.choices_in_shade(picture, traits["lifted"], tail, style)[0]
     if not found and attempt["modell"] and model is not None and not picture.relief:
         if "seen" not in traits:
             traits["seen"] = model.look(picture, tail[-1])

@@ -40,6 +40,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [rules.py](../../src/ardig/rules.py) | Kontroll av objekter mot regler i en YAML-spesifikasjon. |
 | [scan.py](../../src/ardig/scan.py) | Skanning av hele kartet, rute for rute, og hva som er sett. |
 | [session.py](../../src/ardig/session.py) | En åpen fil med angring og lagring, uten brukergrensesnitt. |
+| [shadows.py](../../src/ardig/shadows.py) | Skyggene i et flybilde løftet, så forslagene kjenner igjen bakken i dem. |
 | [sosi.py](../../src/ardig/sosi.py) | Tapsfri lesing og redigering av SOSI-filer. |
 | [split.py](../../src/ardig/split.py) | Deling av en flate langs en linje, og av en grense i to. |
 | [suggestion_log.py](../../src/ardig/suggestion_log.py) | Loggen over forslagene til videre grenseføring, og hvor godt de traff. |

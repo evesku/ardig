@@ -144,6 +144,12 @@ TOWARDS = 0.5
 """Så mye nærmere grensen må forslaget komme for hver meter for å være på vei mot den. Ellers går de ved siden av hverandre."""
 TOUCH = 0.5
 """Går de ved siden av hverandre og er nærmere enn dette, i meter, er forslaget på feil grense."""
+IN_SHADE = 0.1
+"""Så stor del av beltet rundt et forslag må ligge i skygge før det fra bildet uten skygger brukes. 1 slår det av."""
+LIFTED = 30
+"""Så mye må en piksel være løftet, lagt sammen over fargene, for å regnes som skygge."""
+ASIDE = 2.0
+"""Så bredt er det beltet til hver side, i meter."""
 APART = 1.0
 """Avstanden mellom stedene et punkt kan settes på, i meter."""
 CONTRAST = 2.0
@@ -350,6 +356,39 @@ def unclear_choice(picture: Picture, line: Sequence[XY], style: Style | None = N
     if count * RESOLUTION <= SHORTEST:
         return []
     return _finish(path[len(tail) - 1 : len(tail) + count], line, aside, style, None)
+
+
+def choices_in_shade(
+    picture: Picture, lifted: Picture | None, line: Sequence[XY], style: Style | None = None
+) -> tuple[list[list[XY]], bool]:
+    """Forslagene fra ``choices``, og om de kommer fra bildet uten skygger.
+
+    ``lifted`` er ``picture`` med skyggene løftet, se ``shadows``, eller None når det ikke
+    har skygger. Forslagene derfra brukes bare når det første går i skygge og er omtrent
+    like langt som det vanlige eller lenger. Ellers er alt som uten skygger.
+    """
+    found = choices(picture, line, style)
+    if lifted is None:
+        return found, False
+    other = choices(lifted, line, style)
+    if not other or _in_shade(picture, lifted, [line[-1], *other[0]]) <= IN_SHADE:
+        return found, False
+    if found and _length([line[-1], *other[0]]) <= _length([line[-1], *found[0]]) - SHORTEST:
+        return found, False
+    return other, True
+
+
+def _length(line: Sequence[XY]) -> float:
+    return float(np.hypot(*np.diff(np.asarray(line, dtype=float), axis=0).T).sum())
+
+
+def _in_shade(picture: Picture, lifted: Picture, line: Sequence[XY]) -> float:
+    """Hvor stor del av stedene langs linjen, og litt til sidene for den, som ble løftet."""
+    raised = lifted.pixels[..., :3].astype(np.int16) - picture.pixels[..., :3]
+    shade = picture._replace(pixels=np.repeat((raised.sum(axis=-1) > LIFTED)[..., None], 3, axis=-1))
+    places = _every(line, RESOLUTION)
+    belt = places[None] + np.array([(0, 0), (ASIDE, 0), (-ASIDE, 0), (0, ASIDE), (0, -ASIDE)])[:, None]
+    return float(shade.sample(belt[..., 0], belt[..., 1])[..., 0].mean())
 
 
 def sideways(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
