@@ -15,7 +15,7 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 
 - Verktøy av samme type ligger på samme sted. Alle funksjoner ligger i modulene i raden til venstre, og det er ingen faste verktøylinjer øverst.
 - Visningene har hurtigtaster på Ctrl og et tall. En ny visning får neste tall.
-- En handling gjelder alt som er valgt. Grenser kan bare velges én om gangen.
+- En handling gjelder alt som er valgt. Shift velger et område, med boks eller polygon, og Ctrl ett og ett objekt. Et område tar alt som overlapper det, også grensene. Egenskapene gjelder flatene og punktene når noen er valgt, og grensene når bare grenser er valgt, fordi en boks nesten alltid treffer begge deler, og en tekst ellers ville blitt skrevet på alle grensene rundt flatene. Med «Bare grenser» velges bare grenser. Bare én grense alene kan dras i, så et utvalg ikke flyttes ved et uhell.
 - Paneler kan flyttes og skjules, men ikke løsnes til egne vinduer.
 - Utvidelser heter «plugin» for brukeren. I koden heter de fortsatt `extensions`.
 - Koden i filen vises alltid først, med navnet i parentes.

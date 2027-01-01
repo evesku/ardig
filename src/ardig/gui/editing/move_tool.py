@@ -6,7 +6,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from math import hypot
 
-from qgis.core import Qgis, QgsPointXY
+from qgis.core import Qgis, QgsGeometry, QgsPointXY, QgsRectangle
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor
@@ -15,7 +15,7 @@ from ...evaluation import FAILURES, ToolRun
 from ...session import Session
 from ...sosi import Group
 from ...topology import CURVES, is_area_point, moving_points
-from ..common import ADDING, ALLOWED, REACH, REJECTED, reason
+from ..common import ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
 
@@ -28,6 +28,8 @@ STILL = 4
 class MoveTool(QgsMapTool):
     """Et klikk velger, og å dra flytter kartet.
 
+    Med Shift velges et område: dra en boks, eller klikk ut hjørnene i et polygon og slipp Shift.
+
     Bare et punkt på grensen som er valgt, eller et valgt punkt med egenskaper, kan dras. Ellers er
     det lett å ta tak i en grense når kartet skal flyttes.
     """
@@ -35,7 +37,9 @@ class MoveTool(QgsMapTool):
     moved = pyqtSignal(object)
     message = pyqtSignal(str)
     clicked = pyqtSignal(object, bool)
-    """Stedet i kartet når det klikkes uten å dra, og om Shift eller Ctrl er nede. None når Esc trykkes."""
+    """Stedet i kartet når det klikkes uten å dra, og om Ctrl er nede. None når Esc trykkes."""
+    area_chosen = pyqtSignal(object)
+    """Boksen eller polygonet som er tegnet, som geometri i kartet."""
     rejected = pyqtSignal(str)
     """Årsaken til at punktet ikke kan slippes der pekeren er nå."""
 
@@ -71,6 +75,15 @@ class MoveTool(QgsMapTool):
         self._marker.hide()
         self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
         self._band.setWidth(3)
+        self._corners: list[QgsPointXY] = []
+        self._box_start: QPoint | None = None
+        """Der venstre knapp ble trykket ned med Shift, til den slippes."""
+        self._boxing = False
+        self._area = QgsRubberBand(canvas, Qgis.GeometryType.Polygon)
+        self._area.setStrokeColor(ALLOWED)
+        self._area.setFillColor(QColor(0, 90, 200, 35))
+        self._area.setWidth(1)
+        canvas.keyReleased.connect(self._key_released)
         # Mens en museknapp er nede sender QGIS taster hit, og ikke til verktøyet.
         canvas.keyPressed.connect(self._key_pressed)
 
@@ -81,6 +94,11 @@ class MoveTool(QgsMapTool):
     def canvasPressEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier and not self.locked:
+            self.cancel()
+            self._box_start, self._boxing = event.pixelPoint(), False
+            return
+        self._close_area()
         self._grabbed = None if self.locked else self._hit(event)
         self._start = event.pixelPoint()
         self._panning, self._moving = self._grabbed is None, False
@@ -93,6 +111,17 @@ class MoveTool(QgsMapTool):
         self.canvasPressEvent(event)
 
     def canvasMoveEvent(self, event: QgsMapMouseEvent) -> None:
+        if self._box_start is not None:
+            self._boxing |= (event.pixelPoint() - self._box_start).manhattanLength() > STILL
+            if self._boxing and not self._corners:
+                self._draw_area(_box(self.toMapCoordinates(self._box_start), event.mapPoint()))
+            return
+        if self._corners:
+            # Fanger også opp at Shift ble sluppet mens et annet vindu hadde tastaturet.
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self._draw_area([*self._corners, event.mapPoint()])
+                return
+            self._close_area()
         if self._panning or self._grabbed:
             self._moving |= (event.pixelPoint() - self._start).manhattanLength() > STILL
             if not self._moving:
@@ -107,12 +136,15 @@ class MoveTool(QgsMapTool):
     def canvasReleaseEvent(self, event: QgsMapMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        if self._box_start is not None:
+            self._release_area(event)
+            return
         if not self._panning and not self._grabbed:
             return
         # Et klikk skal verken flytte kartet eller punktet.
         if not self._moving:
             self.cancel()
-            self.clicked.emit(self.toMapCoordinates(self._start), bool(event.modifiers() & ADDING))
+            self.clicked.emit(self.toMapCoordinates(self._start), bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier))
             self._hover(event)
             return
         if self._panning:
@@ -130,10 +162,60 @@ class MoveTool(QgsMapTool):
             self.dropped = dropped
             self.moved.emit(result)
 
-    def _key_pressed(self, event) -> None:
-        if event.key() != Qt.Key.Key_Escape or not self.isActive():
+    def _release_area(self, event: QgsMapMouseEvent) -> None:
+        """Avslutt boksen, eller sett et hjørne i polygonet når musen ikke er dratt."""
+        start, self._box_start = self._box_start, None
+        if self._boxing and not self._corners:
+            corners = _box(self.toMapCoordinates(start), event.mapPoint())
+            self._drop_area()
+            self.area_chosen.emit(QgsGeometry.fromPolygonXY([corners]))
             return
-        if self._grabbed:
+        # Det andre klikket i et dobbeltklikk gir ikke et hjørne til.
+        if not self._corners or (self.toCanvasCoordinates(self._corners[-1]) - start).manhattanLength() > STILL:
+            self._corners.append(self.toMapCoordinates(start))
+        self._draw_area(self._corners)
+        self.message.emit("Klikk neste hjørne, og slipp Shift for å velge. Esc avbryter")
+        if not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._close_area()
+
+    def _close_area(self) -> None:
+        """Velg det polygonet dekker, når det har minst tre hjørner."""
+        if not self._corners:
+            return
+        corners = self._corners
+        self._drop_area()
+        if len(corners) < 3:
+            self.message.emit("Et polygon trenger minst tre hjørner. Ctrl+klikk velger ett objekt til")
+        else:
+            self.area_chosen.emit(QgsGeometry.fromPolygonXY([corners]))
+
+    def _drop_area(self) -> None:
+        self._corners, self._box_start, self._boxing = [], None, False
+        self._area.reset(Qgis.GeometryType.Polygon)
+
+    def _draw_area(self, corners: list[QgsPointXY]) -> None:
+        self._area.reset(Qgis.GeometryType.Polygon)
+        for corner in corners:
+            self._area.addPoint(corner)
+
+    def _key_released(self, event) -> None:
+        # Holdes knappen nede fortsatt, avsluttes det når den slippes.
+        if event.key() == Qt.Key.Key_Shift and self.isActive() and self._box_start is None:
+            self._close_area()
+
+    def _key_pressed(self, event) -> None:
+        if not self.isActive():
+            return
+        if event.key() == Qt.Key.Key_Backspace and self._corners:
+            self._corners.pop()
+            self._draw_area(self._corners)
+            return
+        if event.key() != Qt.Key.Key_Escape:
+            return
+        if self._corners or self._box_start is not None:
+            self._drop_area()
+            self.message.emit("Områdevalget er avbrutt")
+        elif self._grabbed:
             self.cancel()
             self.message.emit("Flyttingen er avbrutt")
         else:
@@ -141,6 +223,7 @@ class MoveTool(QgsMapTool):
             self.clicked.emit(None, False)
 
     def deactivate(self) -> None:
+        self._drop_area()
         self.cancel()
         super().deactivate()
 
@@ -152,9 +235,11 @@ class MoveTool(QgsMapTool):
 
     def dispose(self) -> None:
         """Fjern verktøyet og det som er tegnet. Ellers eier kartet det, og dokumentet blir i minnet."""
+        self._drop_area()
         self.cancel()
         self.canvas().keyPressed.disconnect(self._key_pressed)
-        for item in (self._marker, self._band):
+        self.canvas().keyReleased.disconnect(self._key_released)
+        for item in (self._marker, self._band, self._area):
             self.canvas().scene().removeItem(item)
         self.deleteLater()
 
@@ -279,3 +364,10 @@ class MoveTool(QgsMapTool):
     def _map_point(self, ne: tuple[int, int]) -> QgsPointXY:
         north, east = self._finder.world(ne)
         return QgsPointXY(east, north)
+
+
+def _box(first: QgsPointXY, second: QgsPointXY) -> list[QgsPointXY]:
+    """Hjørnene i boksen mellom to punkter."""
+    box = QgsRectangle(first, second)
+    west, east, south, north = box.xMinimum(), box.xMaximum(), box.yMinimum(), box.yMaximum()
+    return [QgsPointXY(x, y) for x, y in ((west, south), (east, south), (east, north), (west, north))]

@@ -6,7 +6,14 @@ Arealtype, treslag, bonitet, grunnforhold og de andre egenskapene.
 
 Klikk på en flate for å velge den. Da kan du endre arealtype, treslag, bonitet og grunnforhold i panelet. Koden slik den står i filen kommer alltid først, med navnet i parentes, som «23 (Innmarksbeite)». Det gjelder også i søk, tegnforklaring og meldinger. Listene viser bare verdier som er lovlige sammen med dem over. Verdiene som fortsatt er lovlige beholdes, og flaten endres først når alle er valgt. Egenskaper filen har i tillegg til dem i menyen, som `LTEMA` eller `REGISTRERINGSVERSJON`, står nederst under «Andre egenskaper», for både flater, grenser og punkter. Alle kan endres, også `OBJTYPE` og `LOKALID`. Verdien skrives uten kontroll, og en egenskap fjernes når feltet tømmes. På kommandolinjen heter verktøyet `rediger`. Nederst kan du legge til en egenskap med hvilket som helst navn: skriv navnet, Enter, verdien og Enter. `KVALITET.SYNBARHET` blir en underegenskap. Verktøyet heter `ny-egenskap`. Klikk utenfor flatene eller trykk Esc for å avslutte. Navnene på kodene står under `koder` i spesifikasjonen, og navnene på egenskapene som søket bruker, under `egenskaper`. Uten en regel for lovlige kombinasjoner, eller når en flate mangler en av egenskapene, vises flaten uten lister.
 
-Hold Shift eller Ctrl og klikk for å velge flere flater. Et nytt klikk tar flaten bort igjen. Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
+Hold Ctrl og klikk for å velge flere flater, punkter eller grenser. Et nytt klikk tar objektet bort igjen. Hold Shift for å velge et område:
+
+- **Boks:** Hold **Shift** og dra.
+- **Polygon:** Hold **Shift** og klikk ut minst tre hjørner. Det velges når du slipper **Shift**. **Backspace** fjerner det siste hjørnet, og **Esc** avbryter.
+
+Alt som overlapper området legges til det som alt er valgt, også en flate du tegner boksen inni. Med «Bare grenser» (**B**) er det bare grensene som blir med. Det gjelder når ingen tegneverktøy er på. Er flater eller punkter valgt sammen med grenser, gjelder egenskapene flatene og punktene. Er bare grenser valgt, gjelder de grensene. «Slett grense» sletter de valgte grensene i begge tilfeller. Et punkt på en grense kan bare dras når grensen er valgt alene.
+
+Panelet viser samlet areal, og det du velger gjelder alle flatene. Listene viser bare verdier som er lovlige på alle, og «Flere verdier» betyr at de er ulike nå. Hver flate beholder verdiene du ikke har valgt, så lenge de fortsatt er lovlige. Hele endringen angres i ett steg.
 
 ## Hurtigklasser
 

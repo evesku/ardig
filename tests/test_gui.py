@@ -432,14 +432,14 @@ def test_clicked_surface_can_be_edited(window, only_areas):
 
 def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     names = ("ARTYPE", "ARTRESLAG", "ARSKOGBON", "ARGRUNNF")
-    shift = Qt.KeyboardModifier.ShiftModifier
+    ctrl = Qt.KeyboardModifier.ControlModifier
 
     def values(serial):
         return [window.workspace.session.document.by_serial[serial].values(name)[0] for name in names]
 
     assert window.open(only_areas)
     click(window, 6600050, 100030)
-    click(window, 6600020, 100180, shift)
+    click(window, 6600020, 100180, ctrl)
     assert window.workspace.selected is None
     assert "2 flater er valgt" in shown(window) and "19,60 daa" in shown(window)
     assert choices(window) == ["Flere verdier", "Flere verdier", "Flere verdier", "Jorddekt"]
@@ -460,9 +460,9 @@ def test_several_surfaces_are_changed_in_one_step(window, only_areas):
     assert not window.workspace.session.can_undo and "2 flater er valgt" in shown(window)
 
     # Shift på en valgt flate tar den bort, og utenfor flatene skjer ingenting.
-    click(window, 6600050, 100030, shift)
+    click(window, 6600050, 100030, ctrl)
     assert window.workspace.selected is not None and "Flate 6" in shown(window)
-    click(window, 6600050, 100300, shift)
+    click(window, 6600050, 100300, ctrl)
     assert "Flate 6" in shown(window)
 
 
@@ -494,7 +494,7 @@ def test_one_key_sets_the_whole_class(window, only_areas):
 
     # V gjentar den forrige på begge de valgte flatene.
     click(window, 6600020, 100180)
-    click(window, 6600050, 100150, Qt.KeyboardModifier.ShiftModifier)
+    click(window, 6600050, 100150, Qt.KeyboardModifier.ControlModifier)
     QTest.keyClick(canvas, key.Key_V)
     assert values(window, 6) == values(window, 7) == "11 98 98 98"
 
@@ -739,7 +739,7 @@ def test_selected_surfaces_are_merged_at_once(window, only_areas):
     assert window.open(only_areas)
     before = areas(window)
     click(window, 6600050, 100030)
-    click(window, 6600020, 100180, Qt.KeyboardModifier.ShiftModifier)
+    click(window, 6600020, 100180, Qt.KeyboardModifier.ControlModifier)
     window.editing.merge.trigger()
     assert areas(window) == pytest.approx({5: before[5] + before[6], 7: before[7]})
     assert not window.editing.merge.isChecked() and "Flate 5" in shown(window)
@@ -749,7 +749,7 @@ def test_selected_surfaces_are_merged_at_once(window, only_areas):
 
     # 5 og 7 er ikke naboer, og da skjer ingenting.
     click(window, 6600050, 100030)
-    click(window, 6600050, 100150, Qt.KeyboardModifier.ShiftModifier)
+    click(window, 6600050, 100150, Qt.KeyboardModifier.ControlModifier)
     window.editing.merge.trigger()
     assert message(window).startswith("Ikke slått sammen") and not window.workspace.session.can_undo
 

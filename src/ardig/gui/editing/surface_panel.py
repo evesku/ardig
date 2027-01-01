@@ -29,7 +29,7 @@ HEIGHT, EDITOR_HEIGHT = 204, 280
 TITLE_HEIGHT = 40
 LEAST = 60
 """Høyden innholdet kan krympe til før vinduet må bli høyere."""
-HINT = "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, og hold Shift for å velge flere."
+HINT = "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, og hold Ctrl for å velge flere. Shift og dra velger med boks."
 
 
 def area_type(code: str) -> str:
@@ -167,13 +167,15 @@ class SurfacePanel(QWidget):
     def _short(self, text: str) -> str:
         return self.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, 170)
 
-    def show_selection(self, count: int, area: Decimal | None, with_remarks: int, editing: bool) -> None:
-        """Flere flater som er valgt samtidig, med samlet areal. None når de ikke er dannet."""
+    def show_selection(self, count: int, area: Decimal | None, with_remarks: int, editing: bool, curves: int = 0) -> None:
+        """Flere objekter som er valgt samtidig, med samlet areal. None når flatene ikke er dannet."""
         for widget in (self._hint, self._swatch):
             widget.hide()
-        self._title(f"{count} flater er valgt", "")
+        parts = [f"{count} {'flate' if count == 1 else 'flater'}"] if count else []
+        parts += [f"{curves} {'grense' if curves == 1 else 'grenser'}"] if curves else []
+        self._title(f"{' og '.join(parts)} er valgt", "")
         self._area.setText("Ikke dannet" if area is None else area_text(area))
-        self._area.show()
+        self._area.setVisible(bool(count))
         self._fill([])
         self.editor.setVisible(editing)
         self._show_details()
