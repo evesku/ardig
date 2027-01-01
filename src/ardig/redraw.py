@@ -110,6 +110,8 @@ def redraw_boundary(document: Document, line: Sequence[NE]) -> RedrawResult:
         raise SosiError("Linjen krysser seg selv")
     line, starts, ends = _trim(document, line)
     path = _find_path(document, line, starts, ends)
+    if not path or not path[0].points:
+        raise SosiError("Linjen må krysse eller berøre grensen to steder")
 
     edits: dict[int, list[_Edit]] = {}
     # Stedene på linjen der kurvene langs den møtes, eller møter andre.
@@ -149,6 +151,8 @@ def redraw_boundary(document: Document, line: Sequence[NE]) -> RedrawResult:
         end = line[-1] if number == len(path) - 1 else moved[piece.end.ne]
         new = full[full.index(start) : full.index(end) + 1]
         low, high = piece.start, piece.end
+        if len(new) < 2 and start != end:
+            raise SosiError("Linjen må møte grensene i samme rekkefølge som den gamle grensen")
         if start == end:
             where, towards_end = (low, low < high) if number == 0 else (high, high < low)
             edit = _cut_back(piece.curve, where, towards_end)

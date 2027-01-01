@@ -17,7 +17,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from functools import cached_property
-from itertools import islice, repeat
+from itertools import islice, pairwise, repeat
 from operator import eq, itemgetter
 
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, parse_group
@@ -297,6 +297,8 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
     curves = {document.groups[number].serial for number in changes} - {None}
     extension = _extend_area(document, to)
     result = document.replace(changes | ({0: extension} if extension else {}))
+    if any(_doubled(result.groups[n]) > _doubled(document.groups[n]) for n in changes):
+        raise SosiError("Punktet havner oppå nabopunktet på grensen. Bruk «Fjern punkt» for å få det bort")
 
     surfaces = check_change(document, result, curves, {to}, swept)
     serials = (result.groups[surface].serial for surface in surfaces)
@@ -307,6 +309,11 @@ def move_point(document: Document, curve: int, index: int, to: NE) -> MoveResult
         points_left=tuple(left),
         area_extended=bool(extension),
     )
+
+
+def _doubled(group: Group) -> int:
+    """Hvor mange ganger et punkt står to ganger etter hverandre."""
+    return sum(a == b for a, b in pairwise(group.coordinates))
 
 
 def remove_point(document: Document, curve: int, index: int) -> MoveResult:
@@ -398,6 +405,16 @@ def remove_point(document: Document, curve: int, index: int) -> MoveResult:
         new.update((to, inner))
     else:
         raise SosiError("Her møtes flere grenser, så punktet kan ikke fjernes")
+
+    # Var naboene på samme sted, som i en spiss, skal det ikke bli stående to like punkt.
+    for number, text in texts.items():
+        shorter = parse_group(text)
+        points = shorter.coordinates
+        if _doubled(shorter) > _doubled(document.groups[number]):
+            repeated = [i for i in range(1, len(points)) if points[i] == points[i - 1]]
+            if len(points) - len(repeated) < 2:
+                raise too_short(number)
+            texts[number] = _without_points(shorter, [i if i < len(points) - 1 else i - 1 for i in repeated])
 
     swept |= new
     curves = {document.groups[number].serial for number in texts} - {None}

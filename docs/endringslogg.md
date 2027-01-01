@@ -4,6 +4,10 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Tegn en grense som krysser seg selv med «Ny grense»: den får knutepunkt i krysset og deles der, som mot andre grenser
+- Rett at et punkt kunne flyttes, knyttes eller fjernes slik at to like punkt ble stående etter hverandre på grensen
+- Rett at «Ny flate», «Slå sammen flater» og «Tegn om» kunne stoppe med en programfeil i stedet for en forklaring
+- Rett at klassen fra forrige fil ga en programfeil med «Nytt punkt» i en fil uten AR5-klasser, og at «Endre hurtigklasser» gjorde det uten en AR5-fil
 - Ny rekkefølge i modulraden: Filer, Kartlag, Visning, Redigering, Topologi, Kontroll, Arbeidsflyt, Visualisering og Innstillinger, og tallene 1 til 9 følger den
 - Gjør det meste i «Redigering» mulig begge veier, med parene ved siden av hverandre: nytt er «Slå sammen grenser», «Legg til knekkpunkt», «Løsne ender», «Slett grense» og «Slett punkt», og «Flate til punkt» heter «Fjern flate»
 - Del en grense uten knutepunkt med Alt+klikk i «Splitt grense», så endene kan flyttes og kortes inn hver for seg

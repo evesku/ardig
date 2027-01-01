@@ -623,6 +623,18 @@ def join_ends(document: Document, place: tuple[float, float], reach: Decimal | f
             target = round(middle[0]), round(middle[1])
         else:
             raise SosiError("Det er bare én løs ende her, og ingen grense å knytte den til")
+    # En grense som er så kort at den ville blitt uten lengde, får stå.
+    moving: dict[int, set[int]] = {}
+    for curve, last, _ in loose:
+        moving.setdefault(curve.serial, set()).add(len(curve.points) - 1 if last else 0)
+    short = {
+        curve.serial
+        for curve, _, _ in loose
+        if {target if i in moving[curve.serial] else ne for i, ne in enumerate(curve.coordinates)} == {target}
+    }
+    loose = [end for end in loose if end[0].serial not in short]
+    if not loose:
+        raise SosiError("Grensen er så kort at den ville blitt borte. Slett den i stedet")
     steps = [Step(END, (curve.serial, last, *target)) for curve, last, ne in loose]
     return [*steps, Step(NODE, target)]
 

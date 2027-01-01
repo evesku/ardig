@@ -36,8 +36,10 @@ def test_new_boundary_is_cut_where_it_meets_others(loose):
 def test_boundaries_that_are_refused(loose):
     with pytest.raises(SosiError, match="minst to"):
         add_boundary(loose, [(1, 1), (1, 1)], PLAIN, {})
-    with pytest.raises(SosiError, match="krysser seg selv"):
-        add_boundary(loose, [(1000, 1000), (2000, 2000), (1000, 2000), (2000, 1000)], PLAIN, {})
+    with pytest.raises(SosiError, match="går tilbake oppå seg selv"):
+        add_boundary(loose, [(1000, 1000), (1000, 3000), (2000, 3000), (1000, 2000), (1000, 1000)], PLAIN, {})
+    with pytest.raises(SosiError, match="går tilbake oppå seg selv"):
+        add_boundary(loose, [(1000, 1000), (1000, 3000), (1000, 2000)], PLAIN, {})
     with pytest.raises(SosiError, match="alt en grense"):
         add_boundary(loose, [(0, 0), (10000, 0)], PLAIN, {})
     formed = form_surfaces(loose).document
@@ -53,9 +55,31 @@ def test_boundary_back_to_its_start_is_a_ring(loose):
     assert len(result.boundaries) == 1 and result.cut == ()
     assert list(result.document.by_serial[result.boundaries[0]].coordinates) == ring
     assert form_surfaces(result.document).cut == ()
+
+
+def lines(result) -> list[list[tuple[int, int]]]:
+    return [list(result.document.by_serial[serial].coordinates) for serial in result.boundaries]
+
+
+def test_boundary_gets_a_node_where_it_crosses_itself(loose):
+    result = add_boundary(loose, [(1000, 1000), (3000, 3000), (3000, 1000), (1000, 3000)], PLAIN, {})
+    assert lines(result) == [
+        [(1000, 1000), (2000, 2000)],
+        [(2000, 2000), (3000, 3000), (3000, 1000), (2000, 2000)],
+        [(2000, 2000), (1000, 3000)],
+    ]
+    assert form_surfaces(result.document).cut == ()
+    # Det siste punktet kan også settes rett på linjen.
+    ending_on_it = [(1000, 1000), (1000, 3000), (3000, 3000), (3000, 2000), (1000, 2000)]
+    assert [line[-1] for line in lines(add_boundary(loose, ending_on_it, PLAIN, {}))] == [(1000, 2000)] * 2
+
+
+def test_ring_that_crosses_itself_is_cut_there(loose):
     # Det siste stykket krysser det andre.
-    with pytest.raises(SosiError, match="krysser seg selv"):
-        add_boundary(loose, [(1000, 1000), (3000, 1000), (3000, 3000), (500, 500), (1000, 1000)], PLAIN, {})
+    ring = [(1000, 1000), (3000, 1000), (3000, 3000), (2000, 500), (1000, 1000)]
+    result = add_boundary(loose, ring, PLAIN, {})
+    assert len(result.boundaries) == 2 and result.cut == ()
+    assert form_surfaces(result.document).cut == ()
 
 
 def test_ring_over_a_boundary_is_only_cut_where_they_meet(loose):

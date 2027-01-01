@@ -362,3 +362,9 @@ def test_fyba_reads_the_edited_file(tmp_path):
     assert area(new[30]) - area(old[30]) == pytest.approx(315, abs=0.01)
     assert area(new[60]) == pytest.approx(area(old[60]), abs=0.01)
     assert sum(map(area, new.values())) == pytest.approx(20000, abs=0.01)
+
+
+def test_a_point_is_not_moved_onto_its_neighbour(doc):
+    neighbour = doc.by_serial[1].coordinates[1]
+    with pytest.raises(SosiError, match="oppå nabopunktet"):
+        move_point(doc, 1, 2, neighbour)

@@ -450,6 +450,9 @@ class Editing(Module):
         message = self.workspace.message
         self.registration.reset(session.specification)
         self.quick.open(session.specification)
+        # Klassen fra forrige fil gjelder ikke når den nye filen ikke har den.
+        if self.quick.rule is None or self._last_class not in self.quick.rule.allowed:
+            self._last_class = None
         self.move_tool = MoveTool(self.canvas, session, finder, layers, self._describe, lambda: self._in_menu)
         self.move_tool.moved.connect(self._after_drag)
         self.move_tool.clicked.connect(self._click)
@@ -1683,6 +1686,9 @@ class Editing(Module):
         return tuple(values) if rule and rule is self.quick.rule and None not in values else None
 
     def _edit_quick_classes(self) -> None:
+        if self.quick.rule is None:
+            self.workspace.message.emit("Hurtigklassene kan bare endres når en AR5-fil er åpen")
+            return
         self.quick.edit(self.class_of(self.workspace.selected) if self.workspace.selected is not None else None, self.parent()).exec()
 
     def show_class_keys(self) -> None:

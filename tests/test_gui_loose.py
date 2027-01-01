@@ -456,3 +456,14 @@ def test_long_information_is_kept_in_the_map(window, tmp_path):
     assert window.open(path)
     ((_, text, *_),) = features(window.workspace.layers.curve_texts)
     assert text.count("kontroll") == 25
+
+
+def test_new_boundary_that_crosses_itself_can_be_finished(loose):
+    loose.editing.boundary.trigger()
+    draw(loose, (6600030, 100030), (6600070, 100070), (6600070, 100030), (6600030, 100070))
+    assert loose.canvas.mapTool().valid, message(loose)
+    right_click(loose)
+    new = [g for g in loose.workspace.session.document.groups if g.name == "KURVE" and g.values("OPPHAV") == ["nibio"]]
+    assert len(new) == 3 and not loose.canvas.mapTool().drawing
+    ends = [(g.coordinates[0], g.coordinates[-1]) for g in new]
+    assert ends[0][1] == ends[1][0] == ends[1][1] == ends[2][0]
