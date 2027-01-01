@@ -12,7 +12,7 @@ from ardig.gui.guide.pages import DOCS, about, chapters  # noqa: E402
 
 def test_the_buttons_are_at_the_bottom_of_the_module_bar(window):
     bar = window.module_bar
-    assert list(bar.bottom) == ["Hjelp", "Dokumentasjon"]
+    assert list(bar.bottom) == ["Søk", "Hjelp", "Dokumentasjon"]
     lowest = max(button.geometry().bottom() for button in bar.buttons.values())
     assert all(button.isVisible() and button.geometry().top() > lowest for button in bar.bottom.values())
     assert all(bar.rect().contains(button.geometry()) for button in bar.bottom.values())

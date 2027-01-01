@@ -140,8 +140,9 @@ class Window(QMainWindow):
 
         self.module_tools = ModuleTools(in_bar, self.settings.panels)
         self.module_tools.changed.connect(self._focus_panels)
-        bottom = [function for function in self.guide.functions if function.action is not self.guide.search_action]
-        self.module_bar = ModuleBar(in_bar, self.settings.panels.show_page, self.module_tools, bottom)
+        self.module_bar = ModuleBar(
+            in_bar, self.settings.panels.show_page, self.module_tools, self.guide.functions, self.guide.search_action
+        )
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.module_bar)
         self._add_shortcuts()
         errors = [*map(str, errors), *self.settings.load(extensions)]

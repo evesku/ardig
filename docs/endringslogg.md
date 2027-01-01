@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- «Søk» har fått en knapp nederst til venstre, over «Hjelp», med tasten Ctrl+F ved siden av
 - «Følg siste punkt» (Shift+C) sentrerer kartet på det nyeste punktet mens du tegner
 - «Foreslå videre» er ikke lenger beta. Det er én av/på-knapp (Shift+G), og bildemodellen og forslag ved utydelige kanter er alltid med
 - Rett at egenskapspanelet viste «Mangler» for målemetode, nøyaktighet og synbarhet når filen har hele `KVALITET` på én linje

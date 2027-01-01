@@ -44,6 +44,28 @@ class CornerKey(KeyLabel):
         return False
 
 
+class SideKey(KeyLabel):
+    """Tasten til en knapp nederst i raden, til høyre for navnet."""
+
+    def __init__(self, button: QToolButton, action: QAction):
+        super().__init__(button, action)
+        button.installEventFilter(self)
+        self.fit()
+
+    def fit(self) -> None:
+        button, size = self.parentWidget(), self.sizeHint()
+        if not isinstance(button, QToolButton):
+            return
+        room = (button.width() - button.fontMetrics().horizontalAdvance(button.text())) // 2 - 2
+        self.setGeometry(button.width() - size.width() - 4, (button.height() - size.height()) // 2, size.width(), size.height())
+        self.setVisible(bool(self.text()) and size.width() <= room)
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            self.fit()
+        return False
+
+
 class ModuleBar(QToolBar):
     """Et klikk på en modul åpner eller lukker verktøylinjen dens over kartet. Et høyreklikk viser det samme som en meny."""
 
@@ -53,7 +75,9 @@ class ModuleBar(QToolBar):
         show_page: Callable[[QWidget], None],
         tools: ModuleTools,
         bottom: Iterable[Function] = (),
+        keyed: QAction | None = None,
     ):
+        """``keyed`` er funksjonen nederst som også viser tasten sin."""
         super().__init__("Moduler")
         self._tools = tools
         self.menus: dict[str, QMenu] = {}
@@ -86,12 +110,13 @@ class ModuleBar(QToolBar):
             for action in modes:
                 action.toggled.connect(partial(self._show_active, button, modes))
         tools.changed.connect(lambda name, on: self.buttons[name].setChecked(on))
-        self._add_bottom(bottom)
+        self._add_bottom(bottom, keyed)
 
-    def _add_bottom(self, functions: Iterable[Function]) -> None:
+    def _add_bottom(self, functions: Iterable[Function], keyed: QAction | None) -> None:
         """Knapper nederst i raden, som gjør noe med en gang i stedet for å åpne en modul.
 
-        De har bare navnet, så raden fortsatt får plass på en lav skjerm. Tasten står i forklaringen.
+        De har bare navnet, så raden fortsatt får plass på en lav skjerm. Tasten står i forklaringen,
+        og ved siden av navnet på ``keyed``.
         """
         space = QWidget()
         space.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
@@ -106,6 +131,8 @@ class ModuleBar(QToolBar):
             button.setToolTip(action.toolTip())
             action.changed.connect(partial(self._show_tip, button, action))
             self.bottom[action.text()] = button
+            if action is keyed:
+                SideKey(button, action)
             self.addWidget(button)
 
     def _run(self, action: QAction, _checked: bool = False) -> None:
