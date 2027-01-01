@@ -36,6 +36,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Kopier alle egenskaper fra … | Ctrl+C |
 | Velg egenskaper å kopiere fra … | Ctrl+Shift+C |
 | Kopier det samme igjen | Ctrl+V |
+| Knytt sammen ender | Shift+H |
 
 Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» virker bare i kartet, og bare mens et forslag vises. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha den tilbake etter et bytte, velger du standardtasten med pilen ved feltet.
 
@@ -49,7 +50,6 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Rett topologifeil | Y |
 | Annen retting | U |
 | Rett alt | Shift+Y |
-| Knytt sammen ender | Shift+H |
 | Neste merknad | F8 |
 | Forrige merknad | Shift+F8 |
 

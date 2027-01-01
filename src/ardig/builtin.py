@@ -20,6 +20,7 @@ from .properties import free_text, set_free_text, set_properties
 from .redraw import redraw_boundary
 from .repair import NODE, Step, apply_steps, parse_step
 from .newparts import join_boundaries
+from .node import find_crossing, remove_node, set_node
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
 from .split import add_vertex, split_boundary, split_surface
@@ -89,6 +90,22 @@ def register(registry: Registry) -> None:
             "slå sammen to grenser som møtes ende mot ende",
             join_two,
             (Parameter("sted", number, "stedet der de møtes", count=2, labels=("NORD", "ØST")),),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "sett-knutepunkt",
+            "sett knutepunkt der grenser krysser hverandre",
+            add_crossing_node,
+            (Parameter("sted", number, "krysset", count=2, labels=("NORD", "ØST")),),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "fjern-knutepunkt",
+            "slå grensene sammen tvers over et knutepunkt",
+            drop_node,
+            (Parameter("sted", number, "knutepunktet", count=2, labels=("NORD", "ØST")),),
         )
     )
     registry.add_tool(
@@ -427,6 +444,19 @@ def _divide(document: Document, kurve: int, sted: list[Decimal], loose: bool) ->
 def join_two(document: Document, sted: list[Decimal]) -> ToolResult:
     result, serial = join_boundaries(document, document.from_world(*sted))
     return ToolResult(result, (f"Grensene er slått sammen til kurve {serial}",), (serial,))
+
+
+def add_crossing_node(document: Document, sted: list[Decimal]) -> ToolResult:
+    place = find_crossing(document, document.from_world(*sted), float(1 / document.unit))
+    if place is None:
+        raise SosiError("Her krysser ingen grenser uten knutepunkt")
+    result, parts = set_node(document, place)
+    return ToolResult(result, (f"Knutepunkt satt. Grensene er kurve {_list(parts)}",), parts[:1])
+
+
+def drop_node(document: Document, sted: list[Decimal]) -> ToolResult:
+    result, serials = remove_node(document, document.from_world(*sted))
+    return ToolResult(result, (f"Knutepunktet er fjernet. Grensene er kurve {_list(serials)}",), serials[:1])
 
 
 def insert(document: Document, kurve: int, sted: list[Decimal]) -> ToolResult:

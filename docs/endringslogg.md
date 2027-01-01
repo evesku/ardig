@@ -4,6 +4,9 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Vis knutepunktene i kartet som mørke, runde prikker, så de skiller seg fra de andre punktene
+- Nytt i «Redigering»: «Sett knutepunkt» deler grenser som krysser uten knutepunkt, og «Fjern knutepunkt» slår dem sammen igjen
+- Flytt «Knytt sammen ender» og «Løsne ender» fra «Topologi» til «Redigering», side om side
 - Ta med i loggen over forslagene også stedene du klikker videre fra før flybildet er hentet, og mål stedene du klikker selv for seg
 - Logg lokalt hvordan det gikk med forslagene til videre grenseføring (beta), og prøv andre verdier mot loggen med `python -m ardig.gui.replay`
 - Tegn en grense som krysser seg selv med «Ny grense»: den får knutepunkt i krysset og deles der, som mot andre grenser
