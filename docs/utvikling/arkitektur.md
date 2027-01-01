@@ -31,6 +31,7 @@ Ligger i [src/ardig](../../src/ardig), og bruker bare Python og PyYAML.
 | [merge.py](../../src/ardig/merge.py) | Sammenslåing av to naboflater. |
 | [node.py](../../src/ardig/node.py) | Sette og fjerne knutepunkt der grenser krysser hverandre. |
 | [newparts.py](../../src/ardig/newparts.py) | Gi bare den nye delen av en grense nye verdier. |
+| [uncertain.py](../../src/ardig/uncertain.py) | Merk nye strekk med utydelig kant med synbarhet 3. |
 | [patterns.py](../../src/ardig/patterns.py) | Mønstrene i et flybilde, sett av en ferdigtrent bildemodell. Valgfritt. |
 | [properties.py](../../src/ardig/properties.py) | Endring av egenskaper, med reglene i en spesifikasjon kontrollert samtidig. |
 | [query.py](../../src/ardig/query.py) | Spørringer: finn objektene som passer med det brukeren skriver. |

@@ -54,6 +54,8 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
+UNCLEAR = "ardig/forslag_utydelig"
+"""Om det også foreslås ved utydelige kanter. Huskes."""
 MODEL = "ardig/forslag_modell"
 """Om forslagene også bruker bildemodellen. Huskes."""
 ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
@@ -158,6 +160,14 @@ class Editing(Module):
             key="forslag",
             checkable=True,
             checked=QgsSettings().value(SUGGEST, True, type=bool),
+        )
+        self.unclear = add(
+            "Forslag ved utydelige kanter (beta)",
+            self._unclear_changed,
+            "Foreslå også der kanten er for utydelig for et vanlig forslag. Disse forslagene er oransje",
+            key="utydelige_kanter",
+            checkable=True,
+            checked=QgsSettings().value(UNCLEAR, False, type=bool),
         )
         self.model = PatternModel(self)
         self.model.fetched.connect(self._model_fetched)
@@ -405,7 +415,7 @@ class Editing(Module):
             default="Ctrl+V",
             repeats=False,
         )
-        self._set_options(self.suggest, self.use_model)
+        self._set_options(self.suggest, self.unclear, self.use_model)
         self.drawing_actions = (
             self.split,
             self.merge,
@@ -583,6 +593,17 @@ class Editing(Module):
             else "Forslag er av"
         )
 
+    def _unclear_changed(self) -> None:
+        on = self.unclear.isChecked()
+        QgsSettings().setValue(UNCLEAR, on)
+        if on and not self.suggest.isChecked():
+            self.suggest.setChecked(True)
+            QgsSettings().setValue(SUGGEST, True)
+        self._use_suggestions()
+        self.workspace.message.emit(
+            "Forslag ved utydelige kanter er " + ("på. De er oransje" if on else "av")
+        )
+
     def _how_to_take(self) -> str:
         key = key_text(self.take)
         return f"trykk {key}" if key else "velg en hurtigtast til «Godta forslag»"
@@ -650,6 +671,8 @@ class Editing(Module):
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool):
                 tool.suggest = self.suggest.isChecked()
+                tool.unclear = self.unclear.isChecked()
+                tool.mark_unsure = self.registration.mark_unsure
                 tool.model = self.model if self.use_model.isChecked() else None
                 tool.propose()
 
@@ -1770,6 +1793,10 @@ class Editing(Module):
         if self.session:
             self.session.photo_date = self.registration.date
             self.session.registration = self.registration.values
+            if self.move_tool:  # Verktøyene finnes først når filen er åpnet.
+                for tool in self._drawing_tools:
+                    if isinstance(tool, LineTool):
+                        tool.mark_unsure = self.registration.mark_unsure
             if self.point_tool:
                 self.point_tool.refresh()
             if self.workspace.chosen:
