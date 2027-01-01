@@ -43,7 +43,7 @@ def test_the_list_is_empty_until_the_user_makes_one(window, farm):  # noqa: F811
     assert window.open(farm)
     panel = window.workflow.worklist_panel
     assert panel._hint.isVisible() and panel.suggestion.text() == "Jordbruksarealer" and not panel._list.isVisible()
-    for key in (KEYS.Key_Space, KEYS.Key_Z):
+    for key in (KEYS.Key_F7, KEYS.Key_F6):
         press(window, key)
         assert message(window).startswith("Ingen arbeidsliste ennå") and at(window) is None
     assert not window.workflow.approve.isChecked()
@@ -58,7 +58,7 @@ def test_hits_become_the_list(window, farm):  # noqa: F811
     panel = window.workflow.worklist_panel
     assert panel.isVisible() and panel._title.text() == "30 (Skog) eller 21 (Fulldyrka jord)"
     assert at(window) == 11 and panel.status.text() == "1 av 2" and recent() == ["skog eller fulldyrka"]
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F7)
     assert at(window) == 13
 
 
@@ -87,32 +87,32 @@ def test_browsing_does_not_approve(farmland):
     window, status = farmland, farmland.workflow.worklist_panel.status
     assert at(window) == 11 and status.text() == "1 av 3"
     scale = window.canvas.scale()
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F7)
     assert at(window) == 12 and window.canvas.scale() == scale
     assert window.canvas.extent().center().x() == pytest.approx(100150, abs=1)
-    press(window, KEYS.Key_Space)
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F7)
+    press(window, KEYS.Key_F7)
     assert at(window) == 11 and window.workflow.worklist.approved == set()
-    press(window, KEYS.Key_Space, Qt.KeyboardModifier.ShiftModifier)
+    press(window, KEYS.Key_F5)
     assert at(window) == 14
 
 
 def test_approving_stays_and_is_toggled(farmland):
     window, status = farmland, farmland.workflow.worklist_panel.status
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert at(window) == 11 and status.text() == "1 av 3, 1 godkjent" and window.workflow.approve.isChecked()
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert status.text() == "1 av 3" and not window.workflow.approve.isChecked()
-    press(window, KEYS.Key_Z)
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F6)
+    press(window, KEYS.Key_F7)
     assert at(window) == 12 and not window.workflow.approve.isChecked()
-    press(window, KEYS.Key_Z)
-    press(window, KEYS.Key_Space)
-    press(window, KEYS.Key_Z)
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F6)
+    press(window, KEYS.Key_F7)
+    press(window, KEYS.Key_F6)
+    press(window, KEYS.Key_F7)
     assert message(window) == "Arbeidslisten er gjennomgått, og alle er godkjent"
     window.workspace.select(next(i for i, g in enumerate(window.workspace.session.document.groups) if g.serial == 13))
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert "ikke med i arbeidslisten" in message(window) and window.workflow.worklist.approved == {11, 12, 14}
     assert window.workflow.approve.isChecked()
 
@@ -131,11 +131,11 @@ def test_the_list_follows_the_document(farmland):
     window, status = farmland, farmland.workflow.worklist_panel.status
     window.editing.use_quick_class(4)
     assert status.text() == "2 i listen"
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F7)
     assert at(window) == 12
     for _ in range(2):
         window.editing.use_quick_class(4)
-        press(window, KEYS.Key_Space)
+        press(window, KEYS.Key_F7)
     assert message(window) == "Arbeidslisten er tom"
     window.editing.undo()
     assert len(window.workflow.worklist) == 1
@@ -146,7 +146,7 @@ def test_boundaries_can_be_in_the_list(window, farm):  # noqa: F811
     search(window, "nr 2, 3")
     window.workflow.make_list.trigger()
     assert window.workspace.curve in (2, 3) and message(window).startswith("Grense ") and at(window) is None
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert window.workflow.worklist.approved == {window.workspace.curve}
 
 
@@ -182,7 +182,7 @@ def test_approvals_from_older_versions_are_kept(window, farm):  # noqa: F811
     assert window.open(farm)
     assert window.workflow.worklist_panel._title.text() == "Jordbruksarealer"
     assert window.workflow.worklist.approved == {11, 14}
-    press(window, KEYS.Key_Space)
+    press(window, KEYS.Key_F7)
     assert at(window) == 12
     assert window.open(farm) and window.workflow.worklist.approved == {11, 14}
 
@@ -242,7 +242,7 @@ def marked(window):
 def test_the_panel_lists_the_objects_and_goes_to_the_clicked_one(farmland):
     window, objects = farmland, farmland.workflow.worklist_panel.objects
     assert [line.split(":")[0].strip() for line in listed(window)] == ["11", "12", "14"]
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert listed(window)[0].startswith("✓") and not listed(window)[1].startswith("✓")
     QTest.mouseClick(objects.viewport(), Qt.MouseButton.LeftButton, pos=objects.visualRect(objects.model().index(2)).center())
     assert at(window) == 14 and objects.currentIndex().row() == 2
@@ -251,7 +251,7 @@ def test_the_panel_lists_the_objects_and_goes_to_the_clicked_one(farmland):
 def test_approved_objects_are_marked_in_the_map(farmland):
     window, action = farmland, farmland.workflow.approved_action
     assert action.isChecked() and marked(window) == 0
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert marked(window) == 1
     press(window, KEYS.Key_Z, Qt.KeyboardModifier.ShiftModifier)
     assert not action.isChecked() and marked(window) == 0
@@ -260,5 +260,5 @@ def test_approved_objects_are_marked_in_the_map(farmland):
     window.view.plain.trigger()
     assert marked(window) == 0
     window.view.plain.trigger()
-    press(window, KEYS.Key_Z)
+    press(window, KEYS.Key_F6)
     assert marked(window) == 0

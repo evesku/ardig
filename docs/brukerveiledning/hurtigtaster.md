@@ -65,9 +65,9 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Velg alle treff | Ctrl+A |
 | Endre alle treff | Ctrl+Shift+A |
 | Lag arbeidsliste | Ctrl+Enter |
-| Neste i arbeidslisten | Mellomrom |
-| Forrige i arbeidslisten | Shift+Mellomrom |
-| Godkjenn | Z |
+| Neste i arbeidslisten | F7 |
+| Forrige i arbeidslisten | F5 |
+| Godkjenn | F6 |
 | Godkjente i kartet | Shift+Z |
 | Skann kartet | R |
 
@@ -108,7 +108,7 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 
 | Funksjon | Tast |
 | --- | --- |
-| Søk | Ctrl+F |
+| Søk | Mellomrom eller Ctrl+F |
 | Åpne og lukke modulene | 1 til 9 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |

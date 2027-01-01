@@ -1552,7 +1552,7 @@ def test_the_whole_map_is_scanned(window, farm, tmp_path):
     assert panel.overview.isVisible() and window.workspace.chosen == [] and message(window).startswith("Skanner i 1:700. 0 %")
     first = window.canvas.extent()
     assert first.xMinimum() <= 100001 and first.yMaximum() >= 6600099
-    QTest.keyClick(window.canvas, Qt.Key.Key_Space)
+    QTest.keyClick(window.canvas, Qt.Key.Key_F7)
     share = window.workflow.scan.share
     assert 0 < share < 1 and window.canvas.extent().center() != first.center()
 
@@ -1699,17 +1699,17 @@ def test_shortcuts_can_be_changed_and_are_remembered(window):
     dialog = ShortcutDialog(window.settings.shortcuts, window.settings.theme, window)
     dialog.show()
     press(dialog.edits["punkter"], Qt.Key.Key_G)
-    press(dialog.edits["punkter"], Qt.Key.Key_F7)  # det siste trykket gjelder
-    assert dialog.chosen()["punkter"] == "F7"
+    press(dialog.edits["punkter"], Qt.Key.Key_F10)  # det siste trykket gjelder
+    assert dialog.chosen()["punkter"] == "F10"
     dialog.save_button.click()
     assert not dialog.isVisible()
     QTest.keyClick(window, Qt.Key.Key_P)
     assert window.view.vertices.isChecked()
-    QTest.keyClick(window, Qt.Key.Key_F7)
+    QTest.keyClick(window, Qt.Key.Key_F10)
     assert not window.view.vertices.isChecked()
 
     again = Window()
-    assert again.view.vertices.shortcut().toString() == "F7"
+    assert again.view.vertices.shortcut().toString() == "F10"
     assert again.view.labels.shortcut().toString() == "A"
     again.dispose()
 

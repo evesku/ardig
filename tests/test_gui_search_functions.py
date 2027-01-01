@@ -10,8 +10,9 @@ from qgis.PyQt.QtTest import QTest  # noqa: E402
 from ardig.gui.guide.finder import rank  # noqa: E402
 
 
-def test_ctrl_f_opens_the_search_and_enter_runs_the_function(window):
-    QTest.keyClick(window.canvas, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+@pytest.mark.parametrize("key, held", [("Key_Space", "NoModifier"), ("Key_F", "ControlModifier")])
+def test_the_key_opens_the_search_and_enter_runs_the_function(window, key, held):
+    QTest.keyClick(window.canvas, getattr(Qt.Key, key), getattr(Qt.KeyboardModifier, held))
     finder = window.guide.finder
     assert finder.isVisible()
 
@@ -44,7 +45,7 @@ def test_a_function_that_cannot_be_used_does_nothing(window):
 def test_the_button_shows_the_key_and_opens_the_search(window):
     button = window.module_bar.bottom["Søk"]
     key = next(child for child in button.children() if child.objectName() == "key")
-    assert key.isVisible() and key.text() == "Ctrl+F"
+    assert key.isVisible() and key.text() == "Space"
     button.click()
     assert window.guide.finder.isVisible()
 

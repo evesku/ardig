@@ -127,7 +127,7 @@ class Workflow(Module):
             "Gå til den neste i arbeidslisten, eller til den neste ruten i skanningen",
             icon="skip",
             key="neste_i_listen",
-            default="Space",
+            default="F7",
             repeats=False,
         )
         self.back = add(
@@ -136,7 +136,7 @@ class Workflow(Module):
             "Gå til den forrige i arbeidslisten, eller til den forrige ruten i skanningen",
             icon="back",
             key="forrige_i_listen",
-            default="Shift+Space",
+            default="F5",
         )
         self.approve = add(
             "Godkjenn",
@@ -144,7 +144,7 @@ class Workflow(Module):
             "Godkjenn det som er valgt i arbeidslisten, eller fjern godkjenningen",
             icon="check",
             key="godkjenn",
-            default="Z",
+            default="F6",
             checkable=True,
         )
         self.approved_action = add(
