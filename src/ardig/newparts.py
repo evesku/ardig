@@ -17,8 +17,8 @@ from math import hypot
 
 from .details import _find
 from .properties import set_registration
-from .sosi import COORDINATE_NAMES, Document, Group, quote
-from .split import _Cut, _Editor, _identity, _near_segment, _properties, _splice
+from .sosi import COORDINATE_NAMES, Document, Group, SosiError, quote
+from .split import _Cut, _Editor, _identity, _near_segment, _properties, _splice, set_kp
 from .topology import CURVES, LEGAL_END, NE
 
 
@@ -135,25 +135,69 @@ def _length(points: Sequence[NE]) -> float:
 def _join(document: Document, serial: int) -> Document:
     """Slå grensen sammen med like grenser i endene, når ingen andre møtes der."""
     while found := _joinable(document, serial):
-        other, points = found
-        curve = document.by_serial[serial]
-        editor = _Editor(document)
-        # Skriv kurven på nytt under det gamle nummeret.
-        number = editor.add_curve(points, curve.text[curve.tokens[2].start : _first_coordinate(curve)])
-        text = editor._added.pop(number)
-        editor._texts[document.groups.index(curve)] = text.replace(f" {number}:", f" {serial}:", 1).replace(
-            ".KURVE", f".{curve.name}", 1
-        )
-        for index in document.surfaces_by_curve.get(serial, ()):
-            surface = document.groups[index]
-            refs = surface.value_tokens("REF")
-            rings = tuple(tuple(ref for ref in ring if abs(ref) != other) for ring in surface.rings)
-            editor._texts[index] = _splice(
-                surface.text, [(refs[0].start, refs[-1].end, editor._ref_text(rings))]
-            )
-        editor.remove(other)
-        document = editor.finish()
+        document = _absorb(document, serial, *found)
     return document
+
+
+def join_boundaries(document: Document, place: NE) -> tuple[Document, int]:
+    """Slå sammen de to grensene som møtes ende mot ende på stedet. Gir også serienummeret til grensen.
+
+    Den motsatte av å splitte en grense. Grensene må ha de samme egenskapene og gå rundt de samme flatene.
+    Den med IDENT beholder objektet, ellers den med lavest serienummer.
+    """
+    curves = [document.groups[i] for i in document.groups_at(place) if document.groups[i].name in CURVES]
+    if len(curves) != 2 or any(place not in (c.coordinates[0], c.coordinates[-1]) for c in curves):
+        raise SosiError("Her møtes ikke to grenser ende mot ende")
+    keep, other = sorted(curves, key=lambda c: (not list(_identity(c)), c.serial or 0))
+    if not (_is_plain(keep) and _is_plain(other)):
+        raise SosiError("Grensene har høyder, kommentarer eller opplysninger på punktene, og kan ikke slås sammen ennå")
+    if keep.name != other.name or _properties(keep) != _properties(other):
+        raise SosiError("Grensene har ulike egenskaper. Gi dem de samme først")
+    users = document.surfaces_by_curve
+    if set(users.get(keep.serial, ())) != set(users.get(other.serial, ())):
+        raise SosiError("Grensene går rundt ulike flater")
+    if any(_many_refs(document.groups[i]) for i in users.get(keep.serial, ())):
+        raise SosiError("Flaten har avgrensningen i flere deler, så grensene kan ikke slås sammen ennå")
+    points, along = list(keep.coordinates), list(other.coordinates)
+    if points[0] == points[-1] or along[0] == along[-1]:
+        raise SosiError("En lukket grense kan ikke slås sammen med en annen")
+    at_end = points[-1] == place
+    if (along[0] == place) != at_end:
+        along.reverse()
+    joined = points + along[1:] if at_end else along[:-1] + points
+    loose = {
+        curve.coordinates[end]
+        for curve in (keep, other)
+        for end in (0, -1)
+        if curve.points[end].kp == LEGAL_END and curve.coordinates[end] != place
+    }
+    result = _absorb(document, keep.serial, other.serial, joined)
+    for end in (0, -1):
+        curve = result.by_serial[keep.serial]
+        if curve.coordinates[end] in loose:
+            result = set_kp(result, curve, end % len(curve.points), LEGAL_END)
+    return result, keep.serial
+
+
+def _absorb(document: Document, serial: int, other: int, points: list[NE]) -> Document:
+    """Skriv grensen med disse punktene, og fjern ``other``, også fra flatene."""
+    curve = document.by_serial[serial]
+    editor = _Editor(document)
+    # Skriv kurven på nytt under det gamle nummeret.
+    number = editor.add_curve(points, curve.text[curve.tokens[2].start : _first_coordinate(curve)])
+    text = editor._added.pop(number)
+    editor._texts[document.groups.index(curve)] = text.replace(f" {number}:", f" {serial}:", 1).replace(
+        ".KURVE", f".{curve.name}", 1
+    )
+    for index in document.surfaces_by_curve.get(serial, ()):
+        surface = document.groups[index]
+        refs = surface.value_tokens("REF")
+        rings = tuple(tuple(ref for ref in ring if abs(ref) != other) for ring in surface.rings)
+        editor._texts[index] = _splice(
+            surface.text, [(refs[0].start, refs[-1].end, editor._ref_text(rings))]
+        )
+    editor.remove(other)
+    return editor.finish()
 
 
 def _joinable(document: Document, serial: int) -> tuple[int, list[NE]] | None:

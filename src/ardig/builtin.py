@@ -19,9 +19,10 @@ from .merge import merge_surfaces
 from .properties import free_text, set_free_text, set_properties
 from .redraw import redraw_boundary
 from .repair import NODE, Step, apply_steps, parse_step
+from .newparts import join_boundaries
 from .rules import BUILT_IN_RULE_TYPES, NewBoundary, Specification, built_in_specifications
 from .sosi import Document, SosiError
-from .split import split_boundary, split_surface
+from .split import add_vertex, split_boundary, split_surface
 from .topology import CURVES, move_point, remove_point
 
 
@@ -76,6 +77,25 @@ def register(registry: Registry) -> None:
             "del-grense-løs",
             "del en grense i to uten knutepunkt, så endene kan flyttes for seg",
             divide_loose,
+            (
+                Parameter("kurve", int, "serienummeret til kurven"),
+                Parameter("sted", number, "stedet på grensen", count=2, labels=("NORD", "ØST")),
+            ),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "slå-sammen-grenser",
+            "slå sammen to grenser som møtes ende mot ende",
+            join_two,
+            (Parameter("sted", number, "stedet der de møtes", count=2, labels=("NORD", "ØST")),),
+        )
+    )
+    registry.add_tool(
+        Tool(
+            "legg-til-punkt",
+            "sett inn et punkt på en grense",
+            insert,
             (
                 Parameter("kurve", int, "serienummeret til kurven"),
                 Parameter("sted", number, "stedet på grensen", count=2, labels=("NORD", "ØST")),
@@ -402,6 +422,20 @@ def _divide(document: Document, kurve: int, sted: list[Decimal], loose: bool) ->
     if result.surfaces:
         messages.append(f"Flatene er de samme: {_list(result.surfaces)}")
     return ToolResult(result.document, tuple(messages), result.curves[:1])
+
+
+def join_two(document: Document, sted: list[Decimal]) -> ToolResult:
+    result, serial = join_boundaries(document, document.from_world(*sted))
+    return ToolResult(result, (f"Grensene er slått sammen til kurve {serial}",), (serial,))
+
+
+def insert(document: Document, kurve: int, sted: list[Decimal]) -> ToolResult:
+    place = document.from_world(*sted)
+    result = add_vertex(document, kurve, place)
+    new = set(result.by_serial[kurve].coordinates) - set(document.by_serial[kurve].coordinates)
+    if any(max(abs(a - b) for a, b in zip(node, place)) * document.unit > 1 for node in new):
+        raise SosiError(f"Stedet ligger ikke på kurve {kurve}")
+    return ToolResult(result, (f"Punktet er satt inn på kurve {kurve}",), (kurve,))
 
 
 def merge(document: Document, flate: int, med: int, specification: Specification | None) -> ToolResult:

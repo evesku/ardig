@@ -65,7 +65,7 @@ def test_file_without_surfaces_is_drawn_like_in_fysak(loose):
 
 def test_files_with_surfaces_look_as_before(window):
     assert not window.workspace.layers.fysak and window.workspace.layers.points.featureCount() == 0
-    assert visible(window) == {"Del flate", "Slå sammen", "Tegn om", "Ny flate"}
+    assert visible(window) == {"Del flate", "Slå sammen flater", "Tegn om", "Ny flate"}
     assert window.editing.form.text() == "Fjern flater" and not window.editing.delete.isEnabled()
 
 

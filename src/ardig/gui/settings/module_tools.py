@@ -65,12 +65,16 @@ class FlowLayout(QLayout):
     def _arrange(self, area: QRect, move: bool) -> int:
         """Svaret er høyden knappene trenger."""
         x, y, height = area.x(), area.y(), self._line
-        for item in self._items:
+        for place, item in enumerate(self._items):
             if item.isEmpty():
                 continue  # skjulte knapper tar ikke plass
             width = item.sizeHint().width()
             heading = item.widget().objectName() == "rowgroup"  # hver del begynner på en ny linje
-            if x > area.x() and (heading or x + width > area.x() + area.width()):
+            needed = width
+            partner = item.widget().property("partner")  # den motsatte funksjonen skal stå på samme linje
+            if partner and not partner.isHidden():
+                needed += GAP + next(o.sizeHint().width() for o in self._items[place:] if o.widget() is partner)
+            if x > area.x() and (heading or x + needed > area.x() + area.width()):
                 x, y = area.x(), y + height + GAP
             if move:
                 item.setGeometry(QRect(QPoint(x, y), QSize(width, height)))
@@ -95,6 +99,12 @@ class ToolRow(QWidget):
         self._keys = []  # Uten dette slutter tastene å følge med.
         options = {action for function in module.functions for action in function.options}
         self._groups: list[tuple[QLabel, list[QAction]]] = []
+        self._separators: list[tuple[QFrame, list[QAction], list[QAction]]] = []
+        """Streken, knappene foran den og knappene i paret eller rekken etter."""
+        segment: list[QAction] = []
+        before: list[QAction] = []
+        previous: tuple[str, str] | None = None
+        pairs = {function.action: (function.group, function.pair) for function in module.functions if function.pair}
         for function in module.functions:
             if not function.listed or function.action in options:
                 continue
@@ -104,6 +114,18 @@ class ToolRow(QWidget):
                 heading.setContentsMargins(0, 0, 0, ROW_UNDER - 3)
                 flow.addWidget(heading)
                 self._groups.append((heading, []))
+            if previous and previous[0] == function.group and previous[1] != function.pair:
+                before, segment = before + segment, []
+                separator = QFrame()
+                separator.setObjectName("pairline")
+                separator.setFixedWidth(1)
+                flow.addWidget(separator)
+                self._separators.append((separator, before, segment))
+            elif not previous or previous[0] != function.group:
+                before, segment = [], []
+            previous = function.group, function.pair
+            segment.append(function.action)
+            function.action.changed.connect(self._follow_separators)
             button = QToolButton()
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             button.setIconSize(QSize(18, 18))
@@ -125,6 +147,15 @@ class ToolRow(QWidget):
                 self._groups[-1][1].append(function.action)
                 function.action.changed.connect(partial(self._follow, button, function.action))
                 self._follow(button, function.action)
+        for first, second in zip(self.buttons, self.buttons[1:]):
+            pair = pairs.get(first.defaultAction())
+            if pair and pair == pairs.get(second.defaultAction()):
+                first.setProperty("partner", second)
+        self._follow_separators()
+
+    def _follow_separators(self) -> None:
+        for separator, before, after in self._separators:
+            separator.setVisible(any(a.isVisible() for a in before) and any(a.isVisible() for a in after))
 
     def _follow(self, button: QToolButton, action: QAction) -> None:
         """En knapp som ikke gjelder filen skjules, og overskriften når ingen under den gjelder."""

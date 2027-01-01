@@ -18,7 +18,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Funksjon | Tast |
 | --- | --- |
 | Tegn om | T |
-| Fjern punkt | Shift+N |
+| Fjern knekkpunkt | Shift+N |
 | Del flate | D |
 | Splitt grense | Shift+D |
 | Ny flate | F |
@@ -26,7 +26,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» øverst til høyre i vind
 | Bildemodell i forslagene (beta) | Shift+G |
 | Godta forslag | Tab |
 | Nytt punkt | N |
-| Slå sammen | S |
+| Slå sammen flater | S |
 | Dann flate | Shift+F |
 | Slett | Delete |
 | Hurtigklasse 1 til 9 | Alt+1 til Alt+9 |

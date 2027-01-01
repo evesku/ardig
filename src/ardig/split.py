@@ -18,7 +18,7 @@ from functools import cmp_to_key
 
 from .rules import NewBoundary
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group, quote
-from .topology import CURVES, LEGAL_END, NE, _Ring, _on_segment, _side, _touch, ring_coordinates
+from .topology import CURVES, LEGAL_END, NE, _Ring, _on_segment, _check_crossings, _side, _touch, check_change, ring_coordinates
 
 
 @dataclass(frozen=True)
@@ -140,6 +140,31 @@ def split_boundary(document: Document, serial: int, place: NE, loose: bool = Fal
     if loose:
         result = _loosen_ends(result, (first, second), cut.place)
     return BoundarySplit(result, (first, second), tuple(sorted(surfaces)))
+
+
+def add_vertex(document: Document, serial: int, place: NE) -> Document:
+    """Sett inn et punkt på kurven der den går nærmest ``place``, avrundet til filens enhet."""
+    curve = document.by_serial.get(serial)
+    if curve is None or curve.name not in CURVES:
+        raise SosiError(f"Kurve {serial} finnes ikke eller kan ikke redigeres")
+    names = {token.name for token in curve.tokens if token.kind == "name"}
+    if names & COORDINATE_NAMES.keys() != {"NØ"}:
+        raise SosiError(f"{curve} har høyder, og kan ikke få nye punkt ennå")
+    points = curve.coordinates
+    cut = _nearest_cut(points, place)
+    if not cut.along:
+        raise SosiError("Her er det alt et punkt")
+    eol = "\r\n" if "\r\n" in document.head.text else "\n"
+    stop, after, _ = _around(curve, cut.index)
+    before = curve.text[:after] if curve.text[:after].endswith("\n") else curve.text[:after] + eol
+    # Etter en egenskap på punktet må koordinatene begynne på nytt.
+    resume = f"..NØ{eol}" if stop != curve.points[cut.index].e_token.end else ""
+    index = document.groups.index(curve)
+    result = document.rewrite({index: f"{before}{resume}{cut.place[0]} {cut.place[1]}{eol}{curve.text[after:]}"})
+    near = {points[cut.index], points[cut.index + 1], cut.place}
+    _check_crossings(result, [index], document, cut.place)
+    check_change(document, result, {serial}, {cut.place}, near)
+    return result
 
 
 def _ends_at(curve: Group, place: NE) -> bool:

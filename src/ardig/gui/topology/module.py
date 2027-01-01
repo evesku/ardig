@@ -92,6 +92,8 @@ class Topology(Module):
             "Knytt sammen ender",
             self._join_changed,
             "Klikk i kartet, så møtes de løse endene som er nær nok",
+            icon="knot",
+            pair="ender",
             key="knytt_ender",
             default="Shift+H",
             checkable=True,

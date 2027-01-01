@@ -42,6 +42,8 @@ class Function:
     """Der hurtigtasten virker. Uten et sted virker den i hele vinduet."""
     group: str = ""
     """Overskriften funksjonen står under i verktøylinjen og menyen."""
+    pair: str = ""
+    """Funksjoner med samme navn her er hverandres motsatte. De står sammen, skilt fra resten med en strek."""
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,7 @@ class Module(QObject):
         mode: bool = False,
         place: QWidget | None = None,
         group: str = "",
+        pair: str = "",
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
         # Stedet må eie den. Ellers fjernes den fra et sted som er i ferd med å slettes når vinduet lukkes.
@@ -98,7 +101,7 @@ class Module(QObject):
         action.setCheckable(checkable)
         action.setChecked(checked)
         action.setAutoRepeat(repeats)
-        self.functions.append(Function(action, icon, key, default, alternative, listed, mode, place=place, group=group))
+        self.functions.append(Function(action, icon, key, default, alternative, listed, mode, place=place, group=group, pair=pair))
         return action
 
     @property

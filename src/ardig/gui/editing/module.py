@@ -40,7 +40,7 @@ from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
 from .remove_point_tool import RemovePointTool
 from .registration_panel import RegistrationPanel
-from .split_boundary_tool import SplitBoundaryTool
+from .split_boundary_tool import AddPointTool, JoinBoundaryTool, LoosenTool, SplitBoundaryTool
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
@@ -85,6 +85,9 @@ class Editing(Module):
         """Gruppen det sist ble kopiert fra, og hvilke egenskaper. None er alle."""
         self._incomplete = False
         """Om noe måtte rettes før resten av flatene kunne dannes."""
+        self._theme: Theme | None = None
+        self._forming = "make_all"
+        """Ikonet til knappen som danner eller fjerner alle flatene."""
         self._add_functions()
 
         self.surface = SurfacePanel()
@@ -125,7 +128,7 @@ class Editing(Module):
 
     def hand_over_forming(self) -> list[Function]:
         """Funksjonene for flatedanning, som står i modulen Topologi. De virker fortsatt herfra."""
-        forming = {self.form, self.form_one, self.dissolve_one}
+        forming = {self.loosen, self.form, self.form_one, self.dissolve_one}
         given = [function for function in self.functions if function.action in forming]
         self.functions = [function for function in self.functions if function.action not in forming]
         return given
@@ -164,17 +167,19 @@ class Editing(Module):
             icon="split",
             key="del",
             group=FORMED,
+            pair="flater",
             default="D",
             checkable=True,
             mode=True,
         )
         self.merge = add(
-            "Slå sammen",
+            "Slå sammen flater",
             self._merge_changed,
             "Slå sammen de valgte flatene. Er bare én valgt, utvides den med naboen du klikker på",
             icon="merge",
             key="sla_sammen",
             group=FORMED,
+            pair="flater",
             default="S",
             checkable=True,
             mode=True,
@@ -190,17 +195,6 @@ class Editing(Module):
             checkable=True,
             mode=True,
         )
-        self.remove_point = add(
-            "Fjern punkt",
-            self._remove_changed,
-            "Klikk på et punkt på en grense for å fjerne det",
-            icon="remove_point",
-            key="fjern_punkt",
-            default="Shift+N",
-            checkable=True,
-            mode=True,
-            group=ANY,
-        )
         self.split_boundary = add(
             "Splitt grense",
             self._cut_changed,
@@ -211,6 +205,41 @@ class Editing(Module):
             checkable=True,
             mode=True,
             group=ANY,
+            pair="grense",
+        )
+        self.join_boundaries = add(
+            "Slå sammen grenser",
+            self._join_changed,
+            "Klikk der to grenser møtes ende mot ende, så blir de én",
+            icon="join_boundary",
+            key="sla_sammen_grenser",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="grense",
+        )
+        self.add_point = add(
+            "Legg til knekkpunkt",
+            self._add_point_changed,
+            "Klikk på en grense for å sette inn et punkt på den",
+            icon="add_point",
+            key="legg_til_punkt",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="punkt",
+        )
+        self.remove_point = add(
+            "Fjern knekkpunkt",
+            self._remove_changed,
+            "Klikk på et punkt på en grense for å fjerne det",
+            icon="remove_point",
+            key="fjern_punkt",
+            default="Shift+N",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="punkt",
         )
         self.island = add(
             "Ny flate",
@@ -228,11 +257,22 @@ class Editing(Module):
             self._boundary_changed,
             "Tegn en grense der flatene ikke er dannet",
             icon="boundary",
+            pair="ny grense",
             key="ny_grense",
             group=LOOSE,
             default="G",
             checkable=True,
             mode=True,
+        )
+        self.delete_line = add(
+            "Slett grense",
+            partial(self._delete_chosen, "KURVE"),
+            "Slett den valgte grensen, der flatene ikke er dannet",
+            icon="delete_line",
+            key="slett_grense",
+            group=LOOSE,
+            pair="ny grense",
+            repeats=False,
         )
         self.take = add(
             "Godta forslag",
@@ -250,17 +290,39 @@ class Editing(Module):
             self._new_point_changed,
             "Sett et punkt med klassen til området, der flatene ikke er dannet",
             icon="point",
+            pair="nytt punkt",
             key="nytt_punkt",
             group=LOOSE,
             default="N",
             checkable=True,
             mode=True,
         )
+        self.delete_point = add(
+            "Slett punkt",
+            partial(self._delete_chosen, "PUNKT"),
+            "Slett det valgte punktet, der flatene ikke er dannet",
+            icon="delete_point",
+            key="slett_punkt",
+            group=LOOSE,
+            pair="nytt punkt",
+            repeats=False,
+        )
+        self.loosen = add(
+            "Løsne ender",
+            self._loosen_changed,
+            "Klikk der to grenser møtes ende mot ende, så kan endene flyttes hver for seg",
+            icon="loosen",
+            key="losne_ender",
+            checkable=True,
+            mode=True,
+            pair="ender",
+        )
         self.form_one = add(
             "Dann flate",
             self._form_one_changed,
             "Dann flatene rundt de valgte punktene. Er ingen valgt, dannes den du klikker i",
-            icon="form",
+            icon="make_one",
+            pair="flate",
             key="dann_flate",
             default="Shift+F",
             checkable=True,
@@ -304,6 +366,9 @@ class Editing(Module):
             self.redraw,
             self.remove_point,
             self.split_boundary,
+            self.join_boundaries,
+            self.add_point,
+            self.loosen,
             self.island,
             self.boundary,
             self.new_point,
@@ -315,20 +380,22 @@ class Editing(Module):
             "Slett",
             self._delete_chosen,
             "Slett grensen eller punktet som er valgt, der flatene ikke er dannet",
+            listed=False,
             key="slett",
             group=LOOSE,
             default="Del",
             repeats=False,
         )
-        self.form = add("Dann flater", self._form_or_dissolve, icon="form", key="dann_flater")
         self.dissolve_one = add(
-            "Flate til punkt",
+            "Fjern flate",
             self._dissolve_chosen,
             "Gjør de valgte flatene, eller den under pekeren, om til punkt med de samme egenskapene",
-            icon="unformed",
+            icon="drop_one",
+            pair="flate",
             key="flate_til_punkt",
             repeats=False,
         )
+        self.form = add("Dann flater", self._form_or_dissolve, icon="make_all", key="dann_flater")
         self.class_actions = {
             number: add(
                 f"Hurtigklasse {number}",
@@ -403,6 +470,12 @@ class Editing(Module):
         self.remove_tool.previewed.connect(self._show_remove)
         self.cut_tool = SplitBoundaryTool(self.canvas, session, finder, layers)
         self.cut_tool.finished.connect(self._after_redraw)
+        self.join_boundary_tool = JoinBoundaryTool(self.canvas, session, finder, layers)
+        self.join_boundary_tool.finished.connect(self._after_redraw)
+        self.add_point_tool = AddPointTool(self.canvas, session, finder, layers)
+        self.add_point_tool.finished.connect(self._after_redraw)
+        self.loosen_tool = LoosenTool(self.canvas, session, finder, layers)
+        self.loosen_tool.finished.connect(self._after_redraw)
         self.island_tool = IslandTool(self.canvas, session, finder, layers)
         self.island_tool.finished.connect(self._after_island)
         self.island_tool.previewed.connect(self._show_island)
@@ -431,6 +504,9 @@ class Editing(Module):
             self.redraw_tool,
             self.remove_tool,
             self.cut_tool,
+            self.join_boundary_tool,
+            self.add_point_tool,
+            self.loosen_tool,
             self.island_tool,
             self.boundary_tool,
             self.point_tool,
@@ -526,7 +602,7 @@ class Editing(Module):
         self.split_tool = self.merge_tool = self.redraw_tool = self.island_tool = None
         self.boundary_tool = self.point_tool = self.form_tool = self.copy_tool = None
         self.remove_tool = None
-        self.cut_tool = None
+        self.cut_tool = self.join_boundary_tool = self.add_point_tool = self.loosen_tool = None
         self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
@@ -543,12 +619,14 @@ class Editing(Module):
         surfaces = session is not None and layers.surfaces.featureCount() > 0
         points = session is not None and layers.points.featureCount() > 0
         loose = session is not None and (points or not surfaces or self._incomplete)
-        for action in (self.boundary, self.new_point, self.delete):
+        for action in (self.boundary, self.new_point, self.delete, self.delete_line, self.delete_point):
             action.setVisible(loose)
         self.form_one.setVisible(points)
         self.dissolve_one.setVisible(surfaces)
         for action in (self.split, self.merge, self.island):
             action.setVisible(surfaces or not loose)
+        self._forming = "make_all" if loose else "drop_all"
+        self._show_form_icon()
         self.form.setText("Dann flater" if loose else "Fjern flater")
         self.form.setIconText(f" {self.form.text()}")
         self.form.setToolTip(
@@ -559,6 +637,11 @@ class Editing(Module):
             (self.redraw, session is not None),
             (self.remove_point, session is not None),
             (self.split_boundary, session is not None),
+            (self.join_boundaries, session is not None),
+            (self.add_point, session is not None),
+            (self.loosen, session is not None),
+            (self.delete_line, loose),
+            (self.delete_point, loose),
             (self.split, surfaces),
             (self.merge, surfaces),
             (self.island, surfaces),
@@ -583,7 +666,13 @@ class Editing(Module):
         if self.move_tool:
             self.move_tool.locked = hidden
 
+    def _show_form_icon(self) -> None:
+        if self._theme:
+            self.form.setIcon(icon(self._forming, self._theme))
+
     def set_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        self._show_form_icon()
         self.registration_fold.set_icons(icon("skip", theme, 16), icon("next", theme, 16))
 
     # Angre
@@ -841,6 +930,24 @@ class Editing(Module):
         self._choose_class(None)
         self.cut_tool.start()
 
+    def _join_changed(self) -> None:
+        self._click_tool_changed(self.join_boundaries, self.join_boundary_tool)
+
+    def _add_point_changed(self) -> None:
+        self._click_tool_changed(self.add_point, self.add_point_tool)
+
+    def _loosen_changed(self) -> None:
+        self._click_tool_changed(self.loosen, self.loosen_tool)
+
+    def _click_tool_changed(self, action: QAction, tool: SplitBoundaryTool | None) -> None:
+        if not action.isChecked():
+            self.stop_tool()
+            return
+        self._release(action)
+        action.setChecked(True)  # Å slippe de andre verktøyene kan slå av dette også.
+        self._choose_class(None)
+        tool.start()
+
     def _island_changed(self) -> None:
         if not self.island.isChecked():
             self.stop_tool()
@@ -998,13 +1105,21 @@ class Editing(Module):
         self.workspace.choose(indexes)
         self.show_surface()
 
-    def _delete_chosen(self) -> None:
+    def _delete_chosen(self, kind: str = "") -> None:
+        """Slett det som er valgt. Med ``kind`` bare grensene (KURVE) eller bare punktene (PUNKT)."""
         if not self.session or self._busy():
             return
         document = self.session.document
         serials = [self.workspace.curve] if self.workspace.curve is not None else [document.groups[i].serial for i in self.workspace.chosen]
+        if kind:
+            names = CURVES if kind == "KURVE" else {"PUNKT"}
+            serials = [serial for serial in serials if document.by_serial[serial].name in names]
+            if not serials:
+                what = "grensen" if kind == "KURVE" else "punktet"
+                self.workspace.message.emit(f"Velg {what} du vil slette først")
+                return
         if not serials:
-            self.workspace.message.emit("Velg en grense eller et punkt først. Flater slås sammen med «Slå sammen»")
+            self.workspace.message.emit("Velg en grense eller et punkt først. Flater slås sammen med «Slå sammen flater»")
             return
         try:
             result = self.session.run("slett", {"objekt": serials})
