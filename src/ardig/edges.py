@@ -147,6 +147,17 @@ CONTRAST = 2.0
 GRAIN = ((0.8, 10.0), (2.4, 8.0))
 """Hvor langt rundt hver piksel ujevnheten i et skyggerelieff måles, i meter, og hvor mye den forsterkes."""
 
+ALONG = 8.0
+"""Så mye av slutten på linjen må ha gått langs en nabogrense, i meter."""
+NEAREST = 0.5
+"""Nærmere enn dette er det samme grense, ikke en nabo, i meter."""
+FARTHEST_BESIDE = 3.0
+"""Så langt unna kan en nabogrense ligge, i meter."""
+UNEVEN = 0.7
+"""Så mye kan avstanden til nabogrensen variere (standardavvik), i meter."""
+NEXT = 8.0
+"""Så langt går et forslag langs en nabogrense, i meter."""
+
 
 class Picture(NamedTuple):
     """Et bilde i minnet, med nord opp."""
@@ -754,6 +765,69 @@ def _before_closing(walked, gone, line, gap, wanted: float) -> list[XY]:
         result.append(place)
         previous = place
     return [*result, walked[last]]
+
+
+def beside(line: Sequence[XY], boundaries: Sequence[Sequence[XY]], style: Style | None = None) -> list[XY]:
+    """Et forslag parallelt med en nabogrense, uten stedet linjen slutter nå. Tom når ingen passer.
+
+    Naboen passer når slutten på linjen har gått langs den i jevn avstand, på
+    samme side. Forslaget holder den avstanden videre, og slutter der naboen
+    slutter. Bildet brukes ikke.
+    """
+    if len(line) < 2:
+        return []
+    tail = _every(line, 1.0, ALONG)
+    if len(tail) < SHORTEST + 1:
+        return []
+    best = None
+    for boundary in boundaries:
+        curve = np.asarray(boundary, dtype=float)
+        if len(curve) < 2:
+            continue
+        away, at, lengths = _along(tail, curve)
+        spread = float(np.std(away))  # Med fortegn, så en grense som krysses, ikke teller.
+        if not NEAREST <= np.median(np.abs(away)) < FARTHEST_BESIDE or spread > UNEVEN:
+            continue
+        if abs(at[-1] - at[0]) < 0.7 * (len(tail) - 1):  # Linjen går ikke langs den.
+            continue
+        if best is None or spread < best[0]:
+            best = spread, curve, float(np.median(away[-5:])), at, lengths
+    if best is None:
+        return []
+    _, curve, offset, at, lengths = best
+    onwards = at[-1] + (1 if at[-1] > at[0] else -1) * np.arange(1.0, NEXT + 0.5)
+    onwards = onwards[(onwards >= 0) & (onwards <= lengths[-1])]
+    if len(onwards) < SHORTEST:
+        return []
+
+    def place(distances: np.ndarray) -> np.ndarray:
+        return np.stack([np.interp(distances, lengths, curve[:, i]) for i in (0, 1)], axis=1)
+
+    # Retningen til naboen, som siden av den regnes fra.
+    forward = place(np.minimum(onwards + 0.5, lengths[-1])) - place(np.maximum(onwards - 0.5, 0))
+    forward /= np.maximum(np.hypot(*forward.T), 1e-9)[:, None]
+    way = place(onwards) + np.stack([-forward[:, 1], forward[:, 0]], axis=1) * offset
+    way = np.vstack([np.asarray(line[-1], dtype=float), way])
+    if style:
+        before = tuple(np.asarray(line[-2], dtype=float).tolist())
+        return draw_like([tuple(p) for p in _every(way, APART).tolist()], style, before)[1:]
+    return simplify(way, TOLERANCE)[1:]
+
+
+def _along(places: np.ndarray, curve: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Avstanden fra hvert sted til kurven, positiv til venstre for den, og hvor langt ute på den det er.
+
+    Gir også avstanden ut til hvert punkt i kurven.
+    """
+    start, step = curve[:-1], np.diff(curve, axis=0)
+    squared = np.maximum((step**2).sum(axis=1), 1e-12)
+    share = np.clip(((places[:, None] - start) * step).sum(axis=2) / squared, 0, 1)
+    off = places[:, None] - (start + share[..., None] * step)
+    lengths = np.concatenate([[0], np.cumsum(np.sqrt(squared))])
+    nearest, rows = np.hypot(off[..., 0], off[..., 1]).argmin(axis=1), np.arange(len(places))
+    off, own = off[rows, nearest], step[nearest]
+    side = np.sign(own[:, 0] * off[:, 1] - own[:, 1] * off[:, 0])
+    return np.hypot(*off.T) * side, lengths[nearest] + share[rows, nearest] * np.sqrt(squared[nearest]), lengths
 
 
 def repeats(suggestion: Sequence[XY], refused: Sequence[XY]) -> bool:

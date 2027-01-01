@@ -6,6 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
+from ardig import edges  # noqa: E402
 from ardig.edges import Picture, ahead, choices, sideways, textured, until_boundary  # noqa: E402
 
 from ardig.habits import Style  # noqa: E402
@@ -335,3 +336,21 @@ def test_a_sharp_corner_is_found_by_searching_sideways():
     assert east > 70 and north == pytest.approx(50 + (east - 50) / np.tan(np.radians(75)), abs=2)
     assert sideways(image._replace(relief=True), line) == []
 
+
+
+def test_a_neighbouring_boundary_is_followed_at_the_same_distance():
+    neighbour = [(2.0, -5.0), (2.0, 20.0), (8.0, 40.0)]
+    line = [(0.0, 0.0), (0.0, 12.0)]
+    way = edges.beside(line, [neighbour])
+    assert way[-1] == pytest.approx((0.0, 20.0), abs=0.5)
+    # Også når naboen er tegnet motsatt vei.
+    assert edges.beside(line, [neighbour[::-1]])[-1] == pytest.approx((0.0, 20.0), abs=0.5)
+
+
+def test_a_boundary_the_line_does_not_run_beside_is_not_followed():
+    line = [(0.0, 0.0), (0.0, 12.0)]
+    crossing = [(-9.0, 2.0), (9.0, 10.0)]
+    far = [(5.0, -5.0), (5.0, 40.0)]
+    itself = [(0.1, -5.0), (0.1, 40.0)]
+    ending = [(2.0, -5.0), (2.0, 13.0)]
+    assert edges.beside(line, [crossing, far, itself, ending]) == []

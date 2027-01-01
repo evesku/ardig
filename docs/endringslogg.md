@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- «Foreslå videre» (beta) følger en nabogrense parallelt når flybildet ikke gir noe forslag
 - «Hjelp» har fått tasten F9 og «Dokumentasjon» Shift+F9, i stedet for F1 og Shift+F1
 - To nye knapper nederst til venstre: «Hjelp» (F1) forteller om verktøyet du bruker, og «Dokumentasjon» (Shift+F1) åpner brukerveiledningen og referansen med søk
 - «Forslag ved utydelige kanter» (beta) foreslår grenseføring også der kanten er utydelig, med oransje strek
