@@ -15,6 +15,19 @@ Noen tester krasjer ARDig med vilje, og det kan gi et varsel på maskinen. De ho
 
 GitHub kjører testene for hver pull request, på Linux og Windows, med QGIS 3.44 og 4.4. På Linux kjøres de også med QGIS 3.34, som er den eldste versjonen ARDig støtter. På Windows mellomlagres QGIS, så det ikke installeres hver gang. Nye utgaver av pakkene hentes når tallet i `cache-environment-key` økes i [tester.yml](../../.github/workflows/tester.yml). GitHub sjekker også at [dokumentasjonen](dokumentasjon.md) følger med.
 
+## Måle forslagene
+
+Når det er tegnet med «Foreslå videre», kan forslagene spilles av på nytt med andre verdier fra [edges.py](../../src/ardig/edges.py). Kjør det på maskinen loggen ligger på, med Python fra QGIS og fra mappen til ARDig:
+
+```
+PYTHONPATH=src python3 -m ardig.gui.replay
+PYTHONPATH=src python3 -m ardig.gui.replay --sett DOUBTFUL=0.75 --sett BAND=2.0
+```
+
+Flybildene hentes på nytt, og for Norge i bilder brukes den lagrede innloggingen. Tabellen viser hvor mange meter av forslagene som traff linjen slik den ble, og hvor mange som bommet. Logger fra flere maskiner kan oppgis etter hverandre.
+
+Tallene må leses med to forbehold. Et godtatt forslag er en del av linjen, så verdiene som gjelder nå, får en fordel. Forslagene kuttes heller ikke ved grenser her.
+
 ## Pakke til Windows
 
 Pakken bruker QGIS som er installert på maskinen, og startes med `ardig.bat`:

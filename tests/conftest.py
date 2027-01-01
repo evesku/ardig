@@ -38,6 +38,7 @@ def application(tmp_path_factory):
 
 @pytest.fixture
 def backups(tmp_path, monkeypatch) -> Path:
+    from ardig.gui.editing import suggestion
     from ardig.gui.files import backup, progress
     from ardig.gui.visualisation import support
 
@@ -45,6 +46,7 @@ def backups(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(backup, "backup_folder", lambda: folder)
     monkeypatch.setattr(support, "style_folder", lambda: tmp_path / "stiler")
     monkeypatch.setattr(progress, "progress_folder", lambda: tmp_path / "fremdrift")
+    monkeypatch.setattr(suggestion, "folder", lambda: tmp_path / "forslag")
     return folder
 
 
