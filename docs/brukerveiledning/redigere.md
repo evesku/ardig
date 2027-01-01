@@ -6,6 +6,8 @@ Grenser, flater og punkter. Tastene står samlet i [hurtigtastene](hurtigtaster.
 
 «Tegn om» bytter ut en del av grensen. Tegn den nye linjen rett over den gamle: klikk ved siden av grensen eller på den, klikk ut linjen, og høyreklikk der den skal slutte. Dobbeltklikk og Enter virker også. Delen mellom det første og det siste stedet linjen møter grensen blir byttet ut, og det som stikker utenfor klippes bort. Kartet viser den nye grensen med hel strek og den som forsvinner med stiplet rød. Linjen kan gå forbi punkter der flere grenser møtes, og de andre grensene blir da kortet inn eller forlenget til den. Hele linjen er rød når den krysser en grense den ikke kan. Panelet viser det nye arealet av flatene. Backspace fjerner det siste punktet. Verktøyet er på til du trykker Esc, så du kan rette flere grenser etter hverandre.
 
+Med «Tegn om» kan du også **forlenge en grense**. Klikk på en løs ende, klikk ut fortsettelsen, og høyreklikk der den skal slutte. Det er fortsatt den samme grensen, med de samme egenskapene og datoene, også når du har valgt noe under «Registrering». Møter linjen en annen grense, slutter den der og får knutepunkt. Går linjen tilbake til grensen den startet på, tegnes den om som ellers. Grensen rundt en flate har ingen løs ende.
+
 ## Funksjoner i par
 
 Det du kan gjøre i «Redigering», kan du også gjøre motsatt vei. De to står ved siden av hverandre, skilt fra resten med en strek, og ikonene ligner: det ene har pluss og det andre minus, eller pilene går fra og mot hverandre.
