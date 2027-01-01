@@ -40,8 +40,8 @@ def without_colors(monkeypatch):
     """Fargene gir aldri noe forslag."""
     from ardig.gui.editing import suggestion
 
-    real = suggestion.ahead
-    monkeypatch.setattr(suggestion, "ahead", lambda p, line, style, traits=None: real(p, line, style, traits) if traits else [])
+    real = suggestion.choices
+    monkeypatch.setattr(suggestion, "choices", lambda p, line, style, traits=None: real(p, line, style, traits) if traits else [])
 
 
 def test_it_is_off_from_the_start(window):
@@ -56,7 +56,7 @@ def test_the_model_is_used_only_where_the_colors_give_nothing(window, model, dra
     window.editing.use_model.trigger()
     assert wait(application, lambda: drawing._suggestion.points)
     assert all(abs(point.x() - 100150) < 2.5 for point in drawing._suggestion.points)
-    assert drawing._suggestion._band.strokeColor() == COLOR
+    assert drawing._suggestion._bands[0].strokeColor() == COLOR
     window.editing.use_model.trigger()
     assert not drawing._suggestion.points
 

@@ -104,9 +104,19 @@ class LineTool(QgsMapTool):
         """Om det vises et forslag som kan godtas."""
         return self._suggestion is not None and bool(self._suggestion.points)
 
-    def take_suggestion(self) -> None:
+    @property
+    def forked(self) -> bool:
+        """Om det vises to forslag, ved et veiskille."""
+        return self._suggestion is not None and bool(self._suggestion.other)
+
+    def take_suggestion(self, other: bool = False) -> None:
         if self._suggestion:
-            self._suggestion.take()
+            self._suggestion.take(other)
+
+    def suggestion_keys(self, keys: Callable[[], tuple[str, str]]) -> None:
+        """Gi tastene som godtar forslagene, til å skrive ved dem."""
+        if self._suggestion:
+            self._suggestion.keys = keys
 
     @property
     def drawing(self) -> bool:

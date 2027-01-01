@@ -94,6 +94,21 @@ def taken(attempt: dict, line: Sequence[XY]) -> bool:
     )
 
 
+def neither(attempt: dict, line: Sequence[XY], allowed: float = HIT) -> bool | None:
+    """Om linjen gikk en annen vei enn begge forslagene ved et veiskille. None når det ikke kan måles.
+
+    Skjer det ofte, kan et tredje forslag være til nytte.
+    """
+    drawn = rest_of(attempt["hale"][-1], line) if attempt.get("andre") else None
+    if drawn is None:
+        return None
+    for way in (attempt["vist"], attempt["andre"]):
+        hit, miss = score(attempt["hale"][-1], way, drawn, allowed)
+        if hit > miss:
+            return False
+    return True
+
+
 def score(start: XY, suggested: Sequence[XY], drawn: Sequence[XY], allowed: float = HIT) -> tuple[float, float]:
     """Meter av forslaget som traff, og meter som bommet.
 
