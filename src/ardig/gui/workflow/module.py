@@ -9,10 +9,13 @@ from qgis.core import QgsMapLayer, QgsPointXY, QgsSettings
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QMessageBox
 
+from ...details import Filling
+from ...evaluation import FAILURES
 from ...query import QueryError, Record
 from ...scan import Scan, Tile
 from ...topology import is_area_point, is_point
 from ...worklist import SavedLists, Worklist
+from ..common import reason
 from ..keys import FieldKey
 from ..module import Module, Page
 from ..theme import Theme
@@ -64,6 +67,9 @@ class Workflow(Module):
         for action in (self.previous_hit, self.next_hit, self.select_hits):
             self.search.add_button(action)
         self.search.add_main_button(self.make_list)
+        self.search.add_bulk_button(self.edit_hits)
+        self.search.bulk.applied.connect(self._fill_hits)
+        self.search.bulk.closed.connect(canvas.setFocus)
         self.search.listed.connect(self._list_hits)
         self.search.chosen.connect(self._go_to_hit)
         self.search.changed.connect(self._show_hits)
@@ -97,6 +103,14 @@ class Workflow(Module):
             icon="select",
             key="velg_treff",
             default="Ctrl+A",
+        )
+        self.edit_hits = add(
+            "Endre alle treff",
+            self._edit_hits,
+            "Gi alle treffene de samme egenskapene, for eksempel datoene som mangler",
+            icon="select",
+            key="endre_treff",
+            default="Ctrl+Shift+A",
         )
         self.make_list = add(
             "Lag arbeidsliste",
@@ -485,6 +499,34 @@ class Workflow(Module):
         flat = any(groups[index].name == "FLATE" for index in indexes)
         what = "flater" if flat else "punkt"
         self.workspace.message.emit(f"{len(indexes)} {what} er valgt. Hurtigklassene og listene i panelet gjelder alle")
+
+    def _edit_hits(self) -> None:
+        if not self.workspace.session:
+            return
+        self.workspace.pages.show_page(self.search)
+        if not self.workspace.session.specification:
+            self.workspace.message.emit("Endre alle treff krever en spesifikasjon")
+        elif not self.search.open_bulk():
+            self.workspace.message.emit("Ingen treff å endre. Skriv hva du vil finne i søkefeltet")
+
+    def _fill_hits(self, plan: list[Filling]) -> None:
+        """Skriv verdiene, i ett steg som kan angres."""
+        session = self.workspace.session
+        if not session or not self.workspace.ready_to_move():
+            return
+        steps = [{"objekt": list(f.change), "sett": [f"{f.path}={f.value}"]} for f in plan if f.change]
+        before = session.document
+        try:
+            session.run("påkrevd", *steps)
+        except FAILURES as error:
+            self.workspace.message.emit(f"Ikke endret. {reason(error)}")
+            return
+        count = len({serial for step in steps for serial in step["objekt"]})
+        self.search.close_bulk()
+        self.workspace.edited.emit(before)
+        self.workspace.canvas.setFocus()
+        which = "1 objekt" if count == 1 else f"{count} objekter"
+        self.workspace.message.emit(f"{which} er endret. Ctrl+Z angrer alt")
 
     def _show_hits(self) -> None:
         count = len(self.search.hits)

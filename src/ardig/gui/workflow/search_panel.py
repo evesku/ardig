@@ -37,6 +37,7 @@ from ...session import Session
 from ..keys import FieldKey
 from ..view.layers import DocumentLayers, reference_system
 from ..view.style import area_text
+from .bulk_panel import BulkPanel
 
 SETTING = "ardig/sok"
 RECENT = 10
@@ -270,6 +271,7 @@ class SearchPanel(QWidget):
         self._finder: Finder | None = None
         self._marked: HitLayers | None = None
         self._query = None
+        self._bulk_button: QPushButton | None = None
         self.hits = Hits()
         self._current = QgsRubberBand(canvas, Qgis.GeometryType.Line)
         self._current.setStrokeColor(QColor(COLOR))
@@ -318,6 +320,10 @@ class SearchPanel(QWidget):
         self._main.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._main.hide()
         layout.addWidget(self._main)
+        self.bulk = BulkPanel()
+        self.bulk.hide()
+        self.bulk.closed.connect(self.close_bulk)
+        layout.addWidget(self.bulk)
         layout.addWidget(self.list, 1)
         layout.addStretch()
         self.about.setText(HINT)
@@ -336,6 +342,32 @@ class SearchPanel(QWidget):
         self._main.setToolTip(action.toolTip())
         self._main.clicked.connect(lambda: action.trigger())
         FieldKey(self._main, action)
+
+    def add_bulk_button(self, action) -> None:
+        """Knappen for å endre alle treffene, under hovedknappen."""
+        self._bulk_button = QPushButton(action.text())
+        self._bulk_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._bulk_button.setToolTip(action.toolTip())
+        self._bulk_button.clicked.connect(lambda: action.trigger())
+        self._bulk_button.hide()
+        FieldKey(self._bulk_button, action)
+        self.layout().insertWidget(self.layout().indexOf(self.bulk), self._bulk_button)
+
+    def open_bulk(self) -> bool:
+        """Vis skjemaet for alle treffene. False når det ikke er noen."""
+        if self._timer.isActive():
+            self.search()
+        if not self.hits:
+            return False
+        self.field.suggestions.popup().hide()
+        self.bulk.start(self._session, self.hits.records)
+        self.bulk.show()
+        self._fill()
+        return True
+
+    def close_bulk(self) -> None:
+        self.bulk.hide()
+        self._fill()
 
     @property
     def finder(self) -> Finder:
@@ -371,6 +403,7 @@ class SearchPanel(QWidget):
         self._fill()
 
     def close_document(self) -> None:
+        self.bulk.hide()
         self._timer.stop()
         self.field.blockSignals(True)
         self.field.clear()
@@ -401,6 +434,7 @@ class SearchPanel(QWidget):
         """Finn treffene for det som står i feltet."""
         self._timer.stop()
         text = self.field.text().strip()
+        self.bulk.hide()  # Et nytt søk er et nytt utvalg.
         self._query = None
         if not text or not self._session:
             self._show([], HINT)
@@ -470,8 +504,15 @@ class SearchPanel(QWidget):
 
     def _fill(self) -> None:
         self._model.fill(self._finder, self.hits.records)
-        self.list.setVisible(bool(self.hits))
-        self._main.setVisible(bool(self.hits))
+        if not self.hits:
+            self.bulk.hide()
+        elif not self.bulk.isHidden():
+            self.bulk.set_records(self.hits.records)
+        choosing = bool(self.hits) and self.bulk.isHidden()
+        self.list.setVisible(choosing)
+        self._main.setVisible(choosing)
+        if self._bulk_button:
+            self._bulk_button.setVisible(choosing)
         self.standard.setVisible(bool(self.standard.text()) and not self.field.text().strip())
         title = f"{len(self.hits)} treff" if self._query else ""
         if area := self.hits.area:

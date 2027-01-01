@@ -20,6 +20,7 @@ from functools import cached_property
 from math import hypot, sqrt
 from typing import NamedTuple
 
+from .details import missing_required
 from .properties import group_values
 from .rules import Specification, coded
 from .sosi import Document, Group, SosiError
@@ -121,7 +122,7 @@ class Finder:
     """Objektene i et dokument, klare til å søkes i. Etter en endring leses bare det som er nytt."""
 
     def __init__(self, document: Document, specification: Specification | None = None):
-        self._specification = specification
+        self.specification = specification
         self._records: dict[int, Record] = {}
         self.codes: Mapping[str, Mapping[str, str]] = specification.codes if specification else {}
         self.titles: Mapping[str, str] = specification.titles if specification else {}
@@ -191,7 +192,7 @@ class Finder:
     # Ordene brukeren kan skrive
 
     def _all_labels(self) -> Iterator[_Label]:
-        worklist = self._specification.worklist if self._specification else None
+        worklist = self.specification.worklist if self.specification else None
         if worklist:
             yield _Label(_split(worklist.name), worklist.property, worklist.values, worklist.name)
         for name, codes in self.codes.items():
@@ -235,7 +236,8 @@ class Finder:
 
     def _options(self) -> list[str]:
         titles = [self.title(name) for name in dict.fromkeys(self.properties.values()) if name in self._found]
-        options = [*(label.text for label in self._labels), *KINDS, "areal", "lengde", *titles]
+        required = ["mangler påkrevd"] if self.specification and self.specification.required else []
+        options = [*(label.text for label in self._labels), *KINDS, "areal", "lengde", *required, *titles]
         return list(dict.fromkeys(options))
 
     def _value_options(self, name: str) -> list[str]:
@@ -378,6 +380,8 @@ class _Parser:
             text = f"ikke ({inner.text})" if inner.mixed or " og " in inner.text else f"ikke {inner.text}"
             return Query(text, lambda record: None if (found := inner.test(record)) is None else not found)
         if self._take("mangler", "uten"):
+            if self._take("påkrevd"):
+                return self._missing_required()
             return self._missing(self._property())
         for kind, names in KINDS.items():
             if self._take(*names):
@@ -486,6 +490,12 @@ class _Parser:
             # En grense skal ikke ha bonitet, så den mangler den heller ikke.
             lambda record: name not in record.values if not types or record.object_type in types else None,
         )
+
+    def _missing_required(self) -> Query:
+        specification = self._finder.specification
+        if not specification or not specification.required:
+            raise QueryError("Ingen egenskaper er påkrevd uten en spesifikasjon")
+        return Query("mangler påkrevd", lambda record: missing_required(specification, record.group))
 
     def _equal(self, name: str, values: list[tuple[frozenset[str], str]], operator: str, titled: bool = True) -> Query:
         while not titled and self._peek().key in ("eller", ",") and self._label_here(name, ahead=1):
