@@ -24,9 +24,9 @@ PYTHONPATH=src python3 -m ardig.gui.replay
 PYTHONPATH=src python3 -m ardig.gui.replay --sett DOUBTFUL=0.75 --sett BAND=2.0
 ```
 
-Flybildene hentes på nytt, og for Norge i bilder brukes den lagrede innloggingen. Tabellen viser hvor mange meter av forslagene som traff linjen slik den ble, og hvor mange som bommet. Logger fra flere maskiner kan oppgis etter hverandre.
+Flybildene hentes på nytt, og for Norge i bilder brukes den lagrede innloggingen. Tabellene viser hvor mange meter av forslagene som traff linjen slik den ble, og hvor mange som bommet. Den første gjelder stedene der du klikket selv, og er den det skal læres av. Den andre gjelder forslagene du godtok, og viser om en ny verdi gjør det som virker, dårligere. Logger fra flere maskiner kan oppgis etter hverandre.
 
-Tallene må leses med to forbehold. Et godtatt forslag er en del av linjen, så verdiene som gjelder nå, får en fordel. Forslagene kuttes heller ikke ved grenser her.
+Tallene må leses med to forbehold. Et godtatt forslag er en del av linjen, så verdiene som gjelder nå, får en fordel i den andre tabellen. Forslagene kuttes heller ikke ved grenser her.
 
 ## Pakke til Windows
 

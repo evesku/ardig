@@ -1,7 +1,9 @@
 """Spill av de loggede forslagene med andre verdier: ``python -m ardig.gui.replay``.
 
 For hvert forsøk i loggen hentes flybildet på nytt, forslaget regnes ut igjen, og
-det måles mot linjen brukeren endte med. Bare steder der bildet kan hentes, teller.
+det måles mot linjen brukeren endte med. Stedene der brukeren klikket selv, er dem
+det skal læres av. De godtatte forslagene måles for seg, så det som virker ikke blir
+dårligere. Bare steder der bildet kan hentes, teller.
 Forslaget kuttes ikke ved grenser her, for grensene er ikke i loggen.
 """
 
@@ -104,19 +106,21 @@ def suggest(attempt: dict, picture: edges.Picture, model, traits: dict) -> list:
 def replay(records: list[dict], variants: list[dict], fetch, model=None, allowed: float = suggestion_log.HIT):
     """Meter treff og bom og antall forslag for hver variant, og hvor mange forsøk som ble målt.
 
-    ``fetch`` gir bildet til et forsøk, eller None.
+    Først der brukeren klikket selv, så der forslaget ble godtatt. ``fetch`` gir
+    bildet til et forsøk, eller None.
     """
-    totals = [[0.0, 0.0, 0] for _ in variants]
-    measured = 0
+    totals = [[[0.0, 0.0, 0] for _ in variants] for _ in range(2)]
+    measured = [0, 0]
     for record in records:
         for attempt in record["forsok"]:
             drawn = suggestion_log.rest_of(attempt["hale"][-1], record["linje"])
             picture = None if drawn is None else fetch(attempt, record["crs"])
             if picture is None:
                 continue
-            measured += 1
+            kind = int(suggestion_log.taken(attempt, record["linje"]))
+            measured[kind] += 1
             traits: dict = {}
-            for total, values in zip(totals, variants):
+            for total, values in zip(totals[kind], variants):
                 with changed(values):
                     line = suggest(attempt, picture, model, traits)
                 if line:
@@ -167,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     records = list(suggestion_log.read(files))
     attempts = [attempt for record in records for attempt in record["forsok"]]
     shown = [attempt for attempt in attempts if attempt["vist"]]
-    accepted = sum(attempt["godtatt"] for attempt in shown)
+    accepted = sum(suggestion_log.taken(attempt, record["linje"]) for record in records for attempt in record["forsok"])
     print(f"{len(records)} linjer, {len(attempts)} forsøk, {len(shown)} forslag vist, {accepted} godtatt")
 
     model = None
@@ -181,12 +185,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     finally:
         del credentials
-    print(f"Målt {measured} forsøk\n")
-    print(f"{'Verdi':24}{'Forslag':>8}{'Treff m':>10}{'Bom m':>10}{'Treff %':>9}")
-    for values, (hit, miss, count) in zip(variants, totals):
-        name = ", ".join(f"{key}={value:g}" for key, value in values.items()) or "Som nå"
-        share = 100 * hit / (hit + miss) if hit + miss else 0.0
-        print(f"{name:24}{count:>8}{hit:>10.0f}{miss:>10.0f}{share:>8.0f} %")
+    titles = ("Der du klikket selv", "Der du godtok forslaget")
+    for title, count, rows in zip(titles, measured, totals):
+        print(f"\n{title}: {count} forsøk målt")
+        print(f"{'Verdi':24}{'Forslag':>8}{'Treff m':>10}{'Bom m':>10}{'Treff %':>9}")
+        for values, (hit, miss, suggested) in zip(variants, rows):
+            name = ", ".join(f"{key}={value:g}" for key, value in values.items()) or "Som nå"
+            share = 100 * hit / (hit + miss) if hit + miss else 0.0
+            print(f"{name:24}{suggested:>8}{hit:>10.0f}{miss:>10.0f}{share:>8.0f} %")
     return 0
 
 
