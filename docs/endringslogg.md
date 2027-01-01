@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Rett at `ardig.gui.replay` ikke fikk hentet flybildene fra Norge i bilder, og derfor ikke målte noe
 - Forlenge en grense fra en løs ende med «Tegn om», uten at det blir en ny grense
 - «Økonomisk kartverk» fra NIBIO står alltid i «Kartlag»
 - Rett kilden til «Terrengmodell (DTM)» og «Overflatemodell (DOM)», som QGIS 3.44 ikke klarte å åpne

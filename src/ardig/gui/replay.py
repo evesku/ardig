@@ -13,7 +13,7 @@ import argparse
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from qgis.core import (
     QgsApplication,
@@ -63,7 +63,7 @@ class Photos:
     def layer(self, source: str, provider: str) -> QgsRasterLayer | None:
         if (source, provider) not in self._layers:
             full = source
-            if nib.TILE_HOST in source:
+            if nib.TILE_HOST in unquote(source):  # Adressen står prosentkodet i kilden.
                 if not self._login.known:
                     nib.LoginDialog(self._login).exec()
                 token = quote(f"Bearer {self._login.valid_token()}", safe="")

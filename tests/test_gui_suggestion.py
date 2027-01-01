@@ -301,3 +301,30 @@ def test_an_exit_gives_two_suggestions_with_a_key_each(window, exit_road, applic
     assert first.get("blaa", False) == shift
     assert suggestion_log.taken(first, record["linje"])
     assert suggestion_log.neither(first, record["linje"]) is False
+
+
+def test_the_replay_sends_the_token_to_norge_i_bilder(monkeypatch):
+    from urllib.parse import quote
+
+    from ardig.gui import replay
+
+    opened = []
+
+    class Layer:
+        def __init__(self, source, name, provider):
+            opened.append(source)
+
+        def isValid(self):
+            return True
+
+    class Login:
+        known = True
+
+        def valid_token(self):
+            return "abc"
+
+    monkeypatch.setattr(replay, "QgsRasterLayer", Layer)
+    monkeypatch.setattr(replay.nib, "NibLogin", Login)
+    source = "url=" + quote(f"{replay.nib.TILE_HOST}/wmts", safe="")  # Slik QGIS skriver den i loggen.
+    replay.Photos().layer(source, "wms")
+    assert opened == [f"{source}&http-header:{replay.nib.HEADER}=Bearer%20abc"]
