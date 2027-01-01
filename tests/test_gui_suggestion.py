@@ -241,3 +241,64 @@ def test_a_click_before_the_picture_has_arrived_is_logged(drawing, application, 
 
     (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
     assert [attempt["hale"][-1][1] for attempt in record["forsok"]] == [6600015, 6600025]
+
+
+@pytest.fixture
+def exit_road(window, application, tmp_path):
+    """«Ny grense» langs nordkanten av en vei mot øst, med avkjøring mot nord fra øst 100150."""
+    from osgeo import gdal, osr
+    from qgis.core import QgsPointXY, QgsRectangle
+
+    res, columns, rows = 0.4, 1500, 1000
+    left, top, radius = 99800, 6600250, 6.0
+    x, y = np.meshgrid(left + (np.arange(columns) + 0.5) * res - 100150, top - (np.arange(rows) + 0.5) * res - 6600000)
+    road = (y >= -6) & (y <= 0) | (x >= 0) & (x <= 6) & (y >= 0)
+    road |= (x >= -radius) & (x <= 0) & (y >= 0) & (y <= radius) & (np.hypot(x + radius, y - radius) >= radius)
+    noise = np.random.default_rng(1).normal(0, 6, road.shape)
+    image = gdal.GetDriverByName("GTiff").Create(str(tmp_path / "vei.tif"), columns, rows, 3, gdal.GDT_Byte)
+    image.SetGeoTransform((left, res, 0, top, 0, -res))
+    reference = osr.SpatialReference()
+    reference.ImportFromEPSG(25833)
+    image.SetProjection(reference.ExportToWkt())
+    for band, (ground, asphalt) in enumerate(((90, 130), (130, 130), (70, 132))):
+        image.GetRasterBand(band + 1).WriteArray(np.clip(np.where(road, asphalt, ground) + noise, 0, 255).astype(np.uint8))
+    image = None
+    window.maps.background.add_file(tmp_path / "vei.tif")
+    window.canvas.setExtent(QgsRectangle(100050, 6599950, 100250, 6600070))
+    window.editing.boundary.trigger()
+    tool = window.canvas.mapTool()
+    monkey = tool._suggestion
+    monkey._boundary = None  # Bare bildet avgjør hvor forslagene går.
+    for east in (100080, 100110):
+        tool.add(QgsPointXY(east, 6600000))
+    tool.propose()
+    assert wait(application, lambda: tool._suggestion.points)
+    return tool
+
+
+@pytest.mark.parametrize("shift", [False, True])
+def test_an_exit_gives_two_suggestions_with_a_key_each(window, exit_road, application, tmp_path, shift):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    from ardig import suggestion_log
+
+    tool = exit_road
+    straight, turn = list(tool._suggestion.points), list(tool._suggestion.other)
+    assert straight[-1].x() > 100160 and turn[-1].y() > 6600015
+    assert [tag.text for tag in tool._suggestion._tags] == ["Tab", "Shift+Tab"]
+    assert window.editing.take_other.isEnabled()
+    window.activateWindow()
+    window.canvas.setFocus()
+    application.processEvents()
+    if shift:
+        QTest.keyClick(window.canvas, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+    else:
+        QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
+    assert tool._points[2:] == (turn if shift else straight)
+    tool._suggestion.save(tool.path())
+    (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
+    first = record["forsok"][0]
+    assert first.get("blaa", False) == shift
+    assert suggestion_log.taken(first, record["linje"])
+    assert suggestion_log.neither(first, record["linje"]) is False

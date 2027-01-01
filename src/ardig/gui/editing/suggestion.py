@@ -2,8 +2,8 @@
 
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
-Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Er bildemodellen slått på, prøves den der
-fargene ikke gir noe forslag.
+Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
+blått med hver sin tast. Er bildemodellen slått på, prøves den der fargene ikke gir noe forslag.
 """
 
 from __future__ import annotations
@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from qgis.core import Qgis, QgsMapRendererParallelJob, QgsPointXY
-from qgis.gui import QgsMapCanvas, QgsRubberBand
-from qgis.PyQt.QtCore import QObject, QStandardPaths, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor
+from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsRubberBand
+from qgis.PyQt.QtCore import QObject, QRectF, QStandardPaths, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QFontMetricsF
 
-from ...edges import AHEAD, BEHIND, MEET, Picture, ahead, repeats, until_boundary
+from ...edges import AHEAD, BEHIND, MEET, Picture, choices, repeats, until_boundary
 from ...habits import Habits
 from ...suggestion_log import append, without_credentials
 from .. import edge_picture
@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from ...patterns import Traits
 
 COLOR = QColor("#ffd400")
+OTHER_COLOR = QColor("#33b5ff")
+"""Fargen på det andre forslaget ved et veiskille."""
 SPARE = 40.0
 """Så langt kan linjen gå videre før det må hentes et nytt bilde, i meter."""
 KEPT = 3
@@ -41,6 +43,40 @@ def folder() -> Path:
     """Der loggen over forslagene ligger."""
     data = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
     return Path(data) / "ardig" / "forslag"
+
+
+class KeyTag(QgsMapCanvasItem):
+    """Tasten til et forslag, skrevet i enden av det."""
+
+    def __init__(self, canvas: QgsMapCanvas, color: QColor):
+        super().__init__(canvas)
+        self._canvas, self._color = canvas, color
+        self.text, self._place = "", QgsPointXY()
+        self.setZValue(1000)  # Over linjene.
+        self.hide()
+
+    def put(self, place: QgsPointXY, text: str) -> None:
+        self.prepareGeometryChange()
+        self.text, self._place = text, place
+        self.updatePosition()
+        self.setVisible(bool(text))
+        self.update()
+
+    def updatePosition(self) -> None:
+        self.setPos(self.toCanvasCoordinates(self._place))
+
+    def boundingRect(self) -> QRectF:
+        size = QFontMetricsF(self._canvas.font()).size(0, self.text)
+        return QRectF(8, -size.height() / 2 - 3, size.width() + 12, size.height() + 6)
+
+    def paint(self, painter, option=None, widget=None) -> None:
+        box = self.boundingRect()
+        painter.setFont(self._canvas.font())
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(self._color)
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setPen(QColor("#000000"))
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, self.text)
 
 
 class Suggestion(QObject):
@@ -65,12 +101,16 @@ class Suggestion(QObject):
         self._habits = habits
         self.points: list[QgsPointXY] = []
         """Forslaget som vises."""
+        self.other: list[QgsPointXY] = []
+        """Det andre forslaget ved et veiskille."""
+        self.keys: Callable[[], tuple[str, str]] = lambda: ("", "")
+        """Tastene som godtar de to, til å skrive ved dem."""
         self._tail: list[tuple[float, float]] = []
         """Slutten på linjen som venter på et bilde."""
         self._end: QgsPointXY | None = None
         """Der linjen sluttet sist det ble spurt om et forslag."""
-        self._refused: list[tuple[float, float]] = []
-        """Forslaget brukeren klikket i stedet for å godta. Det vises ikke en gang til med det samme."""
+        self._refused: list[list[tuple[float, float]]] = []
+        """Forslagene brukeren klikket i stedet for å godta. De vises ikke en gang til med det samme."""
         self._attempts: list[dict] = []
         """Forsøkene på forslag til linjen som tegnes, til loggen."""
         self._running: dict[QgsMapRendererParallelJob, tuple[tuple, tuple[float, float]]] = {}
@@ -82,10 +122,13 @@ class Suggestion(QObject):
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
         """Stedene modellen ser på nå."""
-        self._band = QgsRubberBand(canvas, Qgis.GeometryType.Line)
-        self._band.setStrokeColor(COLOR)
-        self._band.setWidth(3)
-        self._band.setLineStyle(Qt.PenStyle.DashLine)
+        self._bands = [QgsRubberBand(canvas, Qgis.GeometryType.Line) for _ in range(2)]
+        for band, color in zip(self._bands, (COLOR, OTHER_COLOR)):
+            band.setStrokeColor(color)
+            band.setWidth(3)
+            band.setLineStyle(Qt.PenStyle.DashLine)
+        self._bands[0].setZValue(self._bands[1].zValue() + 1)  # Der de går likt, vises det gule.
+        self._tags = [KeyTag(canvas, color) for color in (COLOR, OTHER_COLOR)]
 
     def use(self, model: PatternModel | None) -> None:
         """Bruk bildemodellen der fargene ikke gir noe forslag, eller la være når den er None."""
@@ -96,8 +139,11 @@ class Suggestion(QObject):
 
     def clear(self) -> None:
         """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
-        self._tail, self.points = [], []
-        self._band.reset(Qgis.GeometryType.Line)
+        self._tail, self.points, self.other = [], [], []
+        for band in self._bands:
+            band.reset(Qgis.GeometryType.Line)
+        for tag in self._tags:
+            tag.hide()
         self.changed.emit()
 
     def propose(self, line: list[QgsPointXY]) -> None:
@@ -105,7 +151,9 @@ class Suggestion(QObject):
         if len(line) < 2 or line[-2] != self._end:
             self._refused = []  # En ny linje, et godtatt forslag eller et punkt som er tatt bort.
         elif self.points:
-            self._refused = [(point.x(), point.y()) for point in (self._end, *self.points)]
+            self._refused = [
+                [(point.x(), point.y()) for point in (self._end, *way)] for way in (self.points, self.other) if way
+            ]
         self._end = line[-1] if line else None
         self.clear()
         layer = edge_picture.background(self._canvas)
@@ -138,29 +186,40 @@ class Suggestion(QObject):
             self._fetch(layer, source, tail[-1])
             return
         style = self._habits.near(tail[-1])
-        line = ahead(picture, tail, style)
-        if not line and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
+        found = choices(picture, tail, style)
+        if not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
                 self._look(source, picture, tail[-1])
                 return
             if seen[2] is not None:
-                line = ahead(picture, tail, style, seen[2])
+                found = choices(picture, tail, style, seen[2])
         self._tail = []
-        self.points = self._until_boundary(tail[-1], line)
+        ways = [self._until_boundary(tail[-1], line) for line in found]
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
         self._pictures = [kept for kept in self._pictures if kept[1].missing() is None]
         self._traits = [kept for kept in self._traits if kept[3]]
-        if self.points and self._refused:
-            suggested = [tail[-1], *((point.x(), point.y()) for point in self.points)]
+        if any(ways) and self._refused:
             refused, self._refused = self._refused, []
-            if repeats(suggested, refused):
-                self.points = []  # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
+            # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
+            ways = [
+                way
+                for way in ways
+                if way
+                and not any(repeats([tail[-1], *((point.x(), point.y()) for point in way)], old) for old in refused)
+            ]
+        ways = [way for way in ways if way]
+        if len(ways) == 2 and ways[0] == ways[1]:
+            del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
+        self.points, self.other = [*ways, [], []][:2]
         self._note(layer, tail, style)
         if not self.points:
             return
-        for point in (QgsPointXY(*tail[-1]), *self.points):
-            self._band.addPoint(point)
+        keys = self.keys() if self.other else ("", "")
+        for way, band, tag, key in zip(ways, self._bands, self._tags, keys):
+            for point in (QgsPointXY(*tail[-1]), *way):
+                band.addPoint(point)
+            tag.put(way[-1], key)
         self.changed.emit()
         self._prepare(layer, source)
 
@@ -179,6 +238,8 @@ class Suggestion(QObject):
                 "relieff": bool(layer.customProperty(edge_picture.RELIEF_PROPERTY)),
             },
         }
+        if self.other:
+            attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
             del self._attempts[-1]  # Det samme stedet en gang til.
         self._attempts.append(attempt)
@@ -206,7 +267,11 @@ class Suggestion(QObject):
 
     def _prepare(self, layer, source: tuple) -> None:
         """Hent bildet rundt enden av forslaget som vises, og la modellen se på det."""
-        end = (self.points[-1].x(), self.points[-1].y())
+        for way in (self.other, self.points):
+            if way:
+                self._prepare_at(layer, source, (way[-1].x(), way[-1].y()))
+
+    def _prepare_at(self, layer, source: tuple, end: tuple[float, float]) -> None:
         picture = self._picture(source, end)
         if picture is None:
             self._fetch(layer, source, end)
@@ -258,9 +323,13 @@ class Suggestion(QObject):
         job.finished.connect(partial(self._arrived, job, left, top, relief))
         job.start()
 
-    def take(self) -> None:
-        points = self.points
+    def take(self, other: bool = False) -> None:
+        points = self.other if other else self.points
         if points:
+            if other and self._attempts:
+                # «vist» er det som ble valgt, så loggen kan måles som før.
+                attempt = self._attempts[-1]
+                attempt["vist"], attempt["andre"], attempt["blaa"] = attempt["andre"], attempt["vist"], True
             self.clear()
             self._end = None  # Det neste punktet er godtatt, ikke klikket.
             if self._attempts:
@@ -275,7 +344,8 @@ class Suggestion(QObject):
             job.cancel()
         self._running.clear()
         self._pictures.clear()
-        self._canvas.scene().removeItem(self._band)
+        for item in (*self._bands, *self._tags):
+            self._canvas.scene().removeItem(item)
 
     def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float, relief: bool) -> None:
         # Holdes til den er ferdig. En jobb som slippes mens den tegner, tar med seg programmet.

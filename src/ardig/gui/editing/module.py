@@ -330,6 +330,17 @@ class Editing(Module):
             group=ANY,
         )
         self.take.setEnabled(False)
+        self.take_other = add(
+            "Godta det blå forslaget",
+            partial(self._take_suggestion, True),
+            "Godta det andre forslaget, mens det vises to ved et veiskille",
+            key="godta_blaatt_forslag",
+            default="Shift+Tab",
+            listed=False,
+            place=self.canvas,
+            group=ANY,
+        )
+        self.take_other.setEnabled(False)
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -536,6 +547,7 @@ class Editing(Module):
             tool.left.connect(self.stop_tool)
             if isinstance(tool, LineTool):
                 tool.suggestion_changed.connect(self._suggestion_changed)
+                tool.suggestion_keys(lambda: (key_text(self.take), key_text(self.take_other)))
         self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
@@ -575,14 +587,16 @@ class Editing(Module):
         key = key_text(self.take)
         return f"trykk {key}" if key else "velg en hurtigtast til «Godta forslag»"
 
-    def _take_suggestion(self) -> None:
+    def _take_suggestion(self, other: bool = False) -> None:
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool) and tool.suggesting:
-                tool.take_suggestion()
+                tool.take_suggestion(other)
 
     def _suggestion_changed(self) -> None:
         # Tasten, som Tab, gjør ellers noe annet. Derfor er den bare på mens et forslag vises.
-        self.take.setEnabled(any(isinstance(tool, LineTool) and tool.suggesting for tool in self._drawing_tools))
+        lines = [tool for tool in self._drawing_tools if isinstance(tool, LineTool)]
+        self.take.setEnabled(any(tool.suggesting for tool in lines))
+        self.take_other.setEnabled(any(tool.forked for tool in lines))
 
     def _model_changed(self) -> None:
         on = self.use_model.isChecked()

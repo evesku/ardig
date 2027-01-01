@@ -6,7 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from ardig.edges import ahead, textured, until_boundary  # noqa: E402
+from ardig.edges import Picture, ahead, choices, textured, until_boundary  # noqa: E402
 
 from ardig.habits import Style  # noqa: E402
 from ardig.extensions import load_registry  # noqa: E402
@@ -292,3 +292,26 @@ def test_what_is_missing_in_a_hillshade_is_still_missing(edge):
     pixels[:5, :, 3] = 0
     result = textured(edge.Picture(pixels, 0, 10, edge.RESOLUTION))
     assert result.relief and (result.missing() == (pixels[..., 3] == 0)).all()
+
+
+def exit_road(radius=6.0):
+    """En vei østover med avkjøring nordover fra øst 100, og en avrundet kant inn i den."""
+    res = 0.4
+    x, y = np.meshgrid(np.arange(0, 220, res), 120 - np.arange(0, 120, res))
+    road = (y >= 34) & (y <= 40)
+    corner = (x >= 100 - radius) & (x <= 100) & (y >= 40) & (y <= 40 + radius)
+    road |= corner & (np.hypot(x - (100 - radius), y - (40 + radius)) >= radius)
+    road |= (x >= 100) & (x <= 106) & (y >= 40)
+    pixels = np.where(road[..., None], (130, 130, 132), (90, 130, 70)).astype(float)
+    pixels += np.random.default_rng(1).normal(0, 6, road.shape)[..., None]
+    return Picture(np.clip(pixels, 0, 255).astype(np.uint8), 0.0, 120.0, res)
+
+
+def test_two_suggestions_at_an_exit_with_the_straight_one_first():
+    straight, turn = choices(exit_road(), [(30.0, 40.0), (60.0, 40.0)])
+    assert straight[-1][0] > 110 and abs(straight[-1][1] - 40) < 1
+    assert turn[-1][1] > 55 and abs(turn[-1][0] - 100) < 1.5
+
+
+def test_one_suggestion_along_a_road_without_an_exit():
+    assert len(choices(exit_road(), [(5.0, 34.0), (30.0, 34.0)])) == 1

@@ -41,3 +41,12 @@ def test_a_suggestion_that_was_removed_again_counts_as_drawn_by_the_user():
     attempt = {"godtatt": True, "vist": [[0, 20]]}
     assert suggestion_log.taken(attempt, [[0, 0], [0, 20], [0, 30]])
     assert not suggestion_log.taken(attempt, [[0, 0], [10, 20]])
+
+
+def test_a_fork_where_neither_way_was_followed_is_counted():
+    from ardig.suggestion_log import neither
+
+    attempt = {"hale": [[0, 0]], "vist": [[10, 0]], "andre": [[0, 10]]}
+    assert neither(attempt, [[-5, 0], [0, 0], [0, -10]]) is True
+    assert neither(attempt, [[-5, 0], [0, 0], [0, 10]]) is False
+    assert neither({"hale": [[0, 0]], "vist": [[10, 0]]}, [[-5, 0], [0, 0], [10, 0]]) is None
