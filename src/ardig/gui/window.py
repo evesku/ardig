@@ -128,6 +128,7 @@ class Window(QMainWindow):
         """I rekkefølgen de står i raden til venstre, og i den rekkefølgen tallene åpner dem."""
         # Disse viser noe fra en annen modul.
         self.topology.functions += self.editing.hand_over_forming()
+        self.editing.take_joining(self.topology.hand_over_joining())
         self.topology.panel.add_button(self.editing.form)
         self.editing.properties.add_form(self.settings.extensions.form)
         self.settings.extensions.opened.connect(self.editing.properties.show_form)

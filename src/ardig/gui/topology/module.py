@@ -1,7 +1,8 @@
 """Det som gjelder geometrien og flatene: feil i topologien, og flatedanning.
 
 Flatedanningen står i menyen og raden til denne modulen, men den bruker tegneverktøyene, så koden
-står i Redigering. Vinduet flytter funksjonene hit.
+står i Redigering. «Knytt sammen ender» er omvendt: den står i Redigering, men bruker «Glippe til»
+herfra. Vinduet flytter funksjonene.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from qgis.core import QgsPointXY
 from qgis.PyQt.QtCore import QObject
 
 from ...evaluation import ToolRun
-from ..module import Module, Page
+from ..module import Function, Module, Page
 from ..workspace import Workspace
 from .join_tool import JoinTool
 from .topology_panel import TopologyPanel
@@ -100,6 +101,12 @@ class Topology(Module):
             mode=True,
         )
         self._actions = (self.check, self.next_fault, self.previous_fault, self.fix_fault, self.other_fix, self.fix_everything)
+
+    def hand_over_joining(self) -> Function:
+        """«Knytt sammen ender», som står i modulen Redigering. Den virker fortsatt herfra."""
+        joining = next(function for function in self.functions if function.action is self.join)
+        self.functions.remove(joining)
+        return joining
 
     # Modulen
 
