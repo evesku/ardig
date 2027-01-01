@@ -41,6 +41,14 @@ def test_a_function_that_cannot_be_used_does_nothing(window):
     assert not finder.isVisible()
 
 
+def test_the_button_shows_the_key_and_opens_the_search(window):
+    button = window.module_bar.bottom["Søk"]
+    key = next(child for child in button.children() if child.objectName() == "key")
+    assert key.isVisible() and key.text() == "Ctrl+F"
+    button.click()
+    assert window.guide.finder.isVisible()
+
+
 def test_ctrl_e_asks_about_the_objects(window):
     assert window.workflow.search_action.shortcut().toString() == "Ctrl+E"
 

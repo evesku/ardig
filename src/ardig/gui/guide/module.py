@@ -1,4 +1,4 @@
-"""«Søk» etter funksjoner, og knappene «Hjelp» og «Dokumentasjon» nederst i raden til venstre."""
+"""Knappene «Søk», «Hjelp» og «Dokumentasjon», nederst i raden til venstre."""
 
 from __future__ import annotations
 
