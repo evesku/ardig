@@ -467,3 +467,16 @@ def test_new_boundary_that_crosses_itself_can_be_finished(loose):
     assert len(new) == 3 and not loose.canvas.mapTool().drawing
     ends = [(g.coordinates[0], g.coordinates[-1]) for g in new]
     assert ends[0][1] == ends[1][0] == ends[1][1] == ends[2][0]
+
+
+def test_redraw_extends_a_loose_end_to_the_right_click(window, tmp_path):
+    path = tmp_path / "los_ende.sos"
+    document(curve(1, (1000, 1000), (1000, 3000))).write(path)
+    assert window.open(path)
+    window.canvas.refresh()
+    window.editing.redraw.trigger()
+    draw(window, (6600010, 100030), (6600012, 100040))
+    assert "forlenger grensen" in message(window)
+    right_click(window, 6600011, 100050)
+    (line,) = (g for g in window.workspace.session.document.groups if g.name == "KURVE")
+    assert len(line.coordinates) == 4 and abs(line.coordinates[-1][1] - 5000) < 100

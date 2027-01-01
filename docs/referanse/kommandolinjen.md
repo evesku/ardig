@@ -141,6 +141,7 @@ ardig-sosi legg-til-punkt dinfil.sos ny.sos --kurve 1 --sted 6600030 100102
 ardig-sosi tegn-om dinfil.sos ny.sos --linje 6600030 100102 6600050 100120 6600100 100100
 ```
 
+- Begynner linjen i en løs ende av en grense uten flate, og møter den ikke grensen igjen, forlenges grensen. Den slutter på den første grensen den møter, og får knutepunkt der. Grensen beholder egenskapene og datoene sine, og deles ikke.
 - Grensen byttes ut mellom det første og det siste stedet linjen møter den. Det av linjen som stikker utenfor, klippes bort.
 - Finnes det flere veier langs grensene mellom de to stedene, byttes den som ligger nærmest linjen. Ligger begge stedene på samme kurve, er det alltid den.
 - Linjen kan gå forbi punkter der flere grenser møtes. De andre grensene der blir kortet inn hvis linjen krysser dem, og ellers forlenget til linjen.

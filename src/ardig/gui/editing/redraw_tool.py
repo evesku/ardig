@@ -6,13 +6,19 @@ from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsRubberBand
 from qgis.PyQt.QtCore import Qt
 
-from ...evaluation import ToolRun
+from ...builtin import EXTENDED
+from ...evaluation import FAILURES, ToolRun
 from ...redraw import changed_segments
 from ...session import Session
 from ..common import ALLOWED, REJECTED
 from ..view.layers import DocumentLayers
 from .line_tool import LineTool, line_values
 from ..vertices import VertexFinder
+
+
+def extends(result: ToolRun) -> bool:
+    """Om linjen forlenger en grense i stedet for å tegne om en del av den."""
+    return result.messages[0].startswith(EXTENDED)
 
 
 class RedrawTool(LineTool):
@@ -22,7 +28,7 @@ class RedrawTool(LineTool):
     tilbake til den gamle grensen.
     """
 
-    HELP = "Tegn den nye grensen over den gamle. Begynn og slutt på grensen, eller kryss den. Esc avslutter"
+    HELP = "Tegn den nye grensen over den gamle. Begynn og slutt på grensen, eller kryss den. Fra en løs ende forlenges grensen. Esc avslutter"
     REFUSED = "Ikke tegnet om"
     STOPS = False  # Den nye linjen går ofte tett ved den gamle.
 
@@ -52,6 +58,19 @@ class RedrawTool(LineTool):
     def path(self, pointer: QgsPointXY | None = None) -> list[QgsPointXY]:
         line = [*self._points, *([] if pointer is None else [pointer])]
         return line if len(line) < 2 else [*line[:-1], self.snap(line[-1])[0]]
+
+    def finish(self, last: QgsPointXY | None = None) -> None:
+        """En forlengelse slutter der brukeren klikker, ikke ved det siste punktet før."""
+        if self._points and last is not None and self._extends(self.path(last)):
+            self.add(last)
+            last = None
+        super().finish(last)
+
+    def _extends(self, line: list[QgsPointXY]) -> bool:
+        try:
+            return extends(self.sketch(line))
+        except FAILURES:
+            return False
 
     def cancel(self) -> None:
         super().cancel()

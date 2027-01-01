@@ -476,8 +476,14 @@ def merge(document: Document, flate: int, med: int, specification: Specification
     return ToolResult(result.document, tuple(messages), (flate,))
 
 
+EXTENDED = "Forlenget kurve"
+
+
 def redraw(document: Document, linje: list[Decimal]) -> ToolResult:
     result = redraw_boundary(document, _line(document, linje))
+    if result.extended:
+        # Grensen er den samme, så den får ikke ny dato og blir ikke delt.
+        return ToolResult(result.document, (f"{EXTENDED} {_list(result.curves)}",))
     messages = [f"Tegnet om kurve {_list(result.curves)}"]
     if result.adjusted:
         messages.append(f"Tilpasset kurve {_list(result.adjusted)}")

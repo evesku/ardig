@@ -37,7 +37,7 @@ from .merge_tool import MergeTool
 from .move_tool import ON_LINE, MoveTool
 from .pattern_model import INSTALL, MEGABYTES, PatternModel, patterns_available
 from .quick_classes import COUNT, Class, QuickClasses
-from .redraw_tool import RedrawTool
+from .redraw_tool import RedrawTool, extends
 from .remove_point_tool import RemovePointTool
 from .registration_panel import RegistrationPanel
 from .split_boundary_tool import (
@@ -963,7 +963,8 @@ class Editing(Module):
         if result is None:
             self.show_surface()
             return
-        self.workspace.message.emit(f"Høyreklikk eller Enter tegner om grensen. {self._describe(result)}")
+        action = "forlenger" if extends(result) else "tegner om"
+        self.workspace.message.emit(f"Høyreklikk eller Enter {action} grensen. {self._describe(result)}")
 
     def _after_redraw(self, result: ToolRun) -> None:
         """Verktøyet er fortsatt på, for det er ofte flere grenser som skal rettes."""

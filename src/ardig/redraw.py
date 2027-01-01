@@ -8,6 +8,9 @@ Kurvene beholder serienummer og egenskaper, og flatene viser til de samme
 kurvene som før. Derfor følger alle sidene med. Går linjen forbi et knutepunkt,
 flyttes knutepunktet til linjen: de andre grensene der kortes inn når linjen
 krysser dem, og forlenges når den ikke når dem.
+
+Begynner linjen i en løs ende av en grense uten flate, og møter den ikke grensen
+igjen, forlenges grensen med linjen.
 """
 
 from __future__ import annotations
@@ -19,18 +22,23 @@ from fractions import Fraction
 from itertools import count, pairwise
 from math import hypot
 
+from .form import surface_around
+from .loose import _through
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group
 from .split import (
     _around,
     _cross,
     _crosses_itself,
+    _Cut,
     _dot,
     _double_area,
+    _Editor,
     _interior_point,
     _meetings,
     _Part,
     _splice,
     _without_repeats,
+    set_kp,
 )
 from .topology import (
     CURVES,
@@ -61,6 +69,8 @@ class RedrawResult:
     """Flatene som bruker minst én av kurvene."""
     points_left: tuple[int, ...]
     """.PUNKT som lå på den gamle delen, og som ikke er flyttet."""
+    extended: bool = False
+    """Om grensen er forlenget fra en løs ende, uten at noe av den er byttet ut."""
 
 
 @dataclass(frozen=True, order=True)
@@ -108,6 +118,8 @@ def redraw_boundary(document: Document, line: Sequence[NE]) -> RedrawResult:
         raise SosiError("Linjen må ha minst to ulike punkt")
     if _crosses_itself(line):
         raise SosiError("Linjen krysser seg selv")
+    if curve := _loose_end_at(document, line):
+        return _extend(document, curve, line)
     line, starts, ends = _trim(document, line)
     path = _find_path(document, line, starts, ends)
     if not path or not path[0].points:
@@ -175,15 +187,7 @@ def redraw_boundary(document: Document, line: Sequence[NE]) -> RedrawResult:
     surfaces = check_change(document, result, edits, set(full), swept)
     _check_directions(document, result, surfaces)
 
-    norths, easts = zip(*full)
-    extension = [
-        change
-        for corner in ((min(norths), min(easts)), (max(norths), max(easts)))
-        for change in _extend_area(document, corner)
-    ]
-    if extension:
-        known, result = result.known_problems, result.replace({0: extension})
-        result.known_problems = known
+    result = _covering(result, full)
     serials = (document.groups[index].serial for index in surfaces)
     drawn = tuple(dict.fromkeys(piece.curve.serial for piece in path))
     return RedrawResult(
@@ -195,11 +199,36 @@ def redraw_boundary(document: Document, line: Sequence[NE]) -> RedrawResult:
     )
 
 
-# Finne delen som skal byttes ut
+# Forlenge fra en løs ende
 
 
-def _trim(document: Document, line: list[NE]) -> tuple[list[NE], dict[int, _Place], dict[int, _Place]]:
-    """Linjen fra det første til det siste stedet den møter en grense, og kurvene på de to stedene."""
+def _loose_end_at(document: Document, line: list[NE]) -> Group | None:
+    """Grensen linjen forlenger: den slutter løst der linjen begynner, og linjen møter den ikke igjen."""
+    start = line[0]
+    there = [document.groups[i] for i in document.groups_at(start)]
+    curves = [group for group in there if group.name in CURVES]
+    if len(curves) != 1:
+        return None
+    curve = curves[0]
+    points = curve.coordinates
+    if (
+        curve.serial is None
+        or curve.serial in document.surfaces_by_curve
+        or points[0] == points[-1]
+        or points.count(start) != 1
+        or start not in (points[0], points[-1])
+        or any(where[2] != start for _, where in _meetings(line, points))
+    ):
+        return None
+    # Går en annen grense gjennom enden, uten punkt der, er enden ikke løs.
+    for other in _near(document, line):
+        if other is not curve and any(at == (0, 0) for at, _ in _meetings(line, other.coordinates)):
+            return None
+    return curve
+
+
+def _near(document: Document, line: list[NE]) -> list[Group]:
+    """Grensene med en ramme som når inntil rammen rundt linjen."""
     norths, easts = zip(*line)
     south, north, west, east = min(norths) - 1, max(norths) + 1, min(easts) - 1, max(easts) + 1
     found = []
@@ -208,7 +237,74 @@ def _trim(document: Document, line: list[NE]) -> tuple[list[NE], dict[int, _Plac
             continue
         (low_n, low_e), (high_n, high_e) = curve.box
         if low_n <= north and high_n >= south and low_e <= east and high_e >= west:
-            found += [(at, curve, _Place(*where)) for at, where in _meetings(line, curve.coordinates)]
+            found.append(curve)
+    return found
+
+
+def _extend(document: Document, curve: Group, line: list[NE]) -> RedrawResult:
+    """Legg linjen til grensen. Den slutter på den første grensen den møter."""
+    start, serial = line[0], curve.serial
+    others = [other for other in _near(document, line) if other is not curve]
+    line = _through(line, [point for other in others for point in other.coordinates])
+    met = [
+        (at, other, where)
+        for other in others
+        for at, where in _meetings(line, other.coordinates)
+        if where[2] != start
+    ]
+    target = None
+    if met:
+        at, _, (_, _, target) = min(met, key=lambda item: item[0])
+        line = _without_repeats([*(p for i, p in enumerate(line) if (i, 0) < at), target])
+    if any(point in curve.coordinates for point in line[1:]):
+        raise SosiError(f"Linjen går tilbake på {curve}")
+    middles = [(Fraction(a[0] + b[0], 2), Fraction(a[1] + b[1], 2)) for a, b in pairwise(line)]
+    if surface := surface_around(document, middles):
+        raise SosiError(f"Linjen går inn i flate {surface.serial}. Den må deles med «Del flate»")
+
+    points = curve.coordinates
+    first, last = _ends(curve)
+    at_end = last.ne == start
+    if at_end:
+        stay = _Place(len(points) - 2, 0, points[-2])
+        edit = _Edit(stay, last, [start, *line[1:-1]], last=line[-1])
+    else:
+        stay = _Place(1, 0, points[1])
+        edit = _Edit(first, stay, [*line[-2:0:-1], start], first=line[-1])
+    index = next(i for i in document.groups_at(start) if document.groups[i] is curve)
+    result = document.rewrite({index: _apply(curve, [edit])[0]})
+
+    if target:
+        # Der linjen ender på en annen grense, blir det knutepunkt.
+        editor, ends = _Editor(result), []
+        for other in others:
+            cuts = set()
+            for _, (number, along, place) in _meetings(line, other.coordinates):
+                if place != target:
+                    continue
+                if along or 0 < number < len(other.coordinates) - 1:
+                    cuts.add(_Cut(number, place, along))
+                else:
+                    ends.append((other.serial, number))
+            if cuts:
+                editor.cut(other.serial, sorted(cuts, key=lambda c: (c.index, c.along)))
+        result = editor.finish()
+        ends.append((serial, len(result.by_serial[serial].points) - 1 if at_end else 0))
+        for other, number in ends:
+            result = set_kp(result, result.by_serial[other], number, 1)
+    return RedrawResult(_covering(result, line), (serial,), (), (), (), extended=True)
+
+
+# Finne delen som skal byttes ut
+
+
+def _trim(document: Document, line: list[NE]) -> tuple[list[NE], dict[int, _Place], dict[int, _Place]]:
+    """Linjen fra det første til det siste stedet den møter en grense, og kurvene på de to stedene."""
+    found = [
+        (at, curve, _Place(*where))
+        for curve in _near(document, line)
+        for at, where in _meetings(line, curve.coordinates)
+    ]
     if found:
         (first, _, start), (last, _, end) = min(found, key=lambda f: f[0]), max(found, key=lambda f: f[0])
     if not found or start.ne == end.ne:
@@ -485,6 +581,21 @@ def _check_directions(before: Document, after: Document, surfaces: Iterable[int]
 
 
 # Skrive SOSI-tekst
+
+
+def _covering(document: Document, line: list[NE]) -> Document:
+    """Utvid OMRÅDE i filhodet så det dekker linjen."""
+    norths, easts = zip(*line)
+    extension = [
+        change
+        for corner in ((min(norths), min(easts)), (max(norths), max(easts)))
+        for change in _extend_area(document, corner)
+    ]
+    if not extension:
+        return document
+    known, result = document.known_problems, document.replace({0: extension})
+    result.known_problems = known
+    return result
 
 
 def _apply(curve: Group, edits: list[_Edit]) -> tuple[str, set[NE]]:
