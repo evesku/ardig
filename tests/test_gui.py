@@ -298,7 +298,7 @@ def test_panel_shows_the_surface_under_the_pointer(window):
     move_mouse(window, (6600050, 100300))
     assert shown(window) == [
         "Pek på en flate i kartet for å se areal og egenskaper. Klikk på den for å endre, "
-        "og hold Shift for å velge flere."
+        "og hold Ctrl for å velge flere. Shift og dra velger med boks."
     ]
 
 
