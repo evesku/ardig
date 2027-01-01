@@ -4,7 +4,6 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
-- «Merk usikre strekk med 3» (beta) under «Registrering» gir synbarhet 3 på nye strekk der kanten er utydelig i flybildet, og 0 ellers, og `python -m ardig.gui.measure_unclear` måler hvor godt det stemmer
 - «Forslag ved utydelige kanter» (beta) foreslår grenseføring også der kanten er utydelig, med oransje strek
 - «Foreslå videre» (beta) følger kanten videre gjennom skygger i flybildet. Kartet ser ut som før
 - «Foreslå videre» (beta) leter på skrå til sidene når det ikke er noe forslag rett fram, så det kommer flere forslag i skarpe svinger

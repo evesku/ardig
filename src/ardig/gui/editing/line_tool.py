@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from decimal import Decimal
 from time import perf_counter
 
 from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtWidgets import QApplication
 
-from ...edges import AROUND_PLACE, unclear_stretches
 from ...evaluation import FAILURES, ToolRun
 from ...habits import Habits
 from ...session import Session
-from ...sosi import Document
 from ...topology import EditRejected
-from ...uncertain import mark_uncertain
-from .. import edge_picture
 from ..common import ALLOWED, REACH, REJECTED, reason
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
@@ -95,8 +89,6 @@ class LineTool(QgsMapTool):
         """Bildemodellen forslagene skal bruke, når brukeren vil det."""
         self.unclear = False
         """Om det også skal foreslås ved utydelige kanter."""
-        self.mark_unsure = False
-        """Om nye usikre strekk skal få synbarhet 3."""
         self._accepted: list[tuple[int, int]] = []
         """Antall punkt før og etter hvert forslag som er godtatt, så det kan fjernes samlet."""
         self._suggestion = (
@@ -254,7 +246,7 @@ class LineTool(QgsMapTool):
                 return
         try:
             line = self.path()
-            result = self._run(line)
+            result = self.run(line)
         except FAILURES as error:
             self._preview(self.path())
             self.message.emit(f"{self.REFUSED}. {reason(error)}")
@@ -263,45 +255,6 @@ class LineTool(QgsMapTool):
             self._suggestion.save(line)
         self.cancel()
         self.finished.emit(result)
-
-    def _run(self, line: list[QgsPointXY]) -> ToolRun:
-        """Bruk linjen, og merk de usikre strekkene i samme steg når brukeren vil det."""
-        if not self.mark_unsure:
-            return self.run(line)
-        stretches = self._unclear(line)
-        if stretches is None:
-            result = self.run(line)
-            return replace(result, messages=(*result.messages, "Kanten er ikke vurdert, for det mangler et flybilde"))
-        marked = 0.0
-
-        def finish(before: Document, after: Document) -> Document:
-            nonlocal marked
-            drawn = [before.from_world(repr(point.y()), repr(point.x())) for point in line]
-            after, marked = mark_uncertain(before, after, drawn, stretches)
-            return after
-
-        self._session.finish_run = finish
-        try:
-            result = self.run(line)
-        finally:
-            self._session.finish_run = None
-        text = f"{marked:.0f} m har fått synbarhet 3" if marked else "Ingen usikre strekk på minst 10 m"
-        return replace(result, messages=(*result.messages, text))
-
-    def _unclear(self, line: list[QgsPointXY]) -> list[tuple[float, float]] | None:
-        """Strekningene der kanten er utydelig i flybildet, eller None når de ikke kan vurderes."""
-        layer = edge_picture.background(self.canvas())
-        if layer is None or len(line) < 2:
-            return None
-        places = [(point.x(), point.y()) for point in line]
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            picture = edge_picture.along(
-                self.canvas().mapSettings().destinationCrs(), layer, places, AROUND_PLACE + 5
-            )
-            return None if picture is None else unclear_stretches(picture, places)
-        finally:
-            QApplication.restoreOverrideCursor()
 
     def remove_last(self) -> None:
         if self._points:

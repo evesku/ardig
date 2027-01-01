@@ -328,36 +328,3 @@ def test_the_replay_sends_the_token_to_norge_i_bilder(monkeypatch):
     source = "url=" + quote(f"{replay.nib.TILE_HOST}/wmts", safe="")  # Slik QGIS skriver den i loggen.
     replay.Photos().layer(source, "wms")
     assert opened == [f"{source}&http-header:{replay.nib.HEADER}=Bearer%20abc"]
-
-
-@pytest.mark.parametrize("east, value", [(100150, "0"), (100240, "3")])
-def test_a_drawn_boundary_is_marked_by_how_clear_the_edge_is(drawing, window, east, value):
-    from qgis.core import QgsPointXY
-
-    window.editing.registration.unsure.setChecked(True)
-    tool = window.editing.boundary_tool
-    tool.start()  # Filen har flater, så knappen «Ny grense» er ikke på.
-    assert tool.mark_unsure
-    before = window.editing.session.document
-    for north in (6600130, 6600170):  # Nord for flatene.
-        tool.add(QgsPointXY(east, north))
-    tool.finish()
-    after = window.editing.session.document
-    new = [c for s, c in after.by_serial.items() if s not in before.by_serial]
-    assert [c.values("SYNBARHET") for c in new] == [[value]]
-    window.editing.undo()  # Merkingen er en del av det samme steget.
-    assert window.editing.session.document is before
-
-
-def test_the_measure_counts_what_would_be_marked(drawing, window):
-    from ardig.gui import edge_picture, measure_unclear
-
-    layer = edge_picture.background(window.canvas)
-    system = window.canvas.mapSettings().destinationCrs()
-    line = [(100150.0, 6600130.0), (100150.0, 6600170.0)]
-    flat = [(100240.0, 6600130.0), (100240.0, 6600170.0)]
-    result = measure_unclear.measure(
-        {"0": [line], "3": [flat]}, lambda place: edge_picture.along(system, layer, place, 11), limits=(3.0,)
-    )
-    assert result["0"] == (1, 40.0, [0.0])
-    assert result["3"] == (1, 40.0, [40.0])

@@ -8,7 +8,7 @@ hva som må kontrolleres på nytt.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -113,7 +113,6 @@ def run_tool(
     photo_date: date | None = None,
     registration: Mapping[str, str] | None = None,
     more: Sequence[Mapping[str, Any]] = (),
-    finish: Callable[[Document, Document], Document] | None = None,
 ) -> ToolRun:
     """Kjør et verktøy og kontroller det som ble påvirket.
 
@@ -127,8 +126,6 @@ def run_tool(
 
     Med ``more`` kjøres verktøyet en gang til for hvert sett med verdier, og alt
     kontrolleres og angres samlet.
-
-    ``finish`` får dokumentet før og etter verktøyet, og kan gjøre mer i samme steg.
     """
     values_to_set = registration_values(specification, photo_date, registration or {})
     after, messages, registered, places, later = document, [], [], [], []
@@ -144,8 +141,6 @@ def run_tool(
         after = register_changes(document, after, registered, values_to_set, drawn)
     for change in later:
         after = change(after)
-    if finish:
-        after = finish(document, after)
     affected = affected_groups(document, after)
     if affected is None:
         old = evaluate(document, registry, specification)

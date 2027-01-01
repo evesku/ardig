@@ -74,16 +74,6 @@ DOUBTFUL_UNCLEAR = 0.9
 """Som ``DOUBTFUL``, ved utydelige kanter."""
 LOST_UNCLEAR = 0.75
 """Som ``LOST``, ved utydelige kanter."""
-SHARP = 3.0
-"""Så godt må fargene skille sidene for at en strekning regnes som sikker."""
-JUDGE_EVERY = 2.0
-"""Så ofte vurderes det om kanten er tydelig, i meter."""
-AROUND_PLACE = 6.0
-"""Så langt til hver side av stedet sees det på linjen når kanten vurderes, i meter."""
-OFF_EDGE = 5
-"""Så mange steg til siden for linjen kanten kan ligge når den vurderes, så et upresist klikk tåles."""
-SHORTEST_UNSURE = 10.0
-"""En usikker eller sikker strekning kortere enn dette får ikke sin egen grense, i meter."""
 CURVES = (0, 0.02, 0.05, 0.1, 0.17, 0.25, 0.4)
 """Hvor krappe buene linjen kan følge i en sving, er: 1 delt på radiusen i meter."""
 PIECE = 8
@@ -792,62 +782,8 @@ def _direction(places: np.ndarray) -> np.ndarray:
     return forward / max(float(np.hypot(*forward)), 1e-9)
 
 
-def unclear_stretches(picture: Picture, line: Sequence[XY]) -> list[tuple[float, float]]:
-    """Strekningene der kanten langs linjen er utydelig, som meter fra starten av den.
-
-    Hvert sted vurderes med linjen rundt det, på samme måte som før et forslag. Der
-    bildet mangler, regnes kanten som sikker, for da vet vi ingenting.
-    """
-    places = _every(line, RESOLUTION)
-    total = float(np.hypot(*np.diff(np.asarray(line, dtype=float), axis=0).T).sum())
-    if len(places) < 2 or total <= 0:
-        return []
-    missing = picture.missing()
-    around = round(AROUND_PLACE / RESOLUTION)
-    unclear = []
-    for middle in np.arange(JUDGE_EVERY / 2, total, JUDGE_EVERY):
-        at = min(int(middle / total * (len(places) - 1)), len(places) - 1)
-        first = max(min(at - around, len(places) - 2 * around - 1), 0)
-        window = places[first : first + 2 * around + 1]
-        if missing is not None and (
-            picture._replace(pixels=missing[..., None]).sample(window[:, 0], window[:, 1]) > 0
-        ).any():
-            unclear.append(False)
-            continue
-        edge = _learn(picture, window, None, slack=OFF_EDGE)
-        unclear.append(edge is None or edge[2] > LOST or edge[3] < SHARP)
-    return _stretches(unclear, total)
-
-
-def _stretches(unclear: list[bool], total: float) -> list[tuple[float, float]]:
-    """De usikre stedene samlet til strekninger, uten småbiter."""
-    runs: list[list] = []
-    for number, value in enumerate(unclear):
-        start = number * JUDGE_EVERY
-        end = total if number == len(unclear) - 1 else start + JUDGE_EVERY
-        if runs and runs[-1][0] == value:
-            runs[-1][2] = end
-        else:
-            runs.append([value, start, end])
-    # Korte sikre biter mellom eller inntil usikre blir usikre, og så fjernes korte usikre.
-    if any(value and end - start >= SHORTEST_UNSURE for value, start, end in runs):
-        for run in runs:
-            if not run[0] and run[2] - run[1] < SHORTEST_UNSURE:
-                run[0] = True
-    joined: list[list[float]] = []
-    for value, start, end in runs:
-        if not value:
-            continue
-        if joined and joined[-1][1] == start:
-            joined[-1][1] = end
-        else:
-            joined.append([start, end])
-    # En linje som er kortere enn grensen, kan likevel være usikker i sin helhet.
-    return [(a, b) for a, b in joined if b - a >= min(SHORTEST_UNSURE, total)]
-
-
 def _learn(
-    picture: Picture, tail: np.ndarray, traits: Traits | None, slack: int | None = None, weakest: float | None = None
+    picture: Picture, tail: np.ndarray, traits: Traits | None, weakest: float | None = None
 ) -> tuple[Likeness, int, float, float] | None:
     """Skillet mellom de to sidene av linjen, eller None når de er for like.
 
@@ -855,17 +791,16 @@ def _learn(
     ligger, prisen for å følge kanten langs linjen, og hvor godt sidene skilles. Fargene og trekkene veies
     etter hvor godt de skiller sidene (lineær diskriminantanalyse).
     """
-    slack = SLACK if slack is None else slack
     weakest = WEAKEST if weakest is None else weakest
     along = np.gradient(tail, axis=0)
     along /= np.maximum(np.hypot(*along.T), 1e-9)[:, None]
     normal = np.stack([-along[:, 1], along[:, 0]], axis=1)
     band = round(BAND / RESOLUTION)
-    across = np.arange(-slack - band, slack + band + 1) * RESOLUTION
+    across = np.arange(-SLACK - band, SLACK + band + 1) * RESOLUTION
     places = tail + normal * across[:, None, None]
     looks = _look(picture, traits, places[..., 0], places[..., 1]).astype(float)
     best = 0.0
-    for shift in range(2 * slack + 1):
+    for shift in range(2 * SLACK + 1):
         right, left = (
             looks[first : first + band].reshape(-1, looks.shape[-1]) for first in (shift, shift + band + 1)
         )
@@ -891,7 +826,7 @@ def _learn(
     # Stedet kanten ligger, måles på samme måte som langs forslaget.
     prices = _doubt(*_sides(likeness.of(looks.astype(np.float32)), band)).mean(axis=1)
     chosen = int(prices.argmin())
-    return likeness, chosen - slack, float(prices[chosen]), best
+    return likeness, chosen - SLACK, float(prices[chosen]), best
 
 
 def _doubt(right: np.ndarray, left: np.ndarray) -> np.ndarray:

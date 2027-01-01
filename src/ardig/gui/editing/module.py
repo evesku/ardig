@@ -672,7 +672,6 @@ class Editing(Module):
             if isinstance(tool, LineTool):
                 tool.suggest = self.suggest.isChecked()
                 tool.unclear = self.unclear.isChecked()
-                tool.mark_unsure = self.registration.mark_unsure
                 tool.model = self.model if self.use_model.isChecked() else None
                 tool.propose()
 
@@ -1793,10 +1792,6 @@ class Editing(Module):
         if self.session:
             self.session.photo_date = self.registration.date
             self.session.registration = self.registration.values
-            if self.move_tool:  # Verktøyene finnes først når filen er åpnet.
-                for tool in self._drawing_tools:
-                    if isinstance(tool, LineTool):
-                        tool.mark_unsure = self.registration.mark_unsure
             if self.point_tool:
                 self.point_tool.refresh()
             if self.workspace.chosen:

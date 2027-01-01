@@ -63,10 +63,6 @@ class RegistrationPanel(QWidget):
     def __init__(self):
         super().__init__()
         self.use = QCheckBox("Bruk fotodato")
-        self.unsure = QCheckBox("Merk usikre strekk med 3 (beta)")
-        self.unsure.setToolTip(
-            "Synbarhet 3 på nye strekk på minst 10 m der kanten er utydelig i flybildet. Ellers 0"
-        )
         self.edit = _DateEdit(QDate.currentDate())
         self.edit.setLocale(QLocale(QLocale.Language.NorwegianBokmal, QLocale.Country.Norway))
         self.edit.setDisplayFormat("dd.MM.yyyy")
@@ -95,7 +91,6 @@ class RegistrationPanel(QWidget):
         layout.addLayout(row)
         layout.addWidget(self.suggestions)
         layout.addLayout(self._grid)
-        layout.addWidget(self.unsure)
         layout.addWidget(self._hint)
         self.initials = _Initials()
         self.initials.textChanged.connect(lambda: self.changed.emit())
@@ -107,7 +102,6 @@ class RegistrationPanel(QWidget):
         layout.addWidget(self._initials_row)
         self.use.toggled.connect(self._update)
         self.edit.dateChanged.connect(self._update)
-        self.unsure.toggled.connect(self._update)
         self.suggest([], "")
         self.reset(None)
 
@@ -117,10 +111,6 @@ class RegistrationPanel(QWidget):
             return None
         chosen = self.edit.date()
         return date(chosen.year(), chosen.month(), chosen.day())
-
-    @property
-    def mark_unsure(self) -> bool:
-        return self.unsure.isChecked()
 
     def use_date(self, chosen: date) -> bool:
         """Slå på denne fotodatoen. False når spesifikasjonen ikke har regler for det."""
@@ -175,7 +165,6 @@ class RegistrationPanel(QWidget):
         """Hva som settes på det som endres, på én linje. Tomt når alt er av."""
         parts = [f"fotodato {self.date:%d.%m.%Y}"] if self.date else []
         parts += [choice.currentText() for choice in self.choices.values() if choice.currentData()]
-        parts += ["3 på usikre strekk"] if self.mark_unsure else []
         return ", ".join(parts)
 
     def reset(self, specification: Specification | None) -> None:
@@ -202,9 +191,6 @@ class RegistrationPanel(QWidget):
         self._initials_row.setVisible(bool(specification and specification.free_text))
         self.use.setEnabled(dates)
         self.use.setChecked(False)
-        marks = bool(specification and "KVALITET.SYNBARHET" in specification.redrawn)
-        self.unsure.setChecked(False)
-        self.unsure.setVisible(marks)
         self._dates = dates
         self.suggestions.setVisible(dates)
         if self.isVisible():
@@ -214,6 +200,6 @@ class RegistrationPanel(QWidget):
     def _update(self) -> None:
         self.edit.setMaximumDate(QDate.currentDate())
         self.edit.setEnabled(self.use.isChecked())
-        on = self.use.isChecked() or bool(self.values) or self.mark_unsure
+        on = self.use.isChecked() or bool(self.values)
         self._hint.setText(ON if on else OFF if self._supported else UNKNOWN)
         self.changed.emit()

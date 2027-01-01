@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -38,8 +38,6 @@ class Session:
         """Om ``path`` kan skrives over, fordi ARDig har laget filen selv."""
         self.registration: dict[str, str] = {}
         """Faste verdier for egenskapene under ``registrering``, for eksempel OPPHAV."""
-        self.finish_run: Callable[[Document, Document], Document] | None = None
-        """Gjør mer i samme steg som neste verktøy, for eksempel merker usikre strekk."""
         self.document = Document.read(self.path) if content is None else Document.from_bytes(content)
         # Kontrollen huskes i dokumentet, så senere endringer går raskt.
         self.problems = check(self.document)
@@ -66,7 +64,6 @@ class Session:
             self.photo_date,
             self.registration,
             more,
-            self.finish_run,
         )
         if result.document is self.document:
             return result  # verktøyet ga bare meldinger, så det er ingenting å angre
