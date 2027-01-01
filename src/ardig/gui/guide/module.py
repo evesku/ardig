@@ -29,7 +29,7 @@ class Guide(Module):
             self.show_help,
             "Kort hjelp til verktøyet du bruker",
             key="hjelp",
-            default="F1",
+            default="F9",
             repeats=False,
             listed=False,
         )
@@ -38,7 +38,7 @@ class Guide(Module):
             self.show_documentation,
             "Les om funksjonene i ARDig, og søk i teksten",
             key="dokumentasjon",
-            default="Shift+F1",
+            default="Shift+F9",
             repeats=False,
             listed=False,
         )

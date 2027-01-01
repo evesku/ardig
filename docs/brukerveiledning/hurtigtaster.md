@@ -109,5 +109,5 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Åpne og lukke modulene | 1 til 9 |
 | Skjul eller vis alle paneler | Ctrl+Tab |
 | Noter en feil eller mangel | F12 |
-| Hjelp | F1 |
-| Dokumentasjon | Shift+F1 |
+| Hjelp | F9 |
+| Dokumentasjon | Shift+F9 |
