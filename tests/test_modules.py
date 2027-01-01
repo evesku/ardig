@@ -7,14 +7,14 @@ ROOT = Path(__file__).parent.parent / "src" / "ardig"
 
 MODULES = {
     # Virker uten QGIS, og kjenner ingen moduler.
-    "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island loose merge newparts patterns properties
+    "kjerne": """__init__ builtin cli copying details edges evaluation extensions faults form habits island loose merge newparts node patterns properties
         redraw repair rules session sosi split suggestion_log topology""",
     # Det flere moduler i vinduet deler.
     "felles": "gui.__init__ gui.common gui.edge_picture gui.header gui.journal gui.keys gui.native gui.theme gui.vertices",
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
-    "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.panels gui.view.signatures gui.view.style",
+    "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.node_layer gui.view.panels gui.view.signatures gui.view.style",
     "filer": """gui.files.__init__ gui.files.backup gui.files.progress gui.files.file_label gui.files.module""",
     "redigering": """gui.editing.__init__ gui.editing.copy_tool gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
         gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.pattern_model gui.editing.properties_panel

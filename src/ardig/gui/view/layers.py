@@ -44,6 +44,7 @@ from .signatures import (
     sign_key,
     written,
 )
+from .node_layer import NodeLayer
 from .style import (
     PLAIN,
     Shown,
@@ -115,6 +116,8 @@ class DocumentLayers:
         self._style_points()
         self.controls = ControlLayers(partial(_layer, document=document), self._geometry, self.areas)
         count, make = len(document.groups), partial(_layer, document=document)
+        self.nodes = NodeLayer(make("Knutepunkt", "Point", ()))
+        self.nodes.update(document, range(count))
         self.signs = CenterSigns(make("Signaturer", "Point", SIGN_FIELDS), count, self._geometry, self._area_label)
         self.places = PointSigns(
             make("Signaturer uten flater", "Point", POINT_FIELDS), count, self._geometry, self._area_label
@@ -159,6 +162,7 @@ class DocumentLayers:
 
     def show_vertices(self, on: bool) -> None:
         self._show_vertices = on
+        self.nodes.show(on)
         self._style_curves()
         self.curves.triggerRepaint()
 
@@ -239,7 +243,7 @@ class DocumentLayers:
     def all(self) -> list[QgsVectorLayer]:
         """Alle lagene, øverste først."""
         texts = [self.others.layer, self.curve_texts.layer, self.place_texts.layer, self.texts.layer]
-        lines = [self.marked, self.controls.marks, *texts, self.points, self.places.layer, self.signs.layer, self.curves]
+        lines = [self.marked, self.controls.marks, *texts, self.points, self.places.layer, self.signs.layer, self.nodes.layer, self.curves]
         return [*lines, self.controls.fills, self.surfaces]
 
     def visible(self, remarks: bool) -> list[QgsVectorLayer]:
@@ -343,6 +347,7 @@ class DocumentLayers:
         if len(self._signs) > known[1]:
             self._style_points()
         self.controls.update(document, groups)
+        self.nodes.update(document, groups)
         self._document = document
         for layer in (self.signs, self.places, self.texts, self.place_texts, self.curve_texts, self.others):
             layer.update(document, groups)
