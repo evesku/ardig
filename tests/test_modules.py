@@ -35,7 +35,7 @@ MODULES = {
         gui.visualisation.photo_dates gui.visualisation.projects
         gui.visualisation.relief_panel gui.visualisation.scene gui.visualisation.street_view
         gui.visualisation.support""",
-    "hjelp": "gui.guide.__init__ gui.guide.help_window gui.guide.module gui.guide.pages gui.guide.reader gui.guide.view",
+    "hjelp": "gui.guide.__init__ gui.guide.finder gui.guide.help_window gui.guide.module gui.guide.pages gui.guide.reader gui.guide.view",
     "innstillinger": """gui.settings.__init__ gui.settings.docks gui.settings.extension_tools
         gui.settings.module gui.settings.module_bar gui.settings.module_tools gui.settings.pick_tool
         gui.settings.shortcuts gui.settings.tool_form""",

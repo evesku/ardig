@@ -1,4 +1,4 @@
-"""Knappene «Hjelp» og «Dokumentasjon», nederst i raden til venstre."""
+"""«Søk» etter funksjoner, og knappene «Hjelp» og «Dokumentasjon» nederst i raden til venstre."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from qgis.PyQt.QtGui import QKeySequence
 
 from ..module import Function, Module
 from ..workspace import Workspace
+from .finder import FunctionSearch
 from .help_window import HelpWindow
 from .pages import DOCS, about, chapters
 from .reader import Reader
@@ -18,12 +19,24 @@ from .reader import Reader
 class Guide(Module):
     name = "Hjelp"
 
-    def __init__(self, workspace: Workspace, functions: Callable[[], Iterable[Function]], parent: QObject):
+    def __init__(
+        self, workspace: Workspace, functions: Callable[[], Iterable[tuple[str, Function]]], parent: QObject
+    ):
         super().__init__(workspace, parent)
         self._functions = functions
-        """Alle funksjonene i programmet, så hjelpen finner verktøyet som er på."""
+        """Alle funksjonene i programmet, hver med navnet på modulen den står i."""
         self.reader: Reader | None = None
         self.window: HelpWindow | None = None
+        self.finder: FunctionSearch | None = None
+        self.search_action = self.function(
+            "Søk",
+            self.show_search,
+            "Finn en funksjon etter navnet, og bruk den",
+            key="finn_funksjon",
+            default="Ctrl+F",
+            repeats=False,
+            listed=False,
+        )
         self.help_action = self.function(
             "Hjelp",
             self.show_help,
@@ -43,6 +56,12 @@ class Guide(Module):
             listed=False,
         )
 
+    def show_search(self) -> None:
+        if not self.finder:
+            self.finder = FunctionSearch(self.parent())
+        found = [(module, function) for module, function in self._functions() if function.action is not self.search_action]
+        self.finder.open(found, self.canvas)
+
     def show_documentation(self, path: Path | None = None, name: str = "") -> None:
         # Sidene leses på nytt når vinduet har vært lukket, så en oppdatering kommer med.
         if not self.reader or not self.reader.isVisible():
@@ -57,7 +76,7 @@ class Guide(Module):
     def show_help(self) -> None:
         if not self.window:
             self.window = HelpWindow(self.show_documentation, self.parent())
-        tool = next((f.action for f in self._functions() if f.mode and f.action.isChecked()), None)
+        tool = next((f.action for _, f in self._functions() if f.mode and f.action.isChecked()), None)
         if tool:
             name = tool.text()
             section = about(name, chapters())

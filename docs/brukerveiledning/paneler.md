@@ -22,10 +22,10 @@ Lukker du modulen, blir oppsettet som før. Det du selv har ordnet i mellomtiden
 | Redigering | Egenskaper og Hurtigklasser |
 | Topologi | Topologi |
 | Kontroll | Merknader |
-| Arbeidsflyt | Arbeidsliste, Skanning og Søk |
+| Arbeidsflyt | Arbeidsliste, Skanning og Spørring |
 
 ## Det som huskes
 
 Oppsettet huskes når du lukker ARDig. «Standardoppsett» under «Paneler» henter det første tilbake.
 
-Fra starten ligger arbeidslisten, skanningen, merknadene, søket og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen på linjen for visning.
+Fra starten ligger arbeidslisten, skanningen, merknadene, spørringen og topologien som faner til venstre. Fanene viser hvor mye som gjenstår, eller antall treff. Fanen skifter selv når du bruker tastene til en av dem, og et panel som er skjult, kommer fram når du trenger det. «Kartlag» ligger under. Til høyre ligger «Egenskaper», med flaten du peker på eller har valgt, og «Registrering» nederst, som viser hva som settes på det du endrer. Under ligger hurtigklassene. Tegnforklaringen slår du på med knappen på linjen for visning.

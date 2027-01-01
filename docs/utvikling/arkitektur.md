@@ -60,7 +60,7 @@ Raden til venstre har en knapp for hver modul. Et klikk viser funksjonene og pan
 | Redigering | Tegneverktøy, egenskaper, hurtigklasser og registrering | [gui/editing](../../src/ardig/gui/editing) |
 | Topologi | Flatedanning, og feil i geometrien og flatene | [gui/topology](../../src/ardig/gui/topology) |
 | Kontroll | Merknader på egenskaper og verdier | [gui/control](../../src/ardig/gui/control) |
-| Arbeidsflyt | Søk, arbeidsliste og skanning | [gui/workflow](../../src/ardig/gui/workflow) |
+| Arbeidsflyt | Spørring, arbeidsliste og skanning | [gui/workflow](../../src/ardig/gui/workflow) |
 | Visualisering | Eldre og nyere flybilder, 3D og Street View | [gui/visualisation](../../src/ardig/gui/visualisation) |
 | Innstillinger | Paneler, hurtigtaster, utseende og pluginer | [gui/settings](../../src/ardig/gui/settings) |
 | Hjelp | «Hjelp» og «Dokumentasjon» nederst i raden, med sidene fra `docs` | [gui/guide](../../src/ardig/gui/guide) |

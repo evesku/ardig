@@ -44,6 +44,8 @@ class Function:
     """Overskriften funksjonen står under i verktøylinjen og menyen."""
     pair: str = ""
     """Funksjoner med samme navn her er hverandres motsatte. De står sammen, skilt fra resten med en strek."""
+    words: str = ""
+    """Andre ord funksjonen kan finnes med i «Søk»."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,7 @@ class Module(QObject):
         place: QWidget | None = None,
         group: str = "",
         pair: str = "",
+        words: str = "",
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
         # Stedet må eie den. Ellers fjernes den fra et sted som er i ferd med å slettes når vinduet lukkes.
@@ -101,7 +104,9 @@ class Module(QObject):
         action.setCheckable(checkable)
         action.setChecked(checked)
         action.setAutoRepeat(repeats)
-        self.functions.append(Function(action, icon, key, default, alternative, listed, mode, place=place, group=group, pair=pair))
+        self.functions.append(Function(
+            action, icon, key, default, alternative, listed, mode, place=place, group=group, pair=pair, words=words
+        ))
         return action
 
     @property

@@ -90,8 +90,8 @@ class SearchField(QLineEdit):
         self.suggestions.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
         self.suggestions.setWidget(self)
         self.finder: Finder | None = None
-        self.setPlaceholderText("Søk i objektene")
-        self.setAccessibleName("Søk i objektene")
+        self.setPlaceholderText("Spørring på objektene")
+        self.setAccessibleName("Spørring på objektene")
         self.setClearButtonEnabled(True)
         self._start = 0
         """Plassen i teksten der forslaget skal stå."""
@@ -312,7 +312,7 @@ class SearchPanel(QWidget):
         layout.addWidget(self.about)
         self.standard = QPushButton()
         self.standard.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.standard.setToolTip("Et ferdig søk fra spesifikasjonen")
+        self.standard.setToolTip("En ferdig spørring fra spesifikasjonen")
         self.standard.clicked.connect(self._use_standard)
         self.standard.hide()
         layout.addWidget(self.standard)

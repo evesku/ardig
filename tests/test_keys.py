@@ -55,7 +55,7 @@ def test_shown_keys_follow_what_the_user_chooses(window, application):
 def test_search_field_shows_the_key_until_it_is_used(window, application):
     window.settings.panels.show_page(window.workflow.search)
     key = next(child for child in window.workflow.search.field.children() if child.objectName() == "key")
-    assert key.isVisible() and key.text() == "Ctrl+F"
+    assert key.isVisible() and key.text() == "Ctrl+E"
     window.workflow.search.field.setText("myr")
     assert not key.isVisible()
     make = next(child for child in window.workflow.search._main.children() if child.objectName() == "key")
@@ -76,7 +76,8 @@ def test_codes_show_what_is_missing(window, values, expected):
         ("flate", {"del", "ny_flate", "sla_sammen", "overflatemodell"}),
         ("ny fl", {"ny_flate"}),
         ("shift+f8", {"forrige_merknad"}),
-        ("ctrl + f", {"sok"}),
+        ("ctrl + f", {"finn_funksjon"}),
+        ("ctrl+e", {"sok"}),
         ("mellomrom", {"neste_i_listen", "forrige_i_listen"}),
         ("ctrl+enter", {"lag_arbeidsliste"}),
         ("page up", {"zoom_inn"}),
