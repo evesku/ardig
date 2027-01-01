@@ -20,8 +20,9 @@ from qgis.gui import QgsMapCanvas, QgsMapCanvasItem, QgsRubberBand
 from qgis.PyQt.QtCore import QObject, QRectF, QStandardPaths, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetricsF
 
-from ...edges import AHEAD, BEHIND, MEET, Picture, choices, repeats, sideways, until_boundary
+from ...edges import AHEAD, BEHIND, MEET, Picture, choices, choices_in_shade, repeats, sideways, until_boundary
 from ...habits import Habits
+from ...shadows import lighten
 from ...suggestion_log import append, without_credentials
 from .. import edge_picture
 from ..journal import build, without_secrets, write
@@ -117,6 +118,8 @@ class Suggestion(QObject):
         """Bildene som er på vei: hvilket flybilde det er, og midten av området."""
         self._pictures: list[tuple[tuple, Picture]] = []
         """De siste bildene, og hvilket flybilde de er fra."""
+        self._lifted: list[tuple[Picture, Picture | None]] = []
+        """De samme bildene med skyggene løftet, regnet ut når de trengs."""
         self._model: PatternModel | None = None
         self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
@@ -186,7 +189,7 @@ class Suggestion(QObject):
             self._fetch(layer, source, tail[-1])
             return
         style = self._habits.near(tail[-1])
-        found = choices(picture, tail, style)
+        found, shaded = choices_in_shade(picture, self._lighten(picture), tail, style)
         if not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
@@ -215,7 +218,7 @@ class Suggestion(QObject):
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
         self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style, turned)
+        self._note(layer, tail, style, turned, shaded)
         if not self.points:
             return
         keys = self.keys() if self.other else ("", "")
@@ -226,7 +229,9 @@ class Suggestion(QObject):
         self.changed.emit()
         self._prepare(layer, source)
 
-    def _note(self, layer, tail: list[tuple[float, float]], style, turned: bool = False) -> None:
+    def _note(
+        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False
+    ) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
             "hale": _rounded(tail),
@@ -243,6 +248,8 @@ class Suggestion(QObject):
         }
         if turned:
             attempt["til_siden"] = True  # Fra søket til siden, så det kan måles for seg.
+        if shaded:
+            attempt["skygge"] = True  # Fra bildet uten skygger.
         if self.other:
             attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
@@ -282,6 +289,17 @@ class Suggestion(QObject):
             self._fetch(layer, source, end)
         elif self._model is not None and not picture.relief and self._seen(source, end) is None:
             self._look(source, picture, end)
+
+    def _lighten(self, picture: Picture) -> Picture | None:
+        """Bildet med skyggene løftet, til forslagene. Kartet vises som før."""
+        if picture.relief:  # Skyggen i et skyggerelieff er ikke sol og skygge.
+            return None
+        for own, lifted in self._lifted:
+            if own is picture:
+                return lifted
+        lifted = lighten(picture)
+        self._lifted = [(picture, lifted), *self._lifted][:KEPT]
+        return lifted
 
     def _seen(self, source: tuple, place: tuple[float, float]) -> tuple | None:
         """Det modellen har sett på stedet, eller None når den ikke har sett der."""
@@ -349,6 +367,7 @@ class Suggestion(QObject):
             job.cancel()
         self._running.clear()
         self._pictures.clear()
+        self._lifted.clear()
         for item in (*self._bands, *self._tags):
             self._canvas.scene().removeItem(item)
 
