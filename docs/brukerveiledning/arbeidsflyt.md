@@ -22,6 +22,19 @@ Slik går du gjennom en fil uten å hoppe over noe.
 
 Linjen under feltet viser hvordan søket ble forstått. Du kan bruke navnene på kodene eller kodene selv, og alle egenskapene i filen. Tegnene er `=`, `!=`, `<`, `<=`, `>` og `>=`, og du kan også skrive «under» og «over». `*` står for hva som helst i en verdi. «og» binder sterkere enn «eller», og parenteser virker. Areal er i dekar hvis du ikke skriver m² eller ha, og lengde er i meter. `ikke skog` gir de andre flatene, og ikke grensene, for de har ingen arealtype. Treffene følger med når du endrer noe.
 
+`mangler påkrevd` finner alt som mangler minst én påkrevd egenskap, også arealtype, treslag, bonitet eller grunnforhold.
+
+### Endre alle treff
+
+Har du glemt datoene på det du har digitalisert, kan du fylle dem inn på alt samtidig:
+
+1. Søk etter det som skal endres, for eksempel `mangler datafangstdato`.
+2. Trykk på «Endre alle treff» under «Lag arbeidsliste», eller **Ctrl+Shift+A**.
+3. Fyll ut egenskapene. Tomme felt endres ikke. Knappen øverst sier hvor mange flater, grenser og punkter som endres, og under feltene står det for hver verdi.
+4. Trykk på «Endre», eller **Enter**. **Esc** eller «Avbryt» lukker skjemaet uten å endre noe.
+
+Bare objekter som mangler en verdi får den. Kryss av for «Overskriv verdier som finnes» for å gi alle verdien. Eldre filer kan ha hele `KVALITET` på én linje, og da kan målemetode, nøyaktighet og synbarhet ikke endres på de objektene. En egenskap som ikke hører til en objekttype, hoppes over, så en fiktiv grense får for eksempel ikke verifiseringsdato. Du kan fylle ut de påkrevde egenskapene, friteksten og informasjonen, men ikke arealtype, treslag, bonitet og grunnforhold. De endrer du for flatene med **Ctrl+A** og listene i egenskapspanelet. Initialene under «Registrering» settes foran friteksten, og fotodatoen brukes ikke her. Hele endringen angres med **Ctrl+Z**.
+
 ## Arbeidsliste
 
 «Lag arbeidsliste» under treffene, eller **Ctrl+Enter**, gjør dem til en arbeidsliste, og går til det første. Så blar du deg gjennom:

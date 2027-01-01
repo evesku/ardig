@@ -62,6 +62,7 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Neste treff | F3 |
 | Forrige treff | Shift+F3 |
 | Velg alle treff | Ctrl+A |
+| Endre alle treff | Ctrl+Shift+A |
 | Lag arbeidsliste | Ctrl+Enter |
 | Neste i arbeidslisten | Mellomrom |
 | Forrige i arbeidslisten | Shift+Mellomrom |

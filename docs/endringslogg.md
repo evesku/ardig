@@ -4,6 +4,8 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- «Endre alle treff» (Ctrl+Shift+A) i «Søk» gir alle flatene, grensene og punktene i treffene de samme egenskapene, i ett steg
+- Søket «mangler påkrevd» finner alt som mangler en påkrevd egenskap
 - «Foreslå videre» (beta) følger en nabogrense parallelt når flybildet ikke gir noe forslag
 - «Hjelp» har fått tasten F9 og «Dokumentasjon» Shift+F9, i stedet for F1 og Shift+F1
 - To nye knapper nederst til venstre: «Hjelp» (F1) forteller om verktøyet du bruker, og «Dokumentasjon» (Shift+F1) åpner brukerveiledningen og referansen med søk

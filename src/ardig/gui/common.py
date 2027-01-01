@@ -16,6 +16,16 @@ ALLOWED, REJECTED = QColor(0, 90, 200), QColor(200, 30, 30)
 MISSING_COLOR = QColor("#e5484d")
 """Rammen rundt et påkrevd felt uten verdi. Fargen synes både i lyst og mørkt utseende."""
 
+INITIALS = "ardig/initialer"
+"""Innstillingen med initialene som settes foran friteksten."""
+DETAIL_TITLES = {
+    "KLASSIFISERINGSMETODE": "Metode",
+    "ARAVGRTYPE": "Avgrensning",
+    "DATAFANGSTDATO": "Datafangst",
+    "VERIFISERINGSDATO": "Verifisert",
+    "DATAFANGSTMETODE": "Målemetode",
+}
+
 
 def reason(error: Exception) -> str:
     """Årsaken til at en endring ble avvist."""
