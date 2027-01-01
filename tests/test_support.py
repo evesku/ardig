@@ -371,7 +371,7 @@ def test_the_number_keys_turn_layers_on_and_off(window, tmp_path):
 
     press(window, key.Key_Escape)
     assert not window.maps.layer_box.isVisible() and window.workspace.chosen
-    press(window, key.Key_4)
+    press(window, key.Key_6)
     assert window.module_tools.opened == ["Kontroll"] and len(panel.layers) == 1  # tallene åpner modulene igjen
 
 
