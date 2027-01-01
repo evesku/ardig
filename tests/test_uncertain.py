@@ -1,13 +1,13 @@
 """Synbarhet 3 der kanten er utydelig, og forslag ved utydelige kanter."""
 
-from decimal import Decimal
+import pytest
 
-import numpy as np
+np = pytest.importorskip("numpy")
 
-from ardig.edges import RESOLUTION, Picture, choices, unclear_choice, unclear_stretches
-from ardig.sosi import Document
-from ardig.uncertain import mark_uncertain
-from tests.conftest import FILE
+from ardig.edges import RESOLUTION, Picture, choices, unclear_choice, unclear_stretches  # noqa: E402
+from ardig.sosi import Document  # noqa: E402
+from ardig.uncertain import mark_uncertain  # noqa: E402
+from tests.conftest import FILE  # noqa: E402
 
 
 def picture(contrast_for_x):
