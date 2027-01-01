@@ -25,8 +25,8 @@ Nederst til høyre står navnet på filen, om den er endret, og et kryss som luk
 
 Nederst i raden til venstre ligger to knapper:
 
-- **«Hjelp» (F1)** åpner et lite vindu om verktøyet du har på: hva det gjør, tasten og avsnittet om det i brukerveiledningen. Har du ikke noe verktøy på, viser vinduet hvordan du kommer i gang. Verktøyet er fortsatt på.
-- **«Dokumentasjon» (Shift+F1)** åpner brukerveiledningen og referansen, med innholdsliste og søk. Søket viser sidene som har alle ordene, og merker stedene på siden.
+- **«Hjelp» (F9)** åpner et lite vindu om verktøyet du har på: hva det gjør, tasten og avsnittet om det i brukerveiledningen. Har du ikke noe verktøy på, viser vinduet hvordan du kommer i gang. Verktøyet er fortsatt på.
+- **«Dokumentasjon» (Shift+F9)** åpner brukerveiledningen og referansen, med innholdsliste og søk. Søket viser sidene som har alle ordene, og merker stedene på siden.
 
 Begge vinduene kan stå oppe mens du arbeider, og lukkes med **Esc** når du er i dem.
 

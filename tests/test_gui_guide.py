@@ -38,7 +38,7 @@ def test_help_tells_about_the_tool_in_use(window):
 
 
 def test_help_without_a_tool_shows_how_to_start(window):
-    QTest.keyClick(window.canvas, Qt.Key.Key_F1)
+    QTest.keyClick(window.canvas, Qt.Key.Key_F9)
     assert window.guide.window.page.toPlainText().startswith("Kom i gang")
 
 
