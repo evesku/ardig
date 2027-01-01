@@ -19,6 +19,7 @@
 - [Kommandolinjen](referanse/kommandolinjen.md)
 - [Kontrollregler og spesifikasjon](referanse/spesifikasjon.md)
 - [Pluginer](referanse/plugin.md)
+- [AR50](referanse/ar50.md)
 
 ## Utvikling
 

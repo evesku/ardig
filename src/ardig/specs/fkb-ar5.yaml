@@ -2,6 +2,10 @@ navn: FKB-AR5
 versjon: 5.0.1 og 5.1
 kilde: https://dokument.geonorge.no/produktspesifikasjoner/fkb-ar5/Versjon 5.0.1/fkb-ar5-501.pdf
 
+# AR50 har de samme objekttypene, men andre koder og minstearealer, og skal ikke
+# vurderes mot disse reglene.
+ikke_for: [AR50]
+
 # En grense som tegnes når en flate deles. Koden 4206 er grense mot annet
 # arealressurskartlagt areal. Nøyaktigheten er kravet til stedfesting, 2 meter.
 ny_grense:

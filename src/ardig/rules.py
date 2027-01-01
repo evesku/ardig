@@ -99,6 +99,8 @@ class Specification:
     på den den ligger under foran seg, som ``KVALITET.SYNBARHET``."""
     optional: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Tekster hver objekttype kan ha. De kan mangle."""
+    not_for: frozenset[str] = frozenset()
+    """Datasett spesifikasjonen ikke skal velges for, selv om objekttypene er de samme."""
 
     def combinations_for(self, group: Group) -> AllowedCombinations | None:
         """Regelen som sier hvilke verdier objektet kan ha sammen."""
@@ -162,7 +164,7 @@ def parse_specification(
         raise SpecError(f"Ugyldig YAML: {error}") from None
     optional = {
         "kilde", "egenskaper", "koder", "ny_grense", "nytt_punkt", "fotodato", "registrering", "arbeidsliste",
-        "fritekst", "paakrevd", "valgfri", "tegnet_paa_nytt",
+        "fritekst", "paakrevd", "valgfri", "tegnet_paa_nytt", "ikke_for",
     }
     fields = _fields(data, "spesifikasjonen", {"navn", "versjon", "regler"}, optional)
     if not isinstance(fields["regler"], list) or not fields["regler"]:
@@ -193,6 +195,9 @@ def parse_specification(
     for name in registration:
         if not codes.get(name):
             raise SpecError(f"registrering: {name} må ha verdier under koder")
+    not_for = fields.get("ikke_for", [])
+    if not isinstance(not_for, list):
+        raise SpecError("ikke_for må være en liste med datasett")
     return Specification(
         name=str(fields["navn"]),
         version=str(fields["versjon"]),
@@ -208,7 +213,20 @@ def parse_specification(
         free_text=_free_text(fields.get("fritekst")),
         required=_by_type(fields.get("paakrevd", {}), "paakrevd"),
         optional=_by_type(fields.get("valgfri", {}), "valgfri"),
+        not_for=frozenset(str(name).upper() for name in not_for),
     )
+
+
+def dataset(document: Document) -> str | None:
+    """Datasettet filen sier den er, som «AR50». None når den ikke sier det.
+
+    Filhodet har det under ..OBJEKTKATALOG. Mangler det, sier ARKARTSTD på flatene
+    om de er fra AR50. AR50S er snaumark i AR50.
+    """
+    if name := object_value(document.head, "KORTNAVN"):
+        return name.upper()
+    standards = (object_value(group, "ARKARTSTD") for group in document.groups)
+    return "AR50" if any(value in ("AR50", "AR50S") for value in standards) else None
 
 
 def _worklist(data: Any) -> WorklistDefinition | None:
