@@ -2084,3 +2084,18 @@ def test_a_damaged_file_is_not_opened_and_the_open_one_stays(window, tmp_path, m
     assert not window.open(bad)
     assert said == ["Filen kunne ikke åpnes"]
     assert areas(window) == before
+
+
+def test_the_class_from_one_file_is_not_used_in_a_file_without_classes(window, tmp_path):
+    from loose_data import document
+
+    empty = tmp_path / "tom.sos"
+    document().write(empty)
+    window.editing.new_point.trigger()
+    window.editing.class_actions[1].trigger()
+    window.editing.new_point.trigger()
+    assert window.open(empty)
+    window.editing.new_point.trigger()  # ga AttributeError
+    assert window.editing.new_class is None
+    window.editing.edit_classes.trigger()
+    assert "når en AR5-fil er åpen" in message(window)
