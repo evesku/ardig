@@ -18,13 +18,12 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from ...rules import Specification, coded
-from ..common import Choice
+from ..common import INITIALS, Choice
 
 KEEP = "Behold"
 OFF = "Verdiene på det du endrer blir stående."
 ON = "Settes på det du endrer."
 UNKNOWN = "Spesifikasjonen for filen har ingen regler for dette."
-INITIALS = "ardig/initialer"
 SUGGESTED = 5
 """Flest forslag til fotodato i hver av de to delene av listen, så bare de mest aktuelle står der."""
 TITLES = {"OPPHAV": "Opphav", "KLASSIFISERINGSMETODE": "Metode"}

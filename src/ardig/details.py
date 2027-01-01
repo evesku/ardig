@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import NamedTuple
 
-from .properties import _place_after, _quoted
+from .properties import _place_after, _quoted, free_text, group_values, set_free_text
 from .rules import Specification, object_value
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, Token, quote, unquote
 
@@ -222,6 +223,86 @@ def parsed(specification: Specification, path: str, text: str) -> str:
     raise SosiError(f"{name} må være en dato, som 31.12.2026")
 
 
+def editable_properties(specification: Specification | None, group: Group) -> tuple[str, ...]:
+    """Alt som kan fylles ut på objektet: de påkrevde, friteksten og de valgfrie."""
+    text = specification.free_text if specification else None
+    own = (text.property,) if text and text.object_type in ("", object_value(group, "OBJTYPE")) else ()
+    return required_properties(specification, group) + own + optional_properties(specification, group)
+
+
+def missing_required(specification: Specification, group: Group) -> bool | None:
+    """Om en påkrevd egenskap mangler, også i klassen. None når ingenting er påkrevd for objektet."""
+    rule = specification.combinations_for(group)
+    paths = (*(rule.properties if rule else ()), *required_properties(specification, group))
+    return any(not detail(group, path) and _one_line(group, path) in (None, "") for path in paths) if paths else None
+
+
+def _one_line(group: Group, path: str) -> str | None:
+    """Verdien når egenskapen over har alt på én linje, som ``..KVALITET 24 200``. Ellers None.
+
+    Da kan underegenskapen verken settes inn eller endres.
+    """
+    above, _, _ = _find(group, path)
+    if above is None:
+        return None
+    after = group.tokens[group.tokens.index(above) + 1 :]
+    if not after or after[0].kind == "name":
+        return None
+    return " ".join(dict(group_values(group)).get(leaf(path), ()))
+
+
+@dataclass(frozen=True)
+class Filling:
+    """Hva som skjer med én egenskap når mange objekter fylles ut samtidig."""
+
+    path: str
+    value: str
+    change: tuple[int, ...]
+    """Serienumrene til objektene som får verdien."""
+    kept: int = 0
+    """Antall som har en annen verdi, og beholder den."""
+    replaced: int = 0
+    """Antall av ``change`` som hadde en annen verdi fra før."""
+    locked: int = 0
+    """Antall som ikke kan endres, fordi egenskapene står på én linje i filen."""
+
+
+def plan_details(
+    document: Document,
+    serials: Iterable[int],
+    values: Mapping[str, str],
+    specification: Specification,
+    overwrite: bool = False,
+) -> list[Filling]:
+    """Hvem som får hver verdi. Objekter som ikke kan ha egenskapen, hoppes over.
+
+    Uten ``overwrite`` får bare de som mangler en verdi. Gir SosiError når en verdi ikke er lovlig.
+    """
+    groups = [document.by_serial[serial] for serial in serials]
+    free = specification.free_text.property if specification.free_text else None
+    plan = []
+    for path, text in values.items():
+        value = text.strip() if path == free else parsed(specification, path, text)
+        change, kept, replaced, locked = [], 0, 0, 0
+        for group in groups:
+            if path not in editable_properties(specification, group):
+                continue
+            line = None if path == free else _one_line(group, path)
+            old = free_text(group, path) if path == free else detail(group, path) if line is None else line
+            if old == value:
+                continue
+            if old and not overwrite:
+                kept += 1
+                continue
+            if line is not None:
+                locked += 1
+                continue
+            change.append(group.serial)
+            replaced += bool(old)
+        plan.append(Filling(path, value, tuple(change), kept, replaced, locked))
+    return plan
+
+
 def set_details(
     document: Document, serials: Iterable[int], values: Mapping[str, str], specification: Specification
 ) -> Document:
@@ -233,8 +314,12 @@ def set_details(
     if missing := sorted(wanted - document.by_serial.keys()):
         raise SosiError(f"Objekt {missing[0]} finnes ikke")
     result = document
+    free = specification.free_text
     for given, text in values.items():
         name = given.upper()
+        if free and name == free.property:
+            result = set_free_text(result, wanted, free, text)
+            continue
         texts: dict[int, str] = {}
         for index, group in enumerate(result.groups):
             if group.serial not in wanted:

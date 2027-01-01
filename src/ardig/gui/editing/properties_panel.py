@@ -18,16 +18,9 @@ from qgis.PyQt.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QVB
 
 from ...details import CODE, DATE, LONGEST, NUMBER, TEXT, kind_of, leaf, shown
 from ...rules import AllowedCombinations, Specification, coded
-from ..common import Choice, frame_missing
+from ..common import DETAIL_TITLES, Choice, frame_missing
 
 TITLES = {"ARTYPE": "Arealtype", "ARTRESLAG": "Treslag", "ARSKOGBON": "Bonitet", "ARGRUNNF": "Grunnforhold"}
-DETAIL_TITLES = {
-    "KLASSIFISERINGSMETODE": "Metode",
-    "ARAVGRTYPE": "Avgrensning",
-    "DATAFANGSTDATO": "Datafangst",
-    "VERIFISERINGSDATO": "Verifisert",
-    "DATAFANGSTMETODE": "Målemetode",
-}
 DETAIL_HEIGHT, HEADING_HEIGHT = 31, 18
 LABEL_WIDTH = 84
 """Så listene for klassen og feltene under står rett under hverandre."""
