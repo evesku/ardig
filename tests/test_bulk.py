@@ -70,3 +70,10 @@ def test_quality_on_one_line_is_skipped(document, specification):
     assert (visibility.change, visibility.locked) == ((2,), 1)
     for filling in (method, visibility):
         document = set_details(document, filling.change, {filling.path: filling.value}, specification)
+
+
+def test_quality_on_one_line_is_read(document):
+    boundary = document.by_serial[1]
+    assert detail(boundary, "KVALITET.DATAFANGSTMETODE") == "24"
+    assert detail(boundary, "KVALITET.NØYAKTIGHET") == "200"
+    assert detail(boundary, "KVALITET.SYNBARHET") == ""
