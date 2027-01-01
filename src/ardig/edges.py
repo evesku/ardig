@@ -110,6 +110,10 @@ OUTSIDE = 0.3
 """Hvor likt utsiden det må være der: 1 er som langs linjen, og 0 er midt mellom sidene."""
 SHADE = 15.0
 """Er det så mye blåere forbi svingen enn på utsiden bak, ligger det trolig en skygge over veien der."""
+SIDEWAYS = (30, 45, 60, 75, 90)
+"""Så mange grader til hver side det letes, når det ikke er noe forslag rett fram."""
+DOUBTFUL_SIDEWAYS = 0.15
+"""Høyeste snittpris for et forslag til siden. Strengt, for det bommer lettere enn de andre."""
 SAME = 1.5
 """Så nær et annet forslag må et sted ligge for å være det samme, i meter."""
 LEAST_SAME = 0.7
@@ -314,6 +318,35 @@ def choices(
     if len(lines) > 1:
         lines.sort(key=_turned)
     return [_finish(way, line, aside, style, None) for way in lines]
+
+
+def sideways(picture: Picture, line: Sequence[XY], style: Style | None = None) -> list[XY]:
+    """Et forslag som begynner på skrå til siden, uten stedet linjen slutter nå. Tom når ingen er tydelig.
+
+    Brukes der ``choices`` ikke gir noe, som oftest fordi linjen svinger skarpt. Buene
+    følges på nytt fra hver retning i ``SIDEWAYS``, og den billigste vinner, med et
+    lite fradrag for lengden og et tillegg for hvor mye den svinger av.
+    """
+    tail = _every(line, RESOLUTION, BEHIND)
+    if picture.relief or len(tail) * RESOLUTION < SHORTEST:
+        return []
+    edge = _learn(picture, tail, None)
+    if edge is None:
+        return []
+    likeness, aside, behind, _ = edge
+    straight = _direction(tail[-round(HEADING / RESOLUTION) - 1 :])
+    best = None
+    for angle in (side * aim for aim in SIDEWAYS for side in (1, -1)):
+        cos, sin = np.cos(np.radians(angle)), np.sin(np.radians(angle))
+        forward = np.array([[cos, -sin], [sin, cos]]) @ straight
+        path, paid = _along_curves(picture, likeness, tail, aside, behind, forward)
+        count = _sure(paid)
+        if count * RESOLUTION <= SHORTEST or np.mean(paid[:count]) > DOUBTFUL_SIDEWAYS:
+            continue
+        price = np.mean(paid[:count]) + 0.15 * abs(angle) / 90 - 0.002 * min(count, 60)
+        if best is None or price < best[0]:
+            best = price, path[len(tail) - 1 : len(tail) + count]
+    return [] if best is None else _finish(best[1], line, aside, style, None)
 
 
 def _turned(way: np.ndarray) -> float:

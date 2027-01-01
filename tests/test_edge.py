@@ -6,7 +6,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from ardig.edges import Picture, ahead, choices, textured, until_boundary  # noqa: E402
+from ardig.edges import Picture, ahead, choices, sideways, textured, until_boundary  # noqa: E402
 
 from ardig.habits import Style  # noqa: E402
 from ardig.extensions import load_registry  # noqa: E402
@@ -315,3 +315,23 @@ def test_two_suggestions_at_an_exit_with_the_straight_one_first():
 
 def test_one_suggestion_along_a_road_without_an_exit():
     assert len(choices(exit_road(), [(5.0, 34.0), (30.0, 34.0)])) == 1
+
+
+def corner(angle):
+    """100 x 100 m der kanten går rett nord langs øst 50, og svinger ``angle`` grader mot høyre ved nord 50."""
+    east = np.arange(250) * 0.4
+    x, y = np.meshgrid(east, 100 - east)
+    turned = (x - 50) * np.cos(np.radians(angle)) - (y - 50) * np.sin(np.radians(angle))
+    pixels = np.where(np.where(y < 50, x < 50, turned < 0)[..., None], (40, 60, 30), (190, 180, 120))
+    noise = np.random.default_rng(1).normal(0, 12, pixels.shape)
+    return Picture(np.clip(pixels + noise, 0, 255).astype(np.uint8), 0, 100, 0.4)
+
+
+def test_a_sharp_corner_is_found_by_searching_sideways():
+    image, line = corner(75), [(50.0, 20.0), (50.0, 51.0)]
+    assert choices(image, line) == []  # Rett fram er det ingen kant.
+    way = sideways(image, line)
+    east, north = way[-1]
+    assert east > 70 and north == pytest.approx(50 + (east - 50) / np.tan(np.radians(75)), abs=2)
+    assert sideways(image._replace(relief=True), line) == []
+

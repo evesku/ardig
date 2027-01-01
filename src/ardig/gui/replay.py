@@ -100,6 +100,8 @@ def suggest(attempt: dict, picture: edges.Picture, model, traits: dict) -> list:
         if "seen" not in traits:
             traits["seen"] = model.look(picture, tail[-1])
         found = edges.choices(picture, tail, style, traits["seen"])
+    if not found and (way := edges.sideways(picture, tail, style)):
+        found = [way]
     return found
 
 
