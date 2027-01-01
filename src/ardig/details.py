@@ -42,8 +42,13 @@ def kind_of(specification: Specification, path: str) -> str:
 
 
 def detail(group: Group, path: str) -> str:
-    """Verdien slik den står i filen, eller tom tekst når egenskapen mangler."""
-    _, _, values = _find(group, path)
+    """Verdien slik den står i filen, eller tom tekst når egenskapen mangler.
+
+    Står alt på én linje, som ``..KVALITET 24 200``, leses verdien etter plassen.
+    """
+    _, row, values = _find(group, path)
+    if not row and (line := _one_line(group, path)) is not None:
+        return line
     if len(values) == 1:
         return unquote(values[0].text)
     return group.text[values[0].start : values[-1].end] if values else ""
@@ -234,7 +239,7 @@ def missing_required(specification: Specification, group: Group) -> bool | None:
     """Om en påkrevd egenskap mangler, også i klassen. None når ingenting er påkrevd for objektet."""
     rule = specification.combinations_for(group)
     paths = (*(rule.properties if rule else ()), *required_properties(specification, group))
-    return any(not detail(group, path) and _one_line(group, path) in (None, "") for path in paths) if paths else None
+    return any(not detail(group, path) for path in paths) if paths else None
 
 
 def _one_line(group: Group, path: str) -> str | None:
@@ -287,14 +292,13 @@ def plan_details(
         for group in groups:
             if path not in editable_properties(specification, group):
                 continue
-            line = None if path == free else _one_line(group, path)
-            old = free_text(group, path) if path == free else detail(group, path) if line is None else line
+            old = free_text(group, path) if path == free else detail(group, path)
             if old == value:
                 continue
             if old and not overwrite:
                 kept += 1
                 continue
-            if line is not None:
+            if path != free and _one_line(group, path) is not None:
                 locked += 1
                 continue
             change.append(group.serial)
