@@ -486,6 +486,23 @@ def test_a_height_model_that_is_turned_on_lies_on_top_of_the_aerial_picture(wind
     assert not terrain_action.isChecked() and panel.names == ["Norge i bilder", surface.name]
 
 
+def test_the_economic_map_is_always_in_the_list(window, server, monkeypatch):
+    monkeypatch.setattr(background, "ECONOMIC_URL", f"{server}/wms")
+    monkeypatch.setattr(background, "ECONOMIC_LAYER", "gronn")
+    panel = window.maps.background
+    assert not panel.is_on(background.ECONOMIC)
+    panel.toggle_base(background.ECONOMIC)
+    assert panel.names[0] == "Økonomisk kartverk"
+    panel._list.setCurrentRow([source for source, _ in panel._sources()].index(background.ECONOMIC))
+    assert not panel._remove.isEnabled()
+
+
+def test_the_coordinate_system_is_not_encoded_in_the_source():
+    # QGIS finner ikke kartet med «crs=EPSG%3A25833».
+    for uri in (background.economic_uri("EPSG:25833"), background.relief_uri("dtm", "EPSG:25833")):
+        assert uri.startswith("crs=EPSG:25833&")
+
+
 @pytest.mark.parametrize(
     "system, zone", [("EPSG:25832", "25832"), ("EPSG:25833", "25833"), ("EPSG:25834", "25833"), ("EPSG:25835", "25835")]
 )
