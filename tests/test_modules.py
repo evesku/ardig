@@ -14,7 +14,7 @@ MODULES = {
     # Filen som er åpen og det som er valgt, og formen modulene har.
     "arbeidsflate": "gui.module gui.workspace",
     # Kartlagene som tegner filen, og farger og prøver flere moduler viser.
-    "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.panels gui.view.signatures gui.view.style",
+    "kartbilde": "fysak gui.view.control_layers gui.view.layers gui.view.node_layer gui.view.panels gui.view.signatures gui.view.style",
     "filer": """gui.files.__init__ gui.files.backup gui.files.progress gui.files.file_label gui.files.module""",
     "redigering": """gui.editing.__init__ gui.editing.copy_tool gui.editing.island_tool gui.editing.line_tool gui.editing.loose_tools
         gui.editing.merge_tool gui.editing.module gui.editing.move_tool gui.editing.pattern_model gui.editing.properties_panel

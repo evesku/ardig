@@ -82,11 +82,15 @@ def test_a_node_is_set_at_a_crossing_and_removed_again(window, tmp_path):
     original = ends(window)
     crossing = window.workspace.finder.world((5000, 10000))
 
+    dots = window.workspace.layers.nodes.layer
+    assert dots.featureCount() == 1  # Rammen møter seg selv.
     editing.set_node.trigger()
     click(window, *crossing)
+    assert dots.featureCount() == 2
     parts = ends(window)
     assert len(parts) == 4 and all((5000, 10000) in (p[0], p[-1]) for p in parts), message(window)
     editing.remove_node.trigger()
     assert not editing.set_node.isChecked()
     click(window, *crossing)
     assert sorted(ends(window)) == sorted(original), message(window)
+    assert dots.featureCount() == 1

@@ -54,6 +54,8 @@ En grense kan ikke deles der den allerede slutter, og en grense med høyder kan 
 
 ## Sett og fjern knutepunkt
 
+Et knutepunkt er der to eller flere grenseender møtes. Når punktene vises i kartet, er knutepunktene mørke, runde prikker, og de andre punktene små, hvite firkanter. En lovlig løs ende er ikke et knutepunkt.
+
 «Sett knutepunkt» brukes der to grenser ligger over hverandre uten å være delt. Pek på krysset, så viser en ring hvor knutepunktet kommer, og klikk. Begge grensene deles der, med de samme egenskapene som før. Det virker også der en grense ender midt på en annen. En grense med høyder kan ikke deles ennå.
 
 «Fjern knutepunkt» gjør det motsatte. Klikk på knutepunktet, så slås grensene sammen tvers over det, og de krysser hverandre uten å være delt. Møtes tre grenser der, slås de to som går rettest fram sammen. Grensene som slås sammen, må ha de samme egenskapene og gå rundt de samme flatene. Derfor kan du ikke fjerne et knutepunkt der dannede flater møtes. Møtes bare to grenser ende mot ende, bruker du «Slå sammen grenser».
