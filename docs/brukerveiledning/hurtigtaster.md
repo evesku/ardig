@@ -60,8 +60,8 @@ Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjer
 | Funksjon | Tast |
 | --- | --- |
 | Spørring | Ctrl+E |
-| Neste treff | F3 |
-| Forrige treff | Shift+F3 |
+| Neste treff | Ctrl+G |
+| Forrige treff | Ctrl+Shift+G |
 | Velg alle treff | Ctrl+A |
 | Endre alle treff | Ctrl+Shift+A |
 | Lag arbeidsliste | Ctrl+Enter |

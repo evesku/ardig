@@ -16,7 +16,7 @@ Slik går du gjennom en fil uten å hoppe over noe.
 | `mangler opphav` | objekter uten opphav, av typene som ellers har det |
 | `nr 1843` | objektet med det nummeret |
 
-- **Enter** går til det første treffet, **F3** til det neste og **Shift+F3** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
+- **Enter** går til det første treffet, **Ctrl+G** til det neste og **Ctrl+Shift+G** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
 - **Ctrl+A** velger alle flatene i treffene, så du kan endre dem samlet.
 - **Tab** setter inn det første forslaget, og piltastene velger et annet. Er feltet tomt, står de siste spørringene øverst. Esc tømmer feltet.
 

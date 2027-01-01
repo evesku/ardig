@@ -93,9 +93,9 @@ class Workflow(Module):
             default="Ctrl+E",
             words="søk utvalg finn objekter",
         )
-        self.next_hit = add("Neste treff", lambda: self._step_hit(True), icon="next", key="neste_treff", default="F3")
+        self.next_hit = add("Neste treff", lambda: self._step_hit(True), icon="next", key="neste_treff", default="Ctrl+G")
         self.previous_hit = add(
-            "Forrige treff", lambda: self._step_hit(False), icon="previous", key="forrige_treff", default="Shift+F3"
+            "Forrige treff", lambda: self._step_hit(False), icon="previous", key="forrige_treff", default="Ctrl+Shift+G"
         )
         self.select_hits = add(
             "Velg alle treff",
