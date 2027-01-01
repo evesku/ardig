@@ -3,6 +3,7 @@
 from decimal import Decimal
 from pathlib import Path
 
+import loose_data
 import pytest
 
 from ardig.evaluation import run_tool
@@ -228,3 +229,14 @@ def test_tool(document):
     result = run_tool(registry, "tegn-om", document, {"linje": line})
     assert result.messages == ("Tegnet om kurve 1", "Berørte flater: 5, 6")
     assert result.new.geometry == () and result.affected >= {1}
+
+
+def test_a_line_that_meets_the_boundaries_out_of_order_is_refused():
+    loose = loose_data.document(
+        loose_data.curve(1, (0, 0), (5000, 0)),
+        loose_data.curve(2, (5000, 0), (5000, 20000)),
+        loose_data.curve(5, (5000, 0), (10000, 0), (10000, 20000), (5000, 20000)),
+        loose_data.curve(6, (5000, 20000), (0, 0)),
+    )
+    with pytest.raises(SosiError, match="Linjen må"):
+        redraw_boundary(loose, [(10000, 2), (0, 0), (8215, 1556), (-1, 0)])

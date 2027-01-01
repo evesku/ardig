@@ -124,7 +124,11 @@ def _move_end(document: Document, serial: int, last: int, *to: int) -> Document:
     if not has_kp:
         # Etter en egenskap på punktet må koordinatene begynne på nytt.
         text = _resume(text, number)
-    return document.rewrite({document.groups.index(curve): text})
+    document = document.rewrite({document.groups.index(curve): text})
+    points = _curve(document, serial).coordinates
+    if any(a == b for a, b in zip(points, points[1:])):
+        document = _remove_repeats(document, serial)
+    return document
 
 
 def _legal(document: Document, serial: int, last: int) -> Document:

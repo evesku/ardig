@@ -83,3 +83,9 @@ def test_the_line_may_not_break_a_surface(document):
     moved = Document(document.text.replace("5000 5000\n", "3000 10100\n"))
     with pytest.raises(EditRejected):
         remove_point(moved, 1, 1)
+
+
+def test_removing_the_tip_of_a_spike_leaves_no_double_point():
+    spike = lines(curve(1, "0 0", "0 100", "50 100", "0 100", "0 200"))
+    result = remove_point(spike, 1, 2)
+    assert result.document.by_serial[1].coordinates == ((0, 0), (0, 100), (0, 200))

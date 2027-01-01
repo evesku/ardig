@@ -3,6 +3,7 @@
 import random
 from pathlib import Path
 
+import loose_data
 import pytest
 
 from ardig.builtin import split
@@ -191,3 +192,10 @@ def test_random_lines_never_make_errors(document):
         document = result.document
     assert split_count > 40
     assert check(Document(document.text)) == []
+
+
+def test_a_boundary_without_length_does_not_stop_a_split():
+    """Slike kan stå i filer som er skadet, og da skal flaten likevel kunne deles."""
+    surface = ".FLATE 3:\n..OBJTYPE ArealressursFlate\n..ARTYPE 21\n..REF :1 :2\n..NØ\n5000 5000\n"
+    damaged = loose_data.document(loose_data.FRAME, loose_data.curve(2, (0, 0), (0, 0)), surface)
+    assert len(split_surface(damaged, 3, [(5000, -10), (5000, 21000)]).surfaces) == 2

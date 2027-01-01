@@ -17,7 +17,7 @@ from itertools import pairwise
 from .form import surface_around
 from .rules import NewBoundary
 from .sosi import Document, Group, SosiError, quote
-from .split import _crosses_itself, _Cut, _Editor, _meetings, _near_segment, _without_repeats, property_rows
+from .split import _self_nodes, _Cut, _Editor, _meetings, _near_segment, _without_repeats, property_rows
 from .topology import CURVES, NE, _extend_area, is_area_point
 
 
@@ -38,13 +38,6 @@ def add_boundary(
     if len(line) < 2:
         raise SosiError("Linjen må ha minst to ulike punkt")
     closed = line[0] == line[-1] and len(line) > 3
-    if closed:
-        # Endene møtes, så ringen sjekkes uten det siste og uten det første stykket, og i skjøten.
-        crosses = any(map(_crosses_itself, (line[:-1], line[1:], [line[-2], line[0], line[1]])))
-    else:
-        crosses = _crosses_itself(line)
-    if crosses:
-        raise SosiError("Linjen krysser seg selv")
     low = min(p[0] for p in line) - 1, min(p[1] for p in line) - 1
     high = max(p[0] for p in line) + 1, max(p[1] for p in line) + 1
     curves = []
@@ -56,7 +49,8 @@ def add_boundary(
             curves.append(curve)
     line = _through(line, [point for curve in curves for point in curve.coordinates])
     editor = _Editor(document)
-    meetings: set[tuple[tuple[int, Fraction], NE]] = set()
+    # Der linjen møter seg selv, blir det knutepunkt, som mot andre grenser.
+    meetings = _self_nodes(line)
     cut = []
     for curve in curves:
         points = curve.coordinates

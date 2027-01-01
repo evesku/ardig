@@ -1,12 +1,15 @@
 """Et punkt som dras inntil punktet på en annen grense, festes til det og gir et knutepunkt."""
 
 from datetime import date
+from decimal import Decimal
 
+import loose_data
 import pytest
 
 from ardig.evaluation import run_tool
 from ardig.extensions import load_registry
-from ardig.sosi import Document
+from ardig.faults import join_ends
+from ardig.sosi import Document, SosiError
 
 from conftest import FILE
 
@@ -46,3 +49,12 @@ def test_moving_onto_a_point_of_another_boundary_makes_a_node(tmp_path, photo_da
     )
     assert len(ends_at_target(result.document)) == 4
     assert "Knyttet til nabogrensen" in result.messages
+
+
+def test_a_boundary_is_not_knit_away(tmp_path):
+    """Begge endene av en kort stump ville havnet på samme sted, og da får den stå."""
+    stump = loose_data.document(
+        loose_data.curve(1, (0, 0), (0, 10000)), loose_data.curve(2, (100, 5000), (200, 5000))
+    )
+    with pytest.raises(SosiError, match="så kort"):
+        join_ends(stump, (150, 5000), Decimal(3))

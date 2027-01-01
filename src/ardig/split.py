@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cmp_to_key
+from itertools import pairwise
 
 from .rules import NewBoundary
 from .sosi import COORDINATE_NAMES, Document, Group, SosiError, parse_group, quote
@@ -317,8 +318,19 @@ def _without_repeats(points: Sequence[NE]) -> list[NE]:
 def _crosses_itself(line: list[NE]) -> bool:
     segments = list(zip(line, line[1:]))
     for i, (a, b) in enumerate(segments):
-        if i and (_on_segment(b, *segments[i - 1]) or _on_segment(segments[i - 1][0], a, b)):
-            return True  # linjen snur og går tilbake
+        if i and _turns_back(segments[i - 1], (a, b)):
+            return True
+    return any(True for _ in _self_touches(line))
+
+
+def _turns_back(before: tuple[NE, NE], after: tuple[NE, NE]) -> bool:
+    """Om linjen snur og går tilbake der to linjestykker møtes."""
+    return _on_segment(after[1], *before) or _on_segment(before[0], *after)
+
+
+def _self_touches(line: list[NE], closed: bool = False) -> Iterator[tuple[int, int]]:
+    """Linjestykkene som møtes uten å følge etter hverandre. I en ring følger det siste og det første."""
+    segments = list(zip(line, line[1:]))
     # Bare linjestykker som overlapper fra sør til nord, kan møtes, så de prøves i den rekkefølgen.
     spans = sorted((min(a[0], b[0]), max(a[0], b[0]), i) for i, (a, b) in enumerate(segments))
     open_: list[tuple[int, int]] = []
@@ -330,10 +342,35 @@ def _crosses_itself(line: list[NE]) -> bool:
             c, d = segments[j]
             if abs(i - j) < 2 or (c[1] < west and d[1] < west) or (c[1] > east and d[1] > east):
                 continue
+            if closed and abs(i - j) == len(segments) - 1:
+                continue
             if _touch(a, b, c, d):
-                return True
+                yield min(i, j), max(i, j)
         open_.append((high, i))
-    return False
+
+
+def _self_nodes(line: list[NE]) -> set[tuple[tuple[int, Fraction], NE]]:
+    """Stedene linjen møter seg selv, oppgitt på begge linjestykkene, som i ``_meetings``.
+
+    Går linjen tilbake oppå seg selv, gir det SosiError.
+    """
+    back = SosiError("Linjen går tilbake oppå seg selv")
+    segments = list(zip(line, line[1:]))
+    closed = line[0] == line[-1] and len(line) > 3
+    joined = [*pairwise(segments), *([(segments[-1], segments[0])] if closed else [])]
+    if any(_turns_back(before, after) for before, after in joined):
+        raise back
+    found = set()
+    for i, j in _self_touches(line, closed):
+        (a, b), (c, d) = segments[i], segments[j]
+        on = {p for p in (c, d) if _on_segment(p, a, b)} | {p for p in (a, b) if _on_segment(p, c, d)}
+        if len(on) > 1:
+            raise back
+        place = on.pop() if on else _crossing(a, b, c, d)
+        for number in (i, j):
+            start, stop = segments[number]
+            found.add(((number, Fraction(_dot(start, stop, place), _dot(start, stop, stop))), place))
+    return found
 
 
 def _cross(a: NE, b: NE, p: NE) -> int:
@@ -378,6 +415,8 @@ def _trace(edges: list[int], old: list[_Ring], coordinates: Callable[[int], Sequ
     Ringene får samme retning som i ``old``, ringene flaten hadde fra før.
     """
     points = {edge: _without_repeats(coordinates(edge)) for edge in edges}
+    # En grense uten lengde, fra en skadet fil, avgrenser ingenting.
+    points = {edge: found for edge, found in points.items() if len(found) > 1}
     cycles = _cycles(points)
 
     outers: list[tuple[list[int], int, _Ring]] = []
@@ -439,6 +478,8 @@ def _cycles(points: Mapping[int, list[NE]]) -> list[list[int]]:
                     cycles.append(path[i:])
                     del path[i:]
                     break
+            if node not in leaving:  # flatene ligger oppå hverandre
+                raise SosiError("Kantene rundt flaten henger ikke sammen")
             edge = _next_edge(points[edge][-2], node, leaving[node], points)
         if path:
             raise SosiError("Kantene rundt flaten henger ikke sammen")
