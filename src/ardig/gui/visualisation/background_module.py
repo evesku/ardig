@@ -34,7 +34,7 @@ class Maps(Module):
 
     def __init__(self, workspace: Workspace, registry: Registry, parent: QObject):
         super().__init__(workspace, parent)
-        self._chosen_before: list[int] = []
+        self._chosen_before: tuple[list[int], list[int]] = [], []
         """Flatene som var valgt da filen ble skjult."""
         self._add_functions()
         # Uten denne spør QGIS om hovedpassord og innlogging i terminalen.
@@ -285,7 +285,7 @@ class Maps(Module):
             self.workspace.message.emit("Gjør ferdig det du tegner først, eller avbryt med Esc")
             return
         if on:
-            self._chosen_before = self.workspace.chosen
+            self._chosen_before = self.workspace.chosen, self.workspace.curves
             self.workspace.select(None)  # Lagrer også fritekst som er skrevet.
             self.workspace.stop_tool()
         self.background.show_file(not on)
@@ -294,7 +294,7 @@ class Maps(Module):
         self.workspace.actions_outdated.emit()
         self._show_background()
         if not on:
-            self.workspace.choose(self._chosen_before)
+            self.workspace.choose(*self._chosen_before)
         self.workspace.description_outdated.emit()
         name = self.session.path.name
         self.workspace.message.emit(f"{name} er skjult, og kan ikke endres før den vises igjen" if on else f"Viser {name}")

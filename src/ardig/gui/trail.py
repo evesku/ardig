@@ -68,8 +68,9 @@ class Trail(QObject):
     def _selected(self, curve: bool = False) -> None:
         workspace = self._workspace
         if curve:
-            if workspace.curve is not None:
-                write(f"Valgt grense {workspace.curve}")
+            if curves := workspace.curves:
+                more = " …" if len(curves) > SHOWN else ""
+                write(f"Valgt grense {', '.join(map(str, curves[:SHOWN]))}{more}")
         elif chosen := workspace.chosen:
             more = " …" if len(chosen) > SHOWN else ""
             write(f"Valgt {len(chosen)} flater eller punkter, gruppe {', '.join(map(str, chosen[:SHOWN]))}{more}")

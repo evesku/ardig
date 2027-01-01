@@ -410,7 +410,7 @@ def test_selected_surfaces_become_points_and_surfaces_again(window, tmp_path):
     assert window.workspace.layers.surfaces.featureCount() == 3
 
     for number, e in enumerate(places):
-        click(window, 6600050, e, Qt.KeyboardModifier.ShiftModifier if number else Qt.KeyboardModifier.NoModifier)
+        click(window, 6600050, e, Qt.KeyboardModifier.ControlModifier if number else Qt.KeyboardModifier.NoModifier)
     editing.dissolve_one.trigger()
     assert window.workspace.layers.surfaces.featureCount() == 0 and len(window.workspace.chosen) == 3
 

@@ -82,7 +82,7 @@ def test_wrong_date_is_not_written(opened):
 def test_several_surfaces_are_changed_in_one_step(opened):
     click(opened, *FIELD)
     pick(opened, "OPPHAV", "NIBIO")
-    click(opened, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    click(opened, *FOREST, Qt.KeyboardModifier.ControlModifier)
     assert field(opened, "OPPHAV").placeholderText() == "Mangler på noen" and field(opened, "OPPHAV").missing
     pick(opened, "OPPHAV", "Kommune")
     assert values(opened, 5, "OPPHAV") == values(opened, 6, "OPPHAV") == ["komm"]
@@ -240,7 +240,7 @@ def test_the_rest_of_the_file_is_edited_under_the_menu(window, only_areas):  # n
     window.editing.undo()
     assert values(window, 5, "LTEMA") == ["4011"] and others.fields["LTEMA"].text() == "4011"
 
-    click(window, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    click(window, *FOREST, Qt.KeyboardModifier.ControlModifier)
     assert others.fields["LTEMA"].placeholderText() == "Mangler på noen"
     put("LTEMA", "")  # tømmer ikke noe når verdiene er ulike
     assert values(window, 5, "LTEMA") == ["4011"]
@@ -284,7 +284,7 @@ def test_properties_with_any_name_can_be_added(opened):
 
     click(opened, *FIELD)
     add(opened, "EN", "1")
-    click(opened, *FOREST, Qt.KeyboardModifier.ShiftModifier)
+    click(opened, *FOREST, Qt.KeyboardModifier.ControlModifier)
     add(opened, "EN", "2")  # bare den som mangler den
     assert values(opened, 5, "EN") == ["1"] and values(opened, 6, "EN") == ["2"]
     assert message(opened) == "Flate 6 har fått egenskapen EN 2"

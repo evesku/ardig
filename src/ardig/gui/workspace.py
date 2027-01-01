@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from qgis.core import Qgis, QgsPointXY, QgsRectangle
+from qgis.core import Qgis, QgsGeometry, QgsPointXY, QgsRectangle
 from qgis.gui import QgsMapCanvas, QgsRubberBand, QgsVertexMarker
 from qgis.PyQt.QtCore import QEvent, QObject, pyqtSignal
 from qgis.PyQt.QtGui import QColor
@@ -69,7 +69,7 @@ class Workspace(QObject):
     chosen_changed = pyqtSignal()
     """Andre flater eller punkt er valgt. Da er ingen grense valgt."""
     curve_changed = pyqtSignal()
-    """En annen grense er valgt, eller ingen."""
+    """Andre grenser er valgt, eller ingen."""
     description_outdated = pyqtSignal()
     """Panelet må vise det som er valgt eller under pekeren på nytt."""
     actions_outdated = pyqtSignal()
@@ -105,8 +105,8 @@ class Workspace(QObject):
         """Stedet i kartet pekeren er over."""
         self.chosen: list[int] = []
         """Gruppenumrene til flatene og punktene som er valgt."""
-        self.curve: int | None = None
-        """Serienummeret til grensen som er valgt."""
+        self.curves: list[int] = []
+        """Serienumrene til grensene som er valgt."""
         self.hidden = ""
         """Hvorfor filen ikke kan endres nå, når den er skjult. Tom når den vises."""
         self.layer_keys = False
@@ -150,10 +150,11 @@ class Workspace(QObject):
         if changed.intersection(self.chosen):
             groups = document.groups
             kept = [i for i in self.chosen if i < len(groups) and (groups[i].name == "FLATE" or is_point(groups[i]))]
-            self.choose(kept)
-        if self.curve is not None:
-            curve = document.by_serial.get(self.curve)
-            self.choose_curve(self.curve if curve and curve.name in CURVES else None)
+            self.choose(kept, self.curves)
+        if self.curves:
+            found = ((serial, document.by_serial.get(serial)) for serial in self.curves)
+            self._show_curves([serial for serial, curve in found if curve and curve.name in CURVES])
+            self.curve_changed.emit()
 
     # Pekeren
 
@@ -175,16 +176,23 @@ class Workspace(QObject):
         """Gruppenummeret til den valgte flaten. None når ingen eller flere er valgt."""
         return self.chosen[0] if len(self.chosen) == 1 else None
 
+    @property
+    def curve(self) -> int | None:
+        """Serienummeret til den valgte grensen. None når noe annet også er valgt."""
+        return self.curves[0] if len(self.curves) == 1 and not self.chosen else None
+
     def select(self, index: int | None) -> None:
         """Velg flaten som skal kunne endres. None fjerner valget."""
         self.choose([] if index is None else [index])
 
-    def choose(self, indexes: list[int]) -> None:
-        """Velg flatene som skal kunne endres samlet."""
-        if indexes != self.chosen or self.curve is not None:
+    def choose(self, indexes: list[int], curves: list[int] | None = None) -> None:
+        """Velg flatene og punktene som skal kunne endres samlet, og grensene sammen med dem."""
+        curves = curves or []
+        if indexes != self.chosen or curves != self.curves:
             self.leaving.emit()
+        changed = curves != self.curves
         self.chosen = indexes
-        self._show_curve(None)
+        self._show_curves(curves)
         self.outline.reset(Qgis.GeometryType.Polygon)
         for mark in self._marks:
             self.canvas.scene().removeItem(mark)
@@ -195,18 +203,23 @@ class Workspace(QObject):
             elif is_point(self.session.document.groups[index]):
                 self._marks.append(self._mark(self.layers.outline(index).asPoint()))
         self.chosen_changed.emit()
+        if changed:
+            self.curve_changed.emit()
 
     def choose_curve(self, serial: int | None) -> None:
-        self._show_curve(serial)
+        self._show_curves([] if serial is None else [serial])
         self.curve_changed.emit()
 
-    def _show_curve(self, serial: int | None) -> None:
-        self.curve = serial
+    def _show_curves(self, serials: list[int]) -> None:
+        self.curves = serials
         self.curve_band.reset(Qgis.GeometryType.Line)
-        if serial is not None:
-            for ne in self.session.document.by_serial[serial].coordinates:
-                north, east = self.finder.world(ne)
-                self.curve_band.addPoint(QgsPointXY(east, north))
+        if serials:
+            lines = [[self._place(ne) for ne in self.session.document.by_serial[serial].coordinates] for serial in serials]
+            self.curve_band.setToGeometry(QgsGeometry.fromMultiPolylineXY(lines), None)
+
+    def _place(self, ne) -> QgsPointXY:
+        north, east = self.finder.world(ne)
+        return QgsPointXY(east, north)
 
     def _mark(self, place: QgsPointXY) -> QgsVertexMarker:
         mark = QgsVertexMarker(self.canvas)

@@ -434,6 +434,27 @@ class DocumentLayers:
         }
         return min(near, key=near.__getitem__, default=None)
 
+    def objects_within(self, area: QgsGeometry) -> tuple[list[int], list[int]]:
+        """Det som overlapper området: gruppenumrene til flatene og punktene, og serienumrene til grensene.
+
+        Med «Bare grenser» er det bare grensene som vises, og da er det bare de som er med.
+        """
+        if not area.isGeosValid():  # et polygon som krysser seg selv
+            area = area.makeValid()
+        engine = QgsGeometry.createGeometryEngine(area.constGet())
+        engine.prepareGeometry()
+        request = QgsFeatureRequest(area.boundingBox())
+
+        def inside(layer):
+            return (f for f in layer.getFeatures(request) if engine.intersects(f.geometry().constGet()))
+
+        found: set[int] = set()
+        if not self.plain:
+            found.update(self._surface_groups[feature.id()] for feature in inside(self.surfaces))
+            found.update(self._point_groups[feature.id()] for feature in inside(self.points))
+            found.update(feature["gruppe"] for feature in inside(self.others.layer))
+        return sorted(found), sorted({feature["serie"] for feature in inside(self.curves)})
+
     def surface_along(self, line: list[QgsPointXY]) -> int | None:
         """Gruppenummeret til flaten den største delen av linjen ligger i."""
         path = QgsGeometry.fromPolylineXY(line)

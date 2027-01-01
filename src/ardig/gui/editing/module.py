@@ -497,9 +497,10 @@ class Editing(Module):
         # Klassen fra forrige fil gjelder ikke når den nye filen ikke har den.
         if self.quick.rule is None or self._last_class not in self.quick.rule.allowed:
             self._last_class = None
-        self.move_tool = MoveTool(self.canvas, session, finder, layers, self._describe, lambda: self._in_menu)
+        self.move_tool = MoveTool(self.canvas, session, finder, layers, self._describe, lambda: self._draggable)
         self.move_tool.moved.connect(self._after_drag)
         self.move_tool.clicked.connect(self._click)
+        self.move_tool.area_chosen.connect(self._choose_within)
         self.move_tool.message.connect(self._tool_message)
         self.move_tool.rejected.connect(self.surface.show_rejected)
         self.split_tool = SplitTool(self.canvas, session, finder, layers)
@@ -1169,8 +1170,10 @@ class Editing(Module):
         if not self.session or self._busy():
             return
         document = self.session.document
-        serials = [self.workspace.curve] if self.workspace.curve is not None else [document.groups[i].serial for i in self.workspace.chosen]
+        serials = [group.serial for group in self._in_menu]
         if kind:
+            # «Slett grense» tar grensene i utvalget også når flater er valgt sammen med dem.
+            serials = [document.groups[i].serial for i in self.workspace.chosen] + self.workspace.curves
             names = CURVES if kind == "KURVE" else {"PUNKT"}
             serials = [serial for serial in serials if document.by_serial[serial].name in names]
             if not serials:
@@ -1260,18 +1263,30 @@ class Editing(Module):
             return
         if self.workspace.hidden:
             return
-        index = self._object_at(point, others=True) if point else None
+        index, curve = self._at(point) if point else (None, None)
+        chosen, curves = self.workspace.chosen, self.workspace.curves
         if not adding:
-            index, curve = self._at(point) if point else (None, None)
             self.workspace.select(index)
             if curve is not None:
                 self.workspace.choose_curve(curve)
                 self.workspace.message.emit(f"Grense {curve} er valgt. Dra i et punkt på den for å flytte det")
-        elif index in self.workspace.chosen:
-            self.workspace.choose([other for other in self.workspace.chosen if other != index])
+        elif curve is not None:
+            self.workspace.choose(chosen, _toggled(curves, curve))
         elif index is not None:
-            self.workspace.choose([*self.workspace.chosen, index])
+            self.workspace.choose(_toggled(chosen, index), curves)
         self.show_surface()
+
+    def _choose_within(self, area: QgsGeometry) -> None:
+        """Legg det som overlapper området til det som er valgt."""
+        found, lines = self.workspace.layers.objects_within(area)
+        chosen, curves = self.workspace.chosen, self.workspace.curves
+        new, new_lines = sorted(set(found) - set(chosen)), sorted(set(lines) - set(curves))
+        if new or new_lines:
+            self.workspace.choose([*chosen, *new], [*curves, *new_lines])
+        self.show_surface()
+        parts = [f"{len(self.workspace.chosen)} flater og punkt"] if self.workspace.chosen else []
+        parts += [f"{len(self.workspace.curves)} grenser"] if self.workspace.curves else []
+        self.workspace.message.emit(f"Valgt: {_and(parts)}" if found or lines else "Fant ingenting i området")
 
     def _chosen_changed(self) -> None:
         """Vis egenskapene til det som er valgt, der de kan endres."""
@@ -1297,13 +1312,18 @@ class Editing(Module):
 
     @property
     def _in_menu(self) -> list[Group]:
-        """Objektene egenskapene i menyen gjelder: flatene og punktene som er valgt, eller grensen."""
+        """Objektene egenskapene i menyen gjelder: flatene og punktene som er valgt, ellers grensene."""
         if not self.session:
             return []
         document = self.session.document
-        if self.workspace.curve is not None:
-            return [document.by_serial[self.workspace.curve]]
-        return [document.groups[index] for index in self.workspace.chosen]
+        if self.workspace.chosen:
+            return [document.groups[index] for index in self.workspace.chosen]
+        return [document.by_serial[serial] for serial in self.workspace.curves]
+
+    @property
+    def _draggable(self) -> list[Group]:
+        """Det som kan dras i. Av grensene bare én valgt alene, ellers er det lett å dra i en ved et uhell."""
+        return [] if len(self.workspace.curves) > 1 and not self.workspace.chosen else self._in_menu
 
     def _editable(self, index: int) -> tuple[AllowedCombinations | None, list[str | None]]:
         """Regelen for lovlige valg og verdiene nå, None der en mangler. Uten regel når en står flere ganger."""
@@ -1323,10 +1343,12 @@ class Editing(Module):
             return  # Panelet viser arealet før og etter så lenge punktet dras.
         if any(tool and tool.valid for tool in (self.split_tool, self.merge_tool, self.redraw_tool, self.island_tool)):
             return  # Panelet viser arealet slik det blir.
-        if len(self.workspace.chosen) > 1:
+        if len(self.workspace.chosen) + len(self.workspace.curves) > 1:
             areas = [self.workspace.layers.areas[index] for index in self.workspace.chosen if index in self.workspace.layers.areas]
             with_remarks = sum(index in self.workspace.layers.remarks for index in self.workspace.chosen)
-            self.surface.show_selection(len(self.workspace.chosen), sum(areas) if areas else None, with_remarks, self._editing)
+            self.surface.show_selection(
+                len(self.workspace.chosen), sum(areas) if areas else None, with_remarks, self._editing, len(self.workspace.curves)
+            )
             return
         if self.workspace.curve is not None:
             kind = object_value(self.session.document.by_serial[self.workspace.curve], "ARAVGRTYPE") or ""
@@ -1372,7 +1394,7 @@ class Editing(Module):
         self._show_others(groups, specification)
         selected = self.workspace.selected
         bare = selected is not None and self._is_other(selected) and not self._editing
-        self.surface.set_editing(self._editing, bare or self.workspace.curve is not None)
+        self.surface.set_editing(self._editing, bare or bool(self.workspace.curves and not self.workspace.chosen))
 
     def _show_others(self, groups: list[Group], specification: Specification | None) -> None:
         """Vis det filen har i tillegg til menyen, så ingen egenskaper på gruppen er skjult."""
@@ -1769,6 +1791,11 @@ class Editing(Module):
             self.workspace.message.emit(f"Fotodatoen {chosen:%d.%m.%Y} settes på det du endrer")
         else:
             self.workspace.message.emit("Spesifikasjonen for filen har ingen regler for fotodato")
+
+
+def _toggled(values: list[int], value: int) -> list[int]:
+    """Listen med verdien lagt til, eller tatt bort når den alt er der."""
+    return [other for other in values if other != value] if value in values else [*values, value]
 
 
 def _detail(group: Group, name: str) -> str:
