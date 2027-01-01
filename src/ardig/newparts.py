@@ -148,6 +148,17 @@ def join_boundaries(document: Document, place: NE) -> tuple[Document, int]:
     curves = [document.groups[i] for i in document.groups_at(place) if document.groups[i].name in CURVES]
     if len(curves) != 2 or any(place not in (c.coordinates[0], c.coordinates[-1]) for c in curves):
         raise SosiError("Her møtes ikke to grenser ende mot ende")
+    return join_ends_at(document, curves[0].serial, curves[1].serial, place)
+
+
+def join_ends_at(document: Document, first: int, second: int, place: NE, drop: bool = False) -> tuple[Document, int]:
+    """Slå sammen de to grensene som ender på stedet, og gi serienummeret til den som blir igjen.
+
+    Med ``drop`` fjernes punktet på stedet når linjen går rett gjennom det likevel.
+    """
+    if first == second:
+        raise SosiError("Grensen går i ring gjennom punktet, og kan ikke slås sammen ennå")
+    curves = [document.by_serial[first], document.by_serial[second]]
     keep, other = sorted(curves, key=lambda c: (not list(_identity(c)), c.serial or 0))
     if not (_is_plain(keep) and _is_plain(other)):
         raise SosiError("Grensene har høyder, kommentarer eller opplysninger på punktene, og kan ikke slås sammen ennå")
@@ -165,6 +176,9 @@ def join_boundaries(document: Document, place: NE) -> tuple[Document, int]:
     if (along[0] == place) != at_end:
         along.reverse()
     joined = points + along[1:] if at_end else along[:-1] + points
+    at = joined.index(place, 1)
+    if drop and _near_segment(place, joined[at - 1], joined[at + 1]):
+        del joined[at]
     loose = {
         curve.coordinates[end]
         for curve in (keep, other)

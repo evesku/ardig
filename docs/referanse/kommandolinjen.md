@@ -34,6 +34,8 @@ Kommandoer som endrer noe skriver alltid en ny fil, og overskriver aldri en som 
 | `del-grense` | del en grense i to, uten å endre flatene |
 | `del-grense-løs` | del en grense i to uten knutepunkt, så endene kan flyttes for seg |
 | `slå-sammen-grenser` | slå sammen to grenser som møtes ende mot ende |
+| `sett-knutepunkt` | sett knutepunkt der grenser krysser hverandre |
+| `fjern-knutepunkt` | slå grensene sammen tvers over et knutepunkt |
 | `legg-til-punkt` | sett inn et punkt på en grense |
 | `ny-flate` | tegn en ny flate over dem som finnes |
 | `kopier` | kopier egenskaper fra en gruppe til andre, også mellom punkt, kurver og flater |
@@ -118,6 +120,13 @@ ardig-sosi del-grense-løs dinfil.sos ny.sos --kurve 1 --sted 6600030 100102
 
 ```
 ardig-sosi slå-sammen-grenser dinfil.sos ny.sos --sted 6600030 100102
+```
+
+`sett-knutepunkt` deler grensene som krysser hverandre innenfor en meter fra stedet, og `fjern-knutepunkt` slår dem sammen igjen:
+
+```
+ardig-sosi sett-knutepunkt dinfil.sos ny.sos --sted 6600030 100102
+ardig-sosi fjern-knutepunkt ny.sos tilbake.sos --sted 6600030 100102
 ```
 
 `legg-til-punkt` setter inn et punkt på en grense, der den går nærmest stedet:

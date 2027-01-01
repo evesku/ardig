@@ -9,6 +9,7 @@ from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, 
 from qgis.PyQt.QtCore import QPoint, Qt, pyqtSignal
 
 from ...evaluation import FAILURES, ToolRun
+from ...node import find_crossing
 from ...session import Session
 from ...sosi import Document, Group
 from ...topology import CURVES
@@ -275,3 +276,50 @@ class AddPointTool(SplitBoundaryTool):
             self._mark(ne)
         self._line(self._bands[0], new)
         return "Klikk for å sette inn et punkt her"
+
+
+class SetNodeTool(SplitBoundaryTool):
+    """Klikk i krysset mellom grenser som ikke har knutepunkt, så deles de der."""
+
+    HELP = "Klikk der grensene krysser hverandre. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ikke satt"
+    UNABLE = "Kan ikke settes her"
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return "sett-knutepunkt"
+
+    def _values(self, point: QgsPointXY) -> dict | None:
+        document = self._session.document
+        reach = REACH * self.canvas().mapUnitsPerPixel() / float(document.unit)
+        place = find_crossing(document, document.from_world(Decimal(repr(point.y())), Decimal(repr(point.x()))), reach)
+        return place and {"sted": list(document.to_world(place))}
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        self._mark(self._session.document.from_world(*values["sted"]))
+        return "Klikk for å sette knutepunkt her"
+
+
+class RemoveNodeTool(_NodeTool):
+    """Klikk på et knutepunkt, så går grensene tvers over det."""
+
+    HELP = "Klikk på knutepunktet der grensene krysser. Ctrl+Z angrer. Esc avslutter"
+    REFUSED = "Ikke fjernet"
+    UNABLE = "Kan ikke fjernes her"
+
+    def _tool(self, event: QgsMapMouseEvent) -> str:
+        return "fjern-knutepunkt"
+
+    def _values(self, point: QgsPointXY) -> dict | None:
+        found = self._node(point)
+        return found and {"sted": list(self._session.document.to_world(found[1]))}
+
+    def _show(self, result: ToolRun, values: dict, tool: str) -> str:
+        changed = [
+            group
+            for group in result.document.groups
+            if group.name in CURVES and group not in self._session.document.groups
+        ]
+        for band, group in zip(self._bands, changed):
+            self._line(band, group.coordinates)
+        self._mark(self._session.document.from_world(*values["sted"]))
+        return "Klikk for å fjerne knutepunktet her"

@@ -40,7 +40,14 @@ from .quick_classes import COUNT, Class, QuickClasses
 from .redraw_tool import RedrawTool
 from .remove_point_tool import RemovePointTool
 from .registration_panel import RegistrationPanel
-from .split_boundary_tool import AddPointTool, JoinBoundaryTool, LoosenTool, SplitBoundaryTool
+from .split_boundary_tool import (
+    AddPointTool,
+    JoinBoundaryTool,
+    LoosenTool,
+    RemoveNodeTool,
+    SetNodeTool,
+    SplitBoundaryTool,
+)
 from .split_tool import SplitTool
 from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
@@ -128,10 +135,15 @@ class Editing(Module):
 
     def hand_over_forming(self) -> list[Function]:
         """Funksjonene for flatedanning, som står i modulen Topologi. De virker fortsatt herfra."""
-        forming = {self.loosen, self.form, self.form_one, self.dissolve_one}
+        forming = {self.form, self.form_one, self.dissolve_one}
         given = [function for function in self.functions if function.action in forming]
         self.functions = [function for function in self.functions if function.action not in forming]
         return given
+
+    def take_joining(self, joining: Function) -> None:
+        """«Knytt sammen ender», som bruker grensen fra modulen Topologi, ved siden av «Løsne ender»."""
+        place = next(i for i, function in enumerate(self.functions) if function.action is self.loosen)
+        self.functions.insert(place, replace(joining, group=ANY))
 
     def _add_functions(self) -> None:
         add = self.function
@@ -241,6 +253,39 @@ class Editing(Module):
             group=ANY,
             pair="punkt",
         )
+        self.set_node = add(
+            "Sett knutepunkt",
+            self._set_node_changed,
+            "Klikk der to grenser krysser uten knutepunkt, så deles begge der",
+            icon="set_node",
+            key="sett_knutepunkt",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="knutepunkt",
+        )
+        self.remove_node = add(
+            "Fjern knutepunkt",
+            self._remove_node_changed,
+            "Klikk på et knutepunkt, så går grensene tvers over det uten å være delt",
+            icon="remove_node",
+            key="fjern_knutepunkt",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="knutepunkt",
+        )
+        self.loosen = add(
+            "Løsne ender",
+            self._loosen_changed,
+            "Klikk der to grenser møtes ende mot ende, så kan endene flyttes hver for seg",
+            icon="loosen",
+            key="losne_ender",
+            checkable=True,
+            mode=True,
+            group=ANY,
+            pair="ender",
+        )
         self.island = add(
             "Ny flate",
             self._island_changed,
@@ -307,16 +352,6 @@ class Editing(Module):
             pair="nytt punkt",
             repeats=False,
         )
-        self.loosen = add(
-            "Løsne ender",
-            self._loosen_changed,
-            "Klikk der to grenser møtes ende mot ende, så kan endene flyttes hver for seg",
-            icon="loosen",
-            key="losne_ender",
-            checkable=True,
-            mode=True,
-            pair="ender",
-        )
         self.form_one = add(
             "Dann flate",
             self._form_one_changed,
@@ -368,6 +403,8 @@ class Editing(Module):
             self.split_boundary,
             self.join_boundaries,
             self.add_point,
+            self.set_node,
+            self.remove_node,
             self.loosen,
             self.island,
             self.boundary,
@@ -479,6 +516,10 @@ class Editing(Module):
         self.add_point_tool.finished.connect(self._after_redraw)
         self.loosen_tool = LoosenTool(self.canvas, session, finder, layers)
         self.loosen_tool.finished.connect(self._after_redraw)
+        self.set_node_tool = SetNodeTool(self.canvas, session, finder, layers)
+        self.set_node_tool.finished.connect(self._after_redraw)
+        self.remove_node_tool = RemoveNodeTool(self.canvas, session, finder, layers)
+        self.remove_node_tool.finished.connect(self._after_redraw)
         self.island_tool = IslandTool(self.canvas, session, finder, layers)
         self.island_tool.finished.connect(self._after_island)
         self.island_tool.previewed.connect(self._show_island)
@@ -510,6 +551,8 @@ class Editing(Module):
             self.join_boundary_tool,
             self.add_point_tool,
             self.loosen_tool,
+            self.set_node_tool,
+            self.remove_node_tool,
             self.island_tool,
             self.boundary_tool,
             self.point_tool,
@@ -606,6 +649,7 @@ class Editing(Module):
         self.boundary_tool = self.point_tool = self.form_tool = self.copy_tool = None
         self.remove_tool = None
         self.cut_tool = self.join_boundary_tool = self.add_point_tool = self.loosen_tool = None
+        self.set_node_tool = self.remove_node_tool = None
         self._copied = None
         self._incomplete = False
         self.workspace.pointer = None
@@ -643,6 +687,8 @@ class Editing(Module):
             (self.join_boundaries, session is not None),
             (self.add_point, session is not None),
             (self.loosen, session is not None),
+            (self.set_node, session is not None),
+            (self.remove_node, session is not None),
             (self.delete_line, loose),
             (self.delete_point, loose),
             (self.split, surfaces),
@@ -938,6 +984,12 @@ class Editing(Module):
 
     def _add_point_changed(self) -> None:
         self._click_tool_changed(self.add_point, self.add_point_tool)
+
+    def _set_node_changed(self) -> None:
+        self._click_tool_changed(self.set_node, self.set_node_tool)
+
+    def _remove_node_changed(self) -> None:
+        self._click_tool_changed(self.remove_node, self.remove_node_tool)
 
     def _loosen_changed(self) -> None:
         self._click_tool_changed(self.loosen, self.loosen_tool)

@@ -31,7 +31,7 @@ Panelet «Topologi» finner feilene som hindrer at flatene kan dannes, og feil i
 
 En spiss er et punkt der grensen snur mer enn nesten helt tilbake, med under 10 grader mellom linjene. «Tette punkt under» er 0,10 m til du endrer den.
 
-En ende som er lovlig, får KP 999 i filen, slik FYSAK merker den, og meldes ikke igjen. FYSAK regner merket som internt, så ta det bort før filen leveres. **«Knytt sammen ender» (Shift+H)** flytter de løse endene innenfor «Glippe til» fra der du klikker, sammen til ett knutepunkt. Ligger det et knutepunkt eller en grense der, møtes de på den. Det motsatte er **«Løsne ender»**: klikk der to grenser møtes ende mot ende, så kan de flyttes hver for seg.
+En ende som er lovlig, får KP 999 i filen, slik FYSAK merker den, og meldes ikke igjen. FYSAK regner merket som internt, så ta det bort før filen leveres. **«Knytt sammen ender» (Shift+H)** flytter de løse endene innenfor «Glippe til» fra der du klikker, sammen til ett knutepunkt. Ligger det et knutepunkt eller en grense der, møtes de på den. Knappen står i modulen «Redigering». Det motsatte er **«Løsne ender»**: klikk der to grenser møtes ende mot ende, så kan de flyttes hver for seg.
 
 «Glippe til» er den største avstanden en løs ende kan ha til en annen grense, og er 1 m til du endrer den. En løs ende festes helst til et punkt som finnes, og aldri tvers over en annen grense. Et område uten punkt er en smal rest når det er under 10 m², eller i snitt smalere enn «Glippe til».
 

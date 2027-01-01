@@ -14,7 +14,8 @@ Det du kan gjøre i «Redigering», kan du også gjøre motsatt vei. De to står
 | --- | --- | --- |
 | «Dann flate» | «Fjern flate» | Topologi |
 | «Dann flater» | «Fjern flater» (samme knapp) | Topologi |
-| «Knytt sammen ender» | «Løsne ender» | Topologi |
+| «Knytt sammen ender» | «Løsne ender» | Redigering |
+| «Sett knutepunkt» | «Fjern knutepunkt» | Redigering |
 | «Del flate» | «Slå sammen flater» | Redigering |
 | «Splitt grense» | «Slå sammen grenser» | Redigering |
 | «Legg til knekkpunkt» | «Fjern knekkpunkt» | Redigering |
@@ -49,7 +50,13 @@ En grense kan ikke deles der den allerede slutter, og en grense med høyder kan 
 
 «Slå sammen grenser» gjør to grenser som møtes ende mot ende, om til én. Pek på skjøten og klikk. Grensene må ha de samme egenskapene og gå rundt de samme flatene, og grenser med høyder eller kommentarer kan ikke slås sammen ennå. Grensen med IDENT beholder objektet.
 
-«Løsne ender» i modulen «Topologi» gjør det samme som Alt+klikk på en skjøt: klikk der to grenser møtes, så kan endene flyttes hver for seg.
+«Løsne ender» i modulen «Redigering» gjør det samme som Alt+klikk på en skjøt: klikk der to grenser møtes, så kan endene flyttes hver for seg.
+
+## Sett og fjern knutepunkt
+
+«Sett knutepunkt» brukes der to grenser ligger over hverandre uten å være delt. Pek på krysset, så viser en ring hvor knutepunktet kommer, og klikk. Begge grensene deles der, med de samme egenskapene som før. Det virker også der en grense ender midt på en annen. En grense med høyder kan ikke deles ennå.
+
+«Fjern knutepunkt» gjør det motsatte. Klikk på knutepunktet, så slås grensene sammen tvers over det, og de krysser hverandre uten å være delt. Møtes tre grenser der, slås de to som går rettest fram sammen. Grensene som slås sammen, må ha de samme egenskapene og gå rundt de samme flatene. Derfor kan du ikke fjerne et knutepunkt der dannede flater møtes. Møtes bare to grenser ende mot ende, bruker du «Slå sammen grenser».
 
 ## Deling av verktøylinjen
 
