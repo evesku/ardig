@@ -341,6 +341,17 @@ def only_areas(tmp_path):
     return path
 
 
+def test_ar50_is_not_checked_against_ar5(window, only_areas):
+    data = only_areas.read_bytes()
+    catalog = b"..SOSI-VERSJON 4.5\n..OBJEKTKATALOG\n...KORTNAVN AR50\n...VERSJON 20220523\n"
+    only_areas.write_bytes(data.replace(b"..SOSI-VERSJON 4.5\n", catalog).replace(b"..ARTYPE 21\n", b"..ARTYPE 20\n"))
+    assert window.open(only_areas)
+    assert window.workspace.session.specification is None
+    assert "Merknader" not in message(window)
+    click(window, 6600060, 100099)
+    assert window.workspace.curve is not None
+
+
 def test_small_surfaces_are_marked_while_editing(window, only_areas):
     assert window.open(only_areas)
     assert "Merknader fra FKB-AR5: 1" in message(window)

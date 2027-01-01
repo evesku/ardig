@@ -11,7 +11,7 @@ from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
 
 from ...extensions import Registry
-from ...rules import Specification
+from ...rules import Specification, dataset
 from ...session import Session, same_file
 from ...sosi import Document, SosiError
 from ...topology import is_area_point
@@ -265,10 +265,11 @@ def _stamp(path: Path) -> tuple[int, int] | None:
 
 
 def specification_for(document: Document, registry: Registry) -> Specification | None:
-    """Den første kjente spesifikasjonen som har regler for flatene i filen."""
+    """Den første kjente spesifikasjonen som har regler for flatene i filen, og gjelder datasettet."""
+    product = dataset(document)
     for name in registry.specifications:
         specification = registry.load_specification(name)
-        if any(
+        if product not in specification.not_for and any(
             (group.name == "FLATE" or is_area_point(group)) and specification.covers(group)
             for group in document.groups
         ):

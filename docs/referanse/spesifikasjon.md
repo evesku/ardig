@@ -38,4 +38,6 @@ regler:
         - {verdi: 30, egenskap: ARSKOGBON, daa: 5}
 ```
 
+Med `ikke_for: [AR50]` øverst i filen velges ikke spesifikasjonen for filer fra det datasettet, se [AR50](ar50.md). `fkb-ar5` har det slik.
+
 Minstearealene er veiledende, så en flate under grensen blir vist som et funn og ikke som et regelbrudd. Samferdsel, ferskvann og hav har en grense på 0,5 daa, men flater fra offisielle data skal normalt beholdes. ARDig kjenner dem på opphavet `samf` eller `vann`. En flate som ligger inni samme arealtype, og bare skiller seg ut med bonitet, treslag eller grunnforhold, har egne grenser. Grensene som avhenger av om området er lite produktivt eller ligger i fjellet, er ikke med.

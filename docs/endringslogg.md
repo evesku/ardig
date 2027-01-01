@@ -4,6 +4,7 @@ Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i
 
 ## 01.01.2027
 
+- Kjenn igjen AR50-filer, og vurder dem ikke mot AR5-reglene
 - Logg lokalt hvordan det gikk med forslagene til videre grenseføring (beta), og prøv andre verdier mot loggen med `python -m ardig.gui.replay`
 - Tegn en grense som krysser seg selv med «Ny grense»: den får knutepunkt i krysset og deles der, som mot andre grenser
 - Rett at et punkt kunne flyttes, knyttes eller fjernes slik at to like punkt ble stående etter hverandre på grensen
