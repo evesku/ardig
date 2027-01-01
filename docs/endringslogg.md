@@ -1,5 +1,9 @@
 # Endringslogg
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
+## 02.01.2027
+
+- Forslag som kommer fra «Lærte forslag», vises i rosa, så du ser dem fra de vanlige
+
 ## 01.01.2027
 - «Lærte forslag» (beta) lar «Foreslå videre» lære av linjene du tegner, også der det ikke kom noe forslag. Av fra start
 - «Søk» åpnes med Mellomrom (Ctrl+F virker fortsatt). I arbeidslisten og skanningen er F7 neste, F5 forrige og F6 godkjenn

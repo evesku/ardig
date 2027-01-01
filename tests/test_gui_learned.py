@@ -25,9 +25,11 @@ def test_the_choice_changes_where_the_suggestions_come_from(drawing, window, app
     tool.propose()
     assert [(point.x(), point.y()) for point in tool._suggestion.points] == [(100150, 6600022)]
     assert tool._suggestion._attempts[-1]["laert"]
+    assert tool._suggestion._bands[0].strokeColor() == suggestion.LEARNED_COLOR
     editing.learned.trigger()
     assert tool._suggestion.points == usual
     assert "laert" not in tool._suggestion._attempts[-1]
+    assert tool._suggestion._bands[0].strokeColor() != suggestion.LEARNED_COLOR
 
 
 def test_a_finished_line_is_learned_from(drawing, window):  # noqa: F811

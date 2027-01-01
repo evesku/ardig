@@ -5,7 +5,8 @@ vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med e
 Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
 blått med hver sin tast. Finnes bildemodellen på maskinen, prøves den der fargene ikke gir noe forslag. Gir bildet
 ingenting, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje. Med lærte
-forslag brukes i stedet et nett som er trent på linjene brukeren har tegnet før, se ``learner``.
+forslag brukes i stedet et nett som er trent på linjene brukeren har tegnet før, se ``learner``, og forslaget
+fra det vises i rosa.
 """
 
 from __future__ import annotations
@@ -52,6 +53,8 @@ OTHER_COLOR = QColor("#33b5ff")
 """Fargen på det andre forslaget ved et veiskille."""
 UNCLEAR_COLOR = QColor("#ff7a00")
 """Fargen på et forslag der kanten er utydelig."""
+LEARNED_COLOR = QColor("#ff3fa4")
+"""Fargen på et forslag som kommer fra det som er lært."""
 NEIGHBOURS = 12.0
 """Så nær enden av linjen må en grense gå for å kunne følges, i meter."""
 SPARE = 40.0
@@ -265,7 +268,9 @@ class Suggestion(QObject):
         self._note(layer, tail, style, turned, shaded, unclear, parallel, net is not None)
         if not self.points:
             return
-        self._bands[0].setStrokeColor(UNCLEAR_COLOR if unclear else COLOR)
+        # Nabogrensen er ikke lært, så den holder den vanlige fargen også med lærte forslag.
+        color = UNCLEAR_COLOR if unclear else LEARNED_COLOR if net is not None and not parallel else COLOR
+        self._bands[0].setStrokeColor(color)
         keys = self.keys() if self.other else ("", "")
         for way, band, tag, key in zip(ways, self._bands, self._tags, keys):
             for point in (QgsPointXY(*tail[-1]), *way):
