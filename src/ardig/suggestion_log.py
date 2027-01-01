@@ -85,6 +85,15 @@ def rest_of(start: XY, line: Sequence[XY]) -> list | None:
     return rest if length > STEP else None
 
 
+def taken(attempt: dict, line: Sequence[XY]) -> bool:
+    """Om forslaget ble godtatt og ble stående. Alt annet har brukeren klikket selv."""
+    return (
+        attempt["godtatt"]
+        and len(line) > 1
+        and all(_nearest(place, line)[0] <= ON for place in attempt["vist"])
+    )
+
+
 def score(start: XY, suggested: Sequence[XY], drawn: Sequence[XY], allowed: float = HIT) -> tuple[float, float]:
     """Meter av forslaget som traff, og meter som bommet.
 

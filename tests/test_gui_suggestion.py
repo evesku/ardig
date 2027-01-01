@@ -213,8 +213,9 @@ def test_the_outcome_is_logged_and_can_be_replayed(drawing, application, tmp_pat
     assert record["linje"][-1] == pytest.approx(first["vist"][-1], abs=0.1)
 
     photos = replay.Photos()
-    (same, shut), measured = replay.replay([record], [{}, {"WEAKEST": 10000.0}], photos.picture)
-    assert measured
+    (_, accepted), measured = replay.replay([record], [{}, {"WEAKEST": 10000.0}], photos.picture)
+    same, shut = accepted
+    assert measured == [0, 1]
     assert same[0] > 10 and same[1] < 1
     assert shut == [0.0, 0.0, 0]
     assert replay.edges.WEAKEST != 10000.0
@@ -223,3 +224,20 @@ def test_the_outcome_is_logged_and_can_be_replayed(drawing, application, tmp_pat
 def test_a_line_that_is_cancelled_is_not_logged(drawing, application, tmp_path):
     drawing.cancel()
     assert not (tmp_path / "forslag").exists()
+
+
+def test_a_click_before_the_picture_has_arrived_is_logged(drawing, application, tmp_path):
+    from qgis.core import QgsPointXY
+
+    from ardig import suggestion_log
+
+    tool = drawing
+    tool.cancel()
+    tool._suggestion._pictures.clear()
+    for north in (6600005, 6600015, 6600025):  # Uten å vente på bildet imellom.
+        tool.add(QgsPointXY(100150, north))
+        tool.propose()
+    tool._suggestion.save(tool.path())
+
+    (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
+    assert [attempt["hale"][-1][1] for attempt in record["forsok"]] == [6600015, 6600025]
