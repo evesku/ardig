@@ -293,7 +293,7 @@ def test_nothing_can_be_changed_while_the_file_is_hidden(window):
     assert not any(action.isEnabled() for action in (window.workflow.approve, window.workflow.forward, window.workflow.back, window.workflow.make_list))
     approved = window.workflow.worklist_panel.status.text()
     QTest.keyClick(window.canvas, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
-    for key in (Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_Space, Qt.Key.Key_Z, Qt.Key.Key_F8, Qt.Key.Key_Delete):
+    for key in (Qt.Key.Key_V, Qt.Key.Key_K, Qt.Key.Key_D, Qt.Key.Key_T, Qt.Key.Key_F, Qt.Key.Key_F7, Qt.Key.Key_F6, Qt.Key.Key_F8, Qt.Key.Key_Delete):
         QTest.keyClick(window.canvas, key)
     assert window.workspace.session.document is before and not window.workspace.session.can_undo
     assert window.canvas.mapTool() is window.editing.move_tool and window.workspace.chosen == []

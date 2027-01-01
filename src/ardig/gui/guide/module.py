@@ -33,7 +33,8 @@ class Guide(Module):
             self.show_search,
             "Finn en funksjon etter navnet, og bruk den",
             key="finn_funksjon",
-            default="Ctrl+F",
+            default="Space",
+            alternative="Ctrl+F",
             repeats=False,
             listed=False,
         )

@@ -42,12 +42,12 @@ def test_every_button_with_a_shortcut_shows_it(window, application):
 def test_shown_keys_follow_what_the_user_chooses(window, application):
     key, line = button_key(window, window.workflow.approve), window.editing.quick.findChild(KeyLine)
     narrow = key.parentWidget().sizeHint().width()
-    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"godkjenn": "Ctrl+Shift+D", "hent_klasse": "", "gjenta_klasse": "F6"})
+    window.settings.shortcuts.save(window.settings.shortcuts.current() | {"godkjenn": "Ctrl+Shift+D", "hent_klasse": "", "gjenta_klasse": "F10"})
     application.processEvents()
     assert key.text() == "Ctrl+Shift+D" and key.parentWidget().sizeHint().width() > narrow
     assert key.parentWidget().rect().contains(key.geometry())
     fetch, repeat = (part[0] for part in line._parts)
-    assert not fetch.isVisible() and repeat.isVisible() and repeat.text() == "F6"
+    assert not fetch.isVisible() and repeat.isVisible() and repeat.text() == "F10"
     window.settings.shortcuts.save(window.settings.shortcuts.current() | {"godkjenn": "", "gjenta_klasse": ""})
     assert key.text() == "" and not line.isVisible()
 
@@ -78,7 +78,8 @@ def test_codes_show_what_is_missing(window, values, expected):
         ("shift+f8", {"forrige_merknad"}),
         ("ctrl + f", {"finn_funksjon"}),
         ("ctrl+e", {"sok"}),
-        ("mellomrom", {"neste_i_listen", "forrige_i_listen"}),
+        ("mellomrom", {"finn_funksjon"}),
+        ("f7", {"neste_i_listen"}),
         ("ctrl+enter", {"lag_arbeidsliste"}),
         ("page up", {"zoom_inn"}),
         ("pgdown", {"zoom_ut"}),
@@ -108,8 +109,8 @@ def test_a_key_match_comes_first_and_follows_unsaved_changes(window):
     assert first() == "sla_sammen" and not dialog.rows["punkter"].isVisible()
     QTest.keyClick(dialog.find, Qt.Key.Key_F8)  # tasten kan trykkes i stedet for å skrives
     assert dialog.find.text() == "F8" and first() == "neste_merknad"
-    dialog.edits["punkter"].setKeySequence(QKeySequence("F6"))
-    dialog.find.setText("F6")
+    dialog.edits["punkter"].setKeySequence(QKeySequence("F10"))
+    dialog.find.setText("F10")
     assert first() == "punkter"
     # Det som er skjult av søket, blir også lagret.
     assert dialog.chosen().keys() == window.settings.shortcuts.defaults.keys()
@@ -145,19 +146,19 @@ def test_both_keys_can_be_changed(window):
     assert dialog.problem.text() == "Ctrl++ er valgt to ganger for Zoom inn." and not dialog.save_button.isEnabled()
     second.setKeySequence(QKeySequence("P"))
     assert dialog.problem.text() == "P er valgt for både Punkter og Zoom inn."
-    first.setKeySequence(QKeySequence("F6"))
-    second.setKeySequence(QKeySequence("F7"))
+    first.setKeySequence(QKeySequence("F10"))
+    second.setKeySequence(QKeySequence("F11"))
     dialog.edits["zoom_ut#2"].setKeySequence(QKeySequence())
     dialog.save_button.click()
-    assert [key.toString() for key in window.view.zoom_in.shortcuts()] == ["F6", "F7"]
+    assert [key.toString() for key in window.view.zoom_in.shortcuts()] == ["F10", "F11"]
     assert [key.toString() for key in window.view.zoom_out.shortcuts()] == ["Ctrl+-"]
-    for key in (Qt.Key.Key_F6, Qt.Key.Key_F7):
+    for key in (Qt.Key.Key_F10, Qt.Key.Key_F11):
         before = window.canvas.scale()
         QTest.keyClick(window.canvas, key)
         assert window.canvas.scale() == pytest.approx(before / 2)
 
     again = ShortcutDialog(window.settings.shortcuts, window.settings.theme, window)
-    assert again.edits["zoom_inn#2"].keySequence().toString() == "F7"
+    assert again.edits["zoom_inn#2"].keySequence().toString() == "F11"
     again.reset_button.click()
     assert again.edits["zoom_inn#2"].keySequence().toString() == "PgUp"
     again.reject()

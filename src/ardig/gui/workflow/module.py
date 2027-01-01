@@ -93,9 +93,9 @@ class Workflow(Module):
             default="Ctrl+E",
             words="søk utvalg finn objekter",
         )
-        self.next_hit = add("Neste treff", lambda: self._step_hit(True), icon="next", key="neste_treff", default="F3")
+        self.next_hit = add("Neste treff", lambda: self._step_hit(True), icon="next", key="neste_treff", default="Ctrl+G")
         self.previous_hit = add(
-            "Forrige treff", lambda: self._step_hit(False), icon="previous", key="forrige_treff", default="Shift+F3"
+            "Forrige treff", lambda: self._step_hit(False), icon="previous", key="forrige_treff", default="Ctrl+Shift+G"
         )
         self.select_hits = add(
             "Velg alle treff",
@@ -127,7 +127,7 @@ class Workflow(Module):
             "Gå til den neste i arbeidslisten, eller til den neste ruten i skanningen",
             icon="skip",
             key="neste_i_listen",
-            default="Space",
+            default="F7",
             repeats=False,
         )
         self.back = add(
@@ -136,7 +136,7 @@ class Workflow(Module):
             "Gå til den forrige i arbeidslisten, eller til den forrige ruten i skanningen",
             icon="back",
             key="forrige_i_listen",
-            default="Shift+Space",
+            default="F5",
         )
         self.approve = add(
             "Godkjenn",
@@ -144,7 +144,7 @@ class Workflow(Module):
             "Godkjenn det som er valgt i arbeidslisten, eller fjern godkjenningen",
             icon="check",
             key="godkjenn",
-            default="Z",
+            default="F6",
             checkable=True,
         )
         self.approved_action = add(

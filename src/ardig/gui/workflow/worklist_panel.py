@@ -91,7 +91,7 @@ class WorklistPanel(QWidget):
         self.objects.setUniformItemSizes(True)
         self.objects.setMinimumHeight(70)
         self.objects.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        # Mellomrom og Z skal gjelde kartet også etter et klikk i listen.
+        # F5, F6 og F7 skal gjelde kartet også etter et klikk i listen.
         self.objects.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.objects.clicked.connect(lambda index: self.chosen.emit(self._model.serial(index.row())))
         inside.addWidget(self.objects, 1)

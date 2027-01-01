@@ -16,7 +16,7 @@ Slik går du gjennom en fil uten å hoppe over noe.
 | `mangler opphav` | objekter uten opphav, av typene som ellers har det |
 | `nr 1843` | objektet med det nummeret |
 
-- **Enter** går til det første treffet, **F3** til det neste og **Shift+F3** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
+- **Enter** går til det første treffet, **Ctrl+G** til det neste og **Ctrl+Shift+G** til det forrige. En flate blir valgt, så hurtigklassene virker med en gang.
 - **Ctrl+A** velger alle flatene i treffene, så du kan endre dem samlet.
 - **Tab** setter inn det første forslaget, og piltastene velger et annet. Er feltet tomt, står de siste spørringene øverst. Esc tømmer feltet.
 
@@ -39,8 +39,8 @@ Bare objekter som mangler en verdi får den. Kryss av for «Overskriv verdier so
 
 «Lag arbeidsliste» under treffene, eller **Ctrl+Enter**, gjør dem til en arbeidsliste, og går til det første. Så blar du deg gjennom:
 
-- **Mellomrom** går til den neste, og **Shift+Mellomrom** til den forrige. Etter den siste kommer den første.
-- **Z** godkjenner det du er på, eller fjerner godkjenningen. Kartet blir stående. Det er frivillig å bruke, og mellomrom hopper over det som er godkjent. Har du valgt flere flater i listen, gjelder det alle.
+- **F7** går til den neste, og **F5** til den forrige. Etter den siste kommer den første.
+- **F6** godkjenner det du er på, eller fjerner godkjenningen. Kartet blir stående. Det er frivillig å bruke, og **F7** hopper over det som er godkjent. Har du valgt flere flater i listen, gjelder det alle.
 - Knappene i panelet gjør det samme. Der kan du også begynne på nytt.
 - Under knappene står objektene i listen, med hake ved de godkjente. Klikk på et for å gå dit.
 
@@ -57,7 +57,7 @@ ARDig husker hvor du er og hva du har godkjent til neste gang du åpner filen, e
 «Skanning» tar deg over hele kartet, rute for rute:
 
 - Zoom til målestokken du vil bruke, og trykk **R**. Rutene går i striper fra nord mot sør, og overlapper litt.
-- **Mellomrom** merker ruten som sett og går til den neste, og **Shift+Mellomrom** går tilbake. Har du zoomet inn for å se nærmere på noe, går den neste ruten tilbake til målestokken du skanner i.
+- **F7** merker ruten som sett og går til den neste, og **F5** går tilbake. Har du zoomet inn for å se nærmere på noe, går den neste ruten tilbake til målestokken du skanner i.
 - Vil du bruke en annen målestokk videre, zoomer du og trykker R igjen. R uten å ha zoomet avslutter.
 
 Oversikten i panelet viser hva du har sett og hvor du er, og et klikk i den flytter kartet. Steder uten flater hoppes over. ARDig husker også hva du har sett til neste gang.

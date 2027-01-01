@@ -1,8 +1,8 @@
 # Endringslogg
-
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
-
 ## 01.01.2027
+- «Søk» åpnes med Mellomrom (Ctrl+F virker fortsatt). I arbeidslisten og skanningen er F7 neste, F5 forrige og F6 godkjenn
+- F1 til F4 brukes ikke lenger som hurtigtaster: «Neste treff» har Ctrl+G og «Forrige treff» Ctrl+Shift+G
 
 - Velg flere med et område: hold Shift og dra en boks, eller klikk ut et polygon og slipp Shift. Alt som overlapper blir valgt, også grenser, og flere grenser kan nå være valgt samtidig. Shift+klikk legger ikke lenger til ett objekt, bruk Ctrl+klikk
 - «Søk» har fått en knapp nederst til venstre, over «Hjelp», med tasten Ctrl+F ved siden av
