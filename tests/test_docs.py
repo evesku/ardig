@@ -12,7 +12,7 @@ SOURCE = ROOT / "src" / "ardig"
 PAGES = [ROOT / "README.md", ROOT / "CLAUDE.md", *sorted(DOCS.rglob("*.md"))]
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 # Slik tastene heter i brukerveiledningen.
-NAMES = {"Del": "Delete", "Space": "Mellomrom", "Shift+Space": "Shift+Mellomrom",
+NAMES = {"|": r"\|", "Del": "Delete", "Space": "Mellomrom", "Shift+Space": "Shift+Mellomrom",
          "Ctrl+Return": "Ctrl+Enter", "PgUp": "Page Up", "PgDown": "Page Down"}
 
 

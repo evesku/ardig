@@ -11,6 +11,7 @@ import json
 from collections.abc import Iterable, Iterator, Sequence
 from math import hypot
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import unquote
 
 VERSION = 1
@@ -99,14 +100,52 @@ def neither(attempt: dict, line: Sequence[XY], allowed: float = HIT) -> bool | N
 
     Skjer det ofte, kan et tredje forslag være til nytte.
     """
-    drawn = rest_of(attempt["hale"][-1], line) if attempt.get("andre") else None
+    made = attempt.get("valg", {})
+    # «andre» er det blå i eldre logger, fra før forslagene hadde navn.
+    ways = list(made.values()) if "blaa" in made else [attempt["vist"], attempt["andre"]] if attempt.get("andre") else []
+    drawn = rest_of(attempt["hale"][-1], line) if ways else None
     if drawn is None:
         return None
-    for way in (attempt["vist"], attempt["andre"]):
+    for way in ways:
         hit, miss = score(attempt["hale"][-1], way, drawn, allowed)
         if hit > miss:
             return False
     return True
+
+
+class Colour(NamedTuple):
+    """Hvordan forslagene med én farge har gjort det."""
+
+    made: int = 0
+    chosen: int = 0
+    measured: int = 0
+    hit: int = 0
+    clicked: int = 0
+    """Målt der brukeren klikket selv."""
+    clicked_hit: int = 0
+
+
+def by_colour(records: Iterable[dict], allowed: float = HIT) -> dict[str, Colour]:
+    """Tallene for hver farge. Et forslag traff når mer av det traff enn det som bommet."""
+    totals: dict[str, list[int]] = {}
+    for record in records:
+        for attempt in record["forsok"]:
+            accepted = taken(attempt, record["linje"])
+            drawn = rest_of(attempt["hale"][-1], record["linje"])
+            for name, way in attempt.get("valg", {}).items():
+                total = totals.setdefault(name, [0] * len(Colour._fields))
+                chosen = accepted and attempt.get("valgt") == name
+                total[0] += 1
+                total[1] += chosen
+                if drawn is None:
+                    continue
+                hit, miss = score(attempt["hale"][-1], way, drawn, allowed)
+                total[2] += 1
+                total[3] += hit > miss
+                if not accepted:
+                    total[4] += 1
+                    total[5] += hit > miss
+    return {name: Colour(*total) for name, total in totals.items()}
 
 
 def score(start: XY, suggested: Sequence[XY], drawn: Sequence[XY], allowed: float = HIT) -> tuple[float, float]:

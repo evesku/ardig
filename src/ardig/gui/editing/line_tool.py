@@ -90,8 +90,6 @@ class LineTool(QgsMapTool):
         """Bildemodellen forslagene skal bruke, når brukeren vil det."""
         self.learner: Learner | None = None
         """Den som lærer av linjene, når forslagene er på."""
-        self.learned = False
-        """Om forslagene skal komme fra det som er lært av linjene."""
         self.follow = False
         """Om kartet skal sentreres på det nyeste punktet."""
         self._accepted: list[tuple[int, int]] = []
@@ -112,19 +110,18 @@ class LineTool(QgsMapTool):
         """Om det vises et forslag som kan godtas."""
         return self._suggestion is not None and bool(self._suggestion.points)
 
-    @property
-    def forked(self) -> bool:
-        """Om det vises to forslag, ved et veiskille."""
-        return self._suggestion is not None and bool(self._suggestion.other)
-
-    def take_suggestion(self, other: bool = False) -> None:
+    def take_suggestion(self) -> None:
         if self._suggestion:
-            self._suggestion.take(other)
+            self._suggestion.take()
 
-    def suggestion_keys(self, keys: Callable[[], tuple[str, str]]) -> None:
-        """Gi tastene som godtar forslagene, til å skrive ved dem."""
+    def next_suggestion(self) -> None:
         if self._suggestion:
-            self._suggestion.keys = keys
+            self._suggestion.select_next()
+
+    def suggestion_key(self, key: Callable[[], str]) -> None:
+        """Gi tasten som godtar, til å skrive ved det valgte forslaget."""
+        if self._suggestion:
+            self._suggestion.key = key
 
     @property
     def drawing(self) -> bool:
@@ -191,7 +188,7 @@ class LineTool(QgsMapTool):
         if self._suggestion is None:
             return
         self._suggestion.use(self.model)
-        self._suggestion.learner, self._suggestion.learned = self.learner, self.learned
+        self._suggestion.learner = self.learner
         if not self.suggest:
             self._suggestion.clear()
         else:

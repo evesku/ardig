@@ -24,6 +24,8 @@ PYTHONPATH=src python3 -m ardig.gui.replay
 PYTHONPATH=src python3 -m ardig.gui.replay --sett DOUBTFUL=0.75 --sett BAND=2.0
 ```
 
+Først kommer en tabell over hver farge (gul, blå og rosa): hvor mange forslag som er laget, hvor mange du valgte, og hvor mange som traff linjen slik den ble. Et godtatt forslag ligger på linjen av seg selv, så sammenlign fargene med kolonnen der du klikket selv.
+
 Flybildene hentes på nytt, og for Norge i bilder brukes den lagrede innloggingen. Tabellene viser hvor mange meter av forslagene som traff linjen slik den ble, og hvor mange som bommet. Den første gjelder stedene der du klikket selv, og er den det skal læres av. Den andre gjelder forslagene du godtok, og viser om en ny verdi gjør det som virker, dårligere. Logger fra flere maskiner kan oppgis etter hverandre.
 
 Øverst står hvor mange veiskiller med to forslag som er målt, hvor ofte det blå ble valgt, og hvor ofte linjen gikk en annen vei enn begge. Et sted med to forslag teller i tabellene med det beste av dem.

@@ -1,4 +1,4 @@
-"""«Lærte forslag» i kartvinduet, med et etterlignet nett."""
+"""Det lærte forslaget i kartvinduet, med et etterlignet nett."""
 
 import pytest
 
@@ -8,28 +8,43 @@ pytest.importorskip("qgis.gui")
 from test_gui_suggestion import drawing, wait  # noqa: E402, F401
 
 
-def test_the_choice_changes_where_the_suggestions_come_from(drawing, window, application, monkeypatch):  # noqa: F811
+def test_the_learned_suggestion_is_shown_beside_the_usual_one(drawing, window, application, monkeypatch, tmp_path):  # noqa: F811
+    from ardig import suggestion_log
     from ardig.gui.editing import suggestion
 
-    tool, editing = drawing, window.editing
+    tool = drawing
     assert wait(application, lambda: not tool._suggestion._running)
-    assert not editing.learned.isChecked()  # Av fra start.
     usual = list(tool._suggestion.points)
-    monkeypatch.setattr(suggestion, "suggest", lambda _net, _picture, tail, _style: [(tail[-1][0], tail[-1][1] + 7)])
-    messages = []
-    window.editing.workspace.message.connect(messages.append)
-    editing.learned.trigger()
-    assert "0 av minst 25" in messages[-1]
-    assert tool._suggestion.points == usual  # Ikke tegnet nok ennå.
-    editing.learner._net = object()
+    assert [name for name, _, _ in tool._suggestion.ways] == ["gul"]  # Ikke tegnet nok ennå.
+    # Det lærte går en annen vei enn kanten.
+    monkeypatch.setattr(suggestion, "suggest", lambda _net, _picture, tail, _style: [(tail[-1][0] + 20, tail[-1][1])])
+    window.editing.learner._net = object()
     tool.propose()
-    assert [(point.x(), point.y()) for point in tool._suggestion.points] == [(100150, 6600022)]
-    assert tool._suggestion._attempts[-1]["laert"]
-    assert tool._suggestion._bands[0].strokeColor() == suggestion.LEARNED_COLOR
-    editing.learned.trigger()
-    assert tool._suggestion.points == usual
-    assert "laert" not in tool._suggestion._attempts[-1]
-    assert tool._suggestion._bands[0].strokeColor() != suggestion.LEARNED_COLOR
+    assert [name for name, _, _ in tool._suggestion.ways] == ["gul", "rosa"]
+    assert tool._suggestion.points == usual  # Det gule er valgt først.
+    assert tool._suggestion._bands[1].strokeColor() == suggestion.LEARNED_COLOR
+    tool.next_suggestion()
+    assert [(point.x(), point.y()) for point in tool._suggestion.points] == [(100170, 6600015)]
+    tool.take_suggestion()
+    tool._suggestion.save(tool.path())
+    (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
+    attempt = next(kept for kept in record["forsok"] if kept["godtatt"])
+    assert attempt["valgt"] == "rosa" and attempt["vist"] == [[100170, 6600015]] and attempt["laert"]
+    colours = suggestion_log.by_colour([record])
+    assert colours["rosa"].chosen == 1 and colours["gul"].chosen == 0
+
+
+def test_a_learned_suggestion_like_the_usual_one_is_only_logged(drawing, window, application, monkeypatch):  # noqa: F811
+    from ardig.gui.editing import suggestion
+
+    tool = drawing
+    assert wait(application, lambda: not tool._suggestion._running)
+    monkeypatch.setattr(suggestion, "suggest", lambda _net, _picture, tail, _style: [(tail[-1][0], tail[-1][1] + 20)])
+    window.editing.learner._net = object()
+    tool.propose()
+    assert [name for name, _, _ in tool._suggestion.ways] == ["gul"]
+    attempt = tool._suggestion._attempts[-1]
+    assert attempt["lik"] == "gul" and set(attempt["valg"]) == {"gul", "rosa"}
 
 
 def test_a_finished_line_is_learned_from(drawing, window):  # noqa: F811

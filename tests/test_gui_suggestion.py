@@ -141,7 +141,7 @@ def test_closing_the_file_while_the_picture_is_on_its_way(window, drawing, appli
     application.processEvents()
 
 
-def test_tab_accepts_the_suggestion(window, drawing, application):
+def test_the_key_above_tab_accepts_the_suggestion(window, drawing, application):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -149,9 +149,11 @@ def test_tab_accepts_the_suggestion(window, drawing, application):
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
-    assert drawing._points[2:] == suggested
+    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)  # Bare ett forslag, så det er ikke noe å bytte til.
+    assert drawing._points[2:] == [] and drawing._suggestion.points == suggested
     assert window.canvas.hasFocus()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Bar)
+    assert drawing._points[2:] == suggested
 
 
 def test_the_key_that_accepts_can_be_changed(window, drawing, application):
@@ -272,30 +274,32 @@ def exit_road(window, application, tmp_path):
     return tool
 
 
-@pytest.mark.parametrize("shift", [False, True])
-def test_an_exit_gives_two_suggestions_with_a_key_each(window, exit_road, application, tmp_path, shift):
+@pytest.mark.parametrize("tabs", [0, 1, 2])
+def test_tab_chooses_between_the_two_suggestions_at_an_exit(window, exit_road, application, tmp_path, tabs):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
     from ardig import suggestion_log
 
     tool = exit_road
-    straight, turn = list(tool._suggestion.points), list(tool._suggestion.other)
+    assert [name for name, _, _ in tool._suggestion.ways] == ["gul", "blaa"]
+    straight, turn = (list(way) for _, _, way in tool._suggestion.ways)
     assert straight[-1].x() > 100160 and turn[-1].y() > 6600015
-    assert [tag.text for tag in tool._suggestion._tags] == ["Tab", "Shift+Tab"]
-    assert window.editing.take_other.isEnabled()
+    assert tool._suggestion.points == straight and tool._suggestion._tag.text == "|"
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    if shift:
-        QTest.keyClick(window.canvas, Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
-    else:
+    for _ in range(tabs):
         QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
-    assert tool._points[2:] == (turn if shift else straight)
+    chosen, name = (turn, "blaa") if tabs == 1 else (straight, "gul")  # Etter det siste kommer det første.
+    assert tool._suggestion.points == chosen
+    QTest.keyClick(window.canvas, Qt.Key.Key_Bar)
+    assert tool._points[2:] == chosen
     tool._suggestion.save(tool.path())
     (record,) = suggestion_log.read([tmp_path / "forslag" / suggestion_log.FILE])
     first = record["forsok"][0]
-    assert first.get("blaa", False) == shift
+    assert first["valgt"] == name and set(first["valg"]) == {"gul", "blaa"}
+    assert suggestion_log.by_colour([record])[name].chosen == 1
     assert suggestion_log.taken(first, record["linje"])
     assert suggestion_log.neither(first, record["linje"]) is False
 

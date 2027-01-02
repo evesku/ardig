@@ -2,11 +2,10 @@
 
 Bildet hentes i bakgrunnen, så tegningen går videre mens det kommer. Når et forslag
 vises, hentes bildet rundt enden av det på forhånd, så det neste kommer med en gang.
-Forslaget vises stiplet, og godtas med hurtigtasten til «Godta forslag». Ved et veiskille vises to, et gult og et
-blått med hver sin tast. Finnes bildemodellen på maskinen, prøves den der fargene ikke gir noe forslag. Gir bildet
-ingenting, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje. Med lærte
-forslag brukes i stedet et nett som er trent på linjene brukeren har tegnet før, se ``learner``, og forslaget
-fra det vises i rosa.
+Forslagene vises stiplet: et gult, et blått til ved et veiskille, og et rosa fra nettet som er trent på linjene
+brukeren har tegnet før, se ``learner``. Ett av dem er valgt og vises tydeligst. Det godtas med «Godta forslag», og
+«Neste forslag» velger et annet. Finnes bildemodellen på maskinen, prøves den der fargene ikke gir noe forslag. Gir
+verken bildet eller nettet noe, følges en nabogrense linjen går parallelt med, og til slutt en utydelig kant, i oransje.
 """
 
 from __future__ import annotations
@@ -55,6 +54,8 @@ UNCLEAR_COLOR = QColor("#ff7a00")
 """Fargen på et forslag der kanten er utydelig."""
 LEARNED_COLOR = QColor("#ff3fa4")
 """Fargen på et forslag som kommer fra det som er lært."""
+COLORS = {"gul": COLOR, "blaa": OTHER_COLOR, "rosa": LEARNED_COLOR}
+"""Fargene til forslagene, med navnene de har i loggen."""
 NEIGHBOURS = 12.0
 """Så nær enden av linjen må en grense gå for å kunne følges, i meter."""
 SPARE = 40.0
@@ -72,16 +73,16 @@ def folder() -> Path:
 class KeyTag(QgsMapCanvasItem):
     """Tasten til et forslag, skrevet i enden av det."""
 
-    def __init__(self, canvas: QgsMapCanvas, color: QColor):
+    def __init__(self, canvas: QgsMapCanvas):
         super().__init__(canvas)
-        self._canvas, self._color = canvas, color
+        self._canvas, self._color = canvas, COLOR
         self.text, self._place = "", QgsPointXY()
         self.setZValue(1000)  # Over linjene.
         self.hide()
 
-    def put(self, place: QgsPointXY, text: str) -> None:
+    def put(self, place: QgsPointXY, text: str, color: QColor) -> None:
         self.prepareGeometryChange()
-        self.text, self._place = text, place
+        self.text, self._place, self._color = text, place, color
         self.updatePosition()
         self.setVisible(bool(text))
         self.update()
@@ -126,12 +127,12 @@ class Suggestion(QObject):
         self._canvas, self._accept, self._boundary, self._gap = canvas, accept, boundary, gap
         self._habits = habits
         self._neighbours = neighbours
-        self.points: list[QgsPointXY] = []
-        """Forslaget som vises."""
-        self.other: list[QgsPointXY] = []
-        """Det andre forslaget ved et veiskille."""
-        self.keys: Callable[[], tuple[str, str]] = lambda: ("", "")
-        """Tastene som godtar de to, til å skrive ved dem."""
+        self.ways: list[tuple[str, QColor, list[QgsPointXY]]] = []
+        """Forslagene som vises: navnet, fargen og punktene."""
+        self.chosen = 0
+        """Hvilket av dem som er valgt."""
+        self.key: Callable[[], str] = lambda: ""
+        """Tasten som godtar, til å skrive ved det valgte."""
         self._tail: list[tuple[float, float]] = []
         """Slutten på linjen som venter på et bilde."""
         self._end: QgsPointXY | None = None
@@ -149,21 +150,42 @@ class Suggestion(QObject):
         self._model: PatternModel | None = None
         self.learner: Learner | None = None
         """Den som lærer av linjene som tegnes."""
-        self.learned = False
-        """Om forslagene skal komme fra det som er lært."""
         self._seen_places: dict[tuple[float, float], tuple[list[tuple[float, float]], Picture]] = {}
         """Slutten på linjen og bildet rundt den for hvert forsøk, til læringen."""
         self._traits: list[tuple[tuple, tuple[float, float], Traits | None, bool]] = []
         """Det modellen har sett: i hvilket flybilde, hvor, trekkene, og om bildet var helt."""
         self._looking: set[tuple[tuple, tuple[float, float]]] = set()
         """Stedene modellen ser på nå."""
-        self._bands = [QgsRubberBand(canvas, Qgis.GeometryType.Line) for _ in range(2)]
-        for band, color in zip(self._bands, (COLOR, OTHER_COLOR)):
-            band.setStrokeColor(color)
-            band.setWidth(3)
+        self._bands = [QgsRubberBand(canvas, Qgis.GeometryType.Line) for _ in COLORS]
+        for band in self._bands:
             band.setLineStyle(Qt.PenStyle.DashLine)
-        self._bands[0].setZValue(self._bands[1].zValue() + 1)  # Der de går likt, vises det gule.
-        self._tags = [KeyTag(canvas, color) for color in (COLOR, OTHER_COLOR)]
+        self._under = self._bands[0].zValue()
+        self._tag = KeyTag(canvas)
+
+    @property
+    def points(self) -> list[QgsPointXY]:
+        """Forslaget som er valgt."""
+        return self.ways[self.chosen][2] if self.ways else []
+
+    def select_next(self) -> None:
+        """Velg det neste forslaget, og det første etter det siste."""
+        if len(self.ways) > 1:
+            self.chosen = (self.chosen + 1) % len(self.ways)
+            self._mark()
+
+    def _mark(self) -> None:
+        """Vis det valgte tydeligst og øverst, med tasten i enden når det er flere å velge mellom."""
+        for index, ((_, color, _), band) in enumerate(zip(self.ways, self._bands)):
+            chosen = index == self.chosen
+            band.setStrokeColor(color)
+            band.setWidth(4 if chosen else 2)
+            band.setZValue(self._under + (len(self._bands) if chosen else len(self._bands) - index - 1))
+            band.update()
+        if len(self.ways) > 1:
+            _, color, points = self.ways[self.chosen]
+            self._tag.put(points[-1], self.key(), color)
+        else:
+            self._tag.hide()
 
     def use(self, model: PatternModel | None) -> None:
         """Bruk bildemodellen der fargene ikke gir noe forslag, eller la være når den er None."""
@@ -174,21 +196,18 @@ class Suggestion(QObject):
 
     def clear(self) -> None:
         """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
-        self._tail, self.points, self.other = [], [], []
+        self._tail, self.ways, self.chosen = [], [], 0
         for band in self._bands:
             band.reset(Qgis.GeometryType.Line)
-        for tag in self._tags:
-            tag.hide()
+        self._tag.hide()
         self.changed.emit()
 
     def propose(self, line: list[QgsPointXY]) -> None:
         """Finn et forslag etter denne linjen, når det finnes et flybilde å se i."""
         if len(line) < 2 or line[-2] != self._end:
             self._refused = []  # En ny linje, et godtatt forslag eller et punkt som er tatt bort.
-        elif self.points:
-            self._refused = [
-                [(point.x(), point.y()) for point in (self._end, *way)] for way in (self.points, self.other) if way
-            ]
+        elif self.ways:
+            self._refused = [[(point.x(), point.y()) for point in (self._end, *way)] for _, _, way in self.ways]
         self._end = line[-1] if line else None
         self.clear()
         layer = edge_picture.background(self._canvas)
@@ -222,14 +241,8 @@ class Suggestion(QObject):
             return
         style = self._habits.near(tail[-1])
         self._remember(picture, tail)
-        # Det er bare lært av flybilder.
-        net = self.learner.net if self.learned and self.learner is not None and not picture.relief else None
-        if net is not None:
-            way = suggest(net, picture, tail, style)
-            found, shaded = [way] if way else [], False
-        else:
-            found, shaded = choices_in_shade(picture, self._lighten(picture), tail, style)
-        if net is None and not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
+        found, shaded = choices_in_shade(picture, self._lighten(picture), tail, style)
+        if not found and self._model is not None and not picture.relief:  # Modellen er laget for flybilder.
             seen = self._seen(source, tail[-1])
             if seen is None:
                 self._look(source, picture, tail[-1])
@@ -237,51 +250,55 @@ class Suggestion(QObject):
             if seen[2] is not None:
                 found = choices(picture, tail, style, seen[2])
         turned = False
-        if net is None and not found and (way := sideways(picture, tail, style)):
+        if not found and (way := sideways(picture, tail, style)):
             found, turned = [way], True
+        # Det er bare lært av flybilder.
+        net = self.learner.net if self.learner is not None and not picture.relief else None
+        pink = suggest(net, picture, tail, style) if net is not None else []
         parallel = False
-        if not found and self._neighbours is not None:
+        if not found and not pink and self._neighbours is not None:
             near = self._neighbours(QgsPointXY(*tail[-1]), NEIGHBOURS)
             if way := beside(tail, near, style):
                 found, parallel = [way], True
         unclear = False
-        if net is None and not found and (way := unclear_choice(picture, tail, style)):
+        if not found and not pink and (way := unclear_choice(picture, tail, style)):
             found, unclear = [way], True
         self._tail = []
         ways = [self._until_boundary(tail[-1], line) for line in found]
+        pink = self._until_boundary(tail[-1], pink) if pink else []
         # Det som mangler, kan være på vei fra nettet, så et bilde med hull brukes bare én gang.
         self._pictures = [kept for kept in self._pictures if kept[1].missing() is None]
         self._traits = [kept for kept in self._traits if kept[3]]
-        if any(ways) and self._refused:
+        if (any(ways) or pink) and self._refused:
             refused, self._refused = self._refused, []
             # Bare én gang, så det kommer igjen om brukeren likevel følger kanten.
-            ways = [
-                way
-                for way in ways
-                if way
-                and not any(repeats([tail[-1], *((point.x(), point.y()) for point in way)], old) for old in refused)
-            ]
+            ways = [way for way in ways if way and not any(repeats(_from(tail[-1], way), old) for old in refused)]
+            if pink and any(repeats(_from(tail[-1], pink), old) for old in refused):
+                pink = []
         ways = [way for way in ways if way]
         if len(ways) == 2 and ways[0] == ways[1]:
             del ways[1]  # Begge stoppet på den samme grensen før de skilte lag.
-        self.points, self.other = [*ways, [], []][:2]
-        self._note(layer, tail, style, turned, shaded, unclear, parallel, net is not None)
-        if not self.points:
+        named = list(zip(("gul", "blaa"), ways))
+        # Er det rosa nesten likt et av de andre, vises bare det andre, men loggen får med begge.
+        alike = next((name for name, way in named if pink and repeats(_from(tail[-1], pink), _from(tail[-1], way))), None)
+        self.ways = [(name, UNCLEAR_COLOR if unclear else COLORS[name], way) for name, way in named]
+        if pink and alike is None:
+            self.ways.append(("rosa", LEARNED_COLOR, pink))
+        made = dict(named) | ({"rosa": pink} if pink else {})
+        self._note(layer, tail, style, made, alike, turned, shaded, unclear, parallel, net is not None)
+        if not self.ways:
             return
-        # Nabogrensen er ikke lært, så den holder den vanlige fargen også med lærte forslag.
-        color = UNCLEAR_COLOR if unclear else LEARNED_COLOR if net is not None and not parallel else COLOR
-        self._bands[0].setStrokeColor(color)
-        keys = self.keys() if self.other else ("", "")
-        for way, band, tag, key in zip(ways, self._bands, self._tags, keys):
+        for (_, _, way), band in zip(self.ways, self._bands):
             for point in (QgsPointXY(*tail[-1]), *way):
                 band.addPoint(point)
-            tag.put(way[-1], key)
+        self._mark()
         self.changed.emit()
         self._prepare(layer, source)
 
     def _note(
-        self, layer, tail: list[tuple[float, float]], style, turned: bool = False, shaded: bool = False,
-        unclear: bool = False, parallel: bool = False, learned: bool = False,
+        self, layer, tail: list[tuple[float, float]], style, made: dict[str, list[QgsPointXY]] | None = None,
+        alike: str | None = None, turned: bool = False, shaded: bool = False, unclear: bool = False,
+        parallel: bool = False, learned: bool = False,
     ) -> None:
         """Husk forsøket, også når det ikke ble noe forslag."""
         attempt = {
@@ -306,9 +323,11 @@ class Suggestion(QObject):
         if parallel:
             attempt["nabo"] = True  # Fra en nabogrense, ikke fra bildet.
         if learned:
-            attempt["laert"] = True  # Med lærte forslag, også når det ikke ble noe.
-        if self.other:
-            attempt["andre"] = _rounded((point.x(), point.y()) for point in self.other)
+            attempt["laert"] = True  # Nettet var klart, også når det ikke ga noe.
+        if made:
+            attempt["valg"] = {name: _rounded((point.x(), point.y()) for point in way) for name, way in made.items()}
+        if alike:
+            attempt["lik"] = alike  # Det rosa ble ikke vist, for det var nesten likt dette.
         if self._attempts and self._attempts[-1]["hale"] == attempt["hale"]:
             del self._attempts[-1]  # Det samme stedet en gang til.
         self._attempts.append(attempt)
@@ -344,9 +363,9 @@ class Suggestion(QObject):
 
     def _prepare(self, layer, source: tuple) -> None:
         """Hent bildet rundt enden av forslaget som vises, og la modellen se på det."""
-        for way in (self.other, self.points):
-            if way:
-                self._prepare_at(layer, source, (way[-1].x(), way[-1].y()))
+        # Det valgte sist, så det bildet ligger fremst i minnet.
+        for _, _, way in sorted(self.ways, key=lambda kept: kept[2] is self.points):
+            self._prepare_at(layer, source, (way[-1].x(), way[-1].y()))
 
     def _prepare_at(self, layer, source: tuple, end: tuple[float, float]) -> None:
         picture = self._picture(source, end)
@@ -411,18 +430,18 @@ class Suggestion(QObject):
         job.finished.connect(partial(self._arrived, job, left, top, relief))
         job.start()
 
-    def take(self, other: bool = False) -> None:
-        points = self.other if other else self.points
-        if points:
-            if other and self._attempts:
-                # «vist» er det som ble valgt, så loggen kan måles som før.
-                attempt = self._attempts[-1]
-                attempt["vist"], attempt["andre"], attempt["blaa"] = attempt["andre"], attempt["vist"], True
-            self.clear()
-            self._end = None  # Det neste punktet er godtatt, ikke klikket.
-            if self._attempts:
-                self._attempts[-1]["godtatt"] = True
-            self._accept(points)
+    def take(self) -> None:
+        if not self.ways:
+            return
+        name, _, points = self.ways[self.chosen]
+        if self._attempts:
+            # «vist» er det som ble valgt, så loggen kan måles som før.
+            attempt = self._attempts[-1]
+            attempt["vist"] = _rounded((point.x(), point.y()) for point in points)
+            attempt["godtatt"], attempt["valgt"] = True, name
+        self.clear()
+        self._end = None  # Det neste punktet er godtatt, ikke klikket.
+        self._accept(points)
 
     def dispose(self) -> None:
         self.clear()
@@ -433,7 +452,7 @@ class Suggestion(QObject):
         self._running.clear()
         self._pictures.clear()
         self._lifted.clear()
-        for item in (*self._bands, *self._tags):
+        for item in (*self._bands, self._tag):
             self._canvas.scene().removeItem(item)
 
     def _arrived(self, job: QgsMapRendererParallelJob, left: float, top: float, relief: bool) -> None:
@@ -460,6 +479,11 @@ class Suggestion(QObject):
         kept, meeting = until_boundary(start, line, lambda place, reach: self._gap(QgsPointXY(*place), reach))
         result = [QgsPointXY(*place) for place in kept]
         return result if meeting is None else [*result, self._boundary(QgsPointXY(*meeting), MEET)[0]]
+
+
+def _from(start: tuple[float, float], way: list[QgsPointXY]) -> list[tuple[float, float]]:
+    """Forslaget med stedet linjen slutter først."""
+    return [start, *((point.x(), point.y()) for point in way)]
 
 
 def _rounded(places) -> list[list[float]]:
