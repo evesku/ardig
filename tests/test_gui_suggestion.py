@@ -149,8 +149,6 @@ def test_the_key_above_tab_accepts_the_suggestion(window, drawing, application):
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)  # Bare ett forslag, så det er ikke noe å bytte til.
-    assert drawing._points[2:] == [] and drawing._suggestion.points == suggested
     assert window.canvas.hasFocus()
     QTest.keyClick(window.canvas, Qt.Key.Key_Bar)
     assert drawing._points[2:] == suggested
@@ -399,7 +397,7 @@ def test_new_suggestions_are_different_ones(window, exit_road, application):
     assert not suggestion.renewable
 
 
-def test_tab_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
+def test_two_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -408,11 +406,11 @@ def test_tab_asks_for_new_suggestions_while_drawing(window, drawing, application
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
+    QTest.keyClick(window.canvas, Qt.Key.Key_2)
     assert asked
 
 
-def test_two_clicks_while_a_boundary_is_drawn(window, drawing, application):
+def test_tab_clicks_while_a_boundary_is_drawn(window, drawing, application):
     from qgis.PyQt.QtCore import QPoint, Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -422,7 +420,7 @@ def test_two_clicks_while_a_boundary_is_drawn(window, drawing, application):
     QTest.mouseMove(window.canvas.viewport(), place)
     application.processEvents()
     before = len(drawing._points)
-    QTest.keyClick(window.canvas, Qt.Key.Key_2)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     assert len(drawing._points) == before + 1
     assert window.canvas.mapTool() is drawing  # Modulen ble ikke åpnet i stedet.
     window.editing.stop_tool()
