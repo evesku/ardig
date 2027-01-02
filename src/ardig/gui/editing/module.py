@@ -349,22 +349,22 @@ class Editing(Module):
             self._new_suggestions,
             "Vis andre forslag enn dem du har fått der linjen slutter",
             key="nye_forslag",
-            default="Tab",
+            default="2",
             listed=False,
             place=self.canvas,
             group=ANY,
+            shares="modul_kartlag",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
         )
         self.set_point = add(
             "Sett punkt",
             self._click_point,
             "Setter et punkt der pekeren er, som med venstre museknapp, mens du tegner en grense",
             key="sett_punkt",
-            default="2",
+            default="Tab",
             repeats=False,
             listed=False,
             place=self.canvas,
             group=ANY,
-            shares="modul_kartlag",
         )
         self.step_back = add(
             "Angre mens du tegner",

@@ -27,8 +27,8 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Følg siste punkt | Shift+C |
 | Godta forslag | \| |
 | Neste forslag | 1 |
-| Nye forslag | Tab |
-| Sett punkt | 2 |
+| Nye forslag | 2 |
+| Sett punkt | Tab |
 | Angre mens du tegner | Q |
 | Nytt punkt | N |
 | Slå sammen flater | S |
@@ -43,7 +43,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Kopier det samme igjen | Ctrl+V |
 | Knytt sammen ender | Shift+H |
 
-Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» virker bare i kartet, og bare mens et forslag vises. Mens du tegner, setter **2** et punkt der pekeren er, som venstre museknapp, **Q** angrer, **1** velger neste forslag og **Tab** gir nye forslag. Så lenge du tegner, åpner 1 og 2 derfor ikke modulene, og Q blar ikke til et eldre bilde i «Sammenlign». Knappen i bildet virker som før. Tasten til «Godta forslag» er den over Tab på et norsk tastatur. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha Tab tilbake på «Nye forslag» etter et bytte, velger du standardtasten med pilen ved feltet.
+Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» virker bare i kartet, og bare mens et forslag vises. Mens du tegner, setter **Tab** et punkt der pekeren er, som venstre museknapp, **Q** angrer, **1** velger neste forslag og **2** gir nye forslag. Så lenge du tegner, åpner 1 og 2 derfor ikke modulene, og Q blar ikke til et eldre bilde i «Sammenlign». Knappen i bildet virker som før. Tasten til «Godta forslag» er den over Tab på et norsk tastatur. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha Tab tilbake på «Sett punkt» etter et bytte, velger du standardtasten med pilen ved feltet.
 
 ## Topologi og kontroll
 
