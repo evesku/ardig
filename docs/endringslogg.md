@@ -2,6 +2,7 @@
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
 ## 02.01.2027
 
+- Mens du tegner, setter **2** et punkt igjen, **Tab** velger neste forslag og **1** gir nye forslag
 - **Tab** og **2** har byttet plass mens du tegner: Tab setter et punkt, og 2 gir nye forslag
 - Nye taster mens du tegner: **2** setter et punkt, **Q** angrer, **1** velger neste forslag og **Tab** gir nye forslag. Tasten over Tab godtar som før
 - Mens du tegner en grense, setter **1** et punkt der pekeren er, og **2** angrer
