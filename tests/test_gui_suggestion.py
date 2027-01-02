@@ -275,7 +275,7 @@ def exit_road(window, application, tmp_path):
 
 
 @pytest.mark.parametrize("tabs", [0, 1, 2])
-def test_tab_chooses_between_the_two_suggestions_at_an_exit(window, exit_road, application, tmp_path, tabs):
+def test_one_chooses_between_the_two_suggestions_at_an_exit(window, exit_road, application, tmp_path, tabs):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -290,7 +290,7 @@ def test_tab_chooses_between_the_two_suggestions_at_an_exit(window, exit_road, a
     window.canvas.setFocus()
     application.processEvents()
     for _ in range(tabs):
-        QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
+        QTest.keyClick(window.canvas, Qt.Key.Key_1)
     chosen, name = (turn, "blaa") if tabs == 1 else (straight, "gul")  # Etter det siste kommer det første.
     assert tool._suggestion.points == chosen
     QTest.keyClick(window.canvas, Qt.Key.Key_Bar)
@@ -386,7 +386,6 @@ def test_new_suggestions_are_different_ones(window, exit_road, application):
     first = list(suggestion.ways)
     seen = list(suggestion._seen_ways)
     assert window.editing.renew.isEnabled()
-    assert not window.visualisation.older.isEnabled()  # De deler tasten.
     window.editing.renew.trigger()
     if suggestion.ways != first:
         start = suggestion._line[-1]
@@ -397,11 +396,10 @@ def test_new_suggestions_are_different_ones(window, exit_road, application):
         window.editing.renew.trigger()
     assert suggestion.points
     tool.cancel()
-    assert not window.editing.renew.isEnabled()
-    assert window.visualisation.older.isEnabled()
+    assert not suggestion.renewable
 
 
-def test_q_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
+def test_tab_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -410,11 +408,11 @@ def test_q_asks_for_new_suggestions_while_drawing(window, drawing, application, 
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_Q)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Tab)
     assert asked
 
 
-def test_the_number_one_clicks_while_a_boundary_is_drawn(window, drawing, application):
+def test_two_clicks_while_a_boundary_is_drawn(window, drawing, application):
     from qgis.PyQt.QtCore import QPoint, Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -424,22 +422,23 @@ def test_the_number_one_clicks_while_a_boundary_is_drawn(window, drawing, applic
     QTest.mouseMove(window.canvas.viewport(), place)
     application.processEvents()
     before = len(drawing._points)
-    QTest.keyClick(window.canvas, Qt.Key.Key_1)
+    QTest.keyClick(window.canvas, Qt.Key.Key_2)
     assert len(drawing._points) == before + 1
     assert window.canvas.mapTool() is drawing  # Modulen ble ikke åpnet i stedet.
     window.editing.stop_tool()
     assert not window.editing.set_point.isEnabled()
 
 
-def test_the_number_two_undoes_while_a_boundary_is_drawn(window, drawing, application):
+def test_q_undoes_while_a_boundary_is_drawn(window, drawing, application):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
+    window.visualisation.older.triggered.connect(lambda: pytest.fail("Q bladde i bildene"))
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
     before = len(drawing._points)
-    QTest.keyClick(window.canvas, Qt.Key.Key_2)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Q)
     assert len(drawing._points) == before - 1
     assert window.canvas.mapTool() is drawing
 

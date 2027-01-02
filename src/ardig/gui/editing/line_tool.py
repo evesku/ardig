@@ -87,8 +87,8 @@ class LineTool(QgsMapTool):
         self.setCursor(Qt.CursorShape.CrossCursor)
         canvas.keyPressed.connect(self._key_pressed)
         canvas.installEventFilter(self)
-        self.number_keys: Callable[[], list[tuple[QKeySequence, Callable[[], None]]]] = lambda: []
-        """Tastene som går foran modulenes mens det tegnes, og det de gjør."""
+        self.drawing_keys: Callable[[], list[tuple[QKeySequence, Callable[[], None]]]] = lambda: []
+        """Tastene som går foran snarveiene i resten av vinduet mens det tegnes, og det de gjør."""
         self.suggest = False
         """Om brukeren vil ha forslag."""
         self.model: PatternModel | None = None
@@ -121,17 +121,22 @@ class LineTool(QgsMapTool):
             Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
         ))
 
-    def _number_key(self, event) -> Callable[[], None] | None:
+    def _drawing_key(self, event) -> Callable[[], None] | None:
         if not self.isActive() or (key := pressed(event)) is None:
             return None
-        return next((call for own, call in self.number_keys() if own == key), None)
+        return next((call for own, call in self.drawing_keys() if own == key), None)
 
     def eventFilter(self, watched, event) -> bool:
-        # Tallet åpner ellers en modul. Mens det tegnes, går det til verktøyet i stedet.
-        if event.type() == QEvent.Type.ShortcutOverride and self._number_key(event):
+        # Tasten gjør ellers noe annet, som å åpne en modul. Mens det tegnes, går den til verktøyet.
+        # Trykket tas her, før Qt bruker Tab til å flytte til neste felt.
+        kind = event.type()
+        if kind not in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) or not (call := self._drawing_key(event)):
+            return False
+        if kind == QEvent.Type.ShortcutOverride:
             event.accept()
-            return True
-        return False
+        elif not event.isAutoRepeat():
+            call()
+        return True
 
     @property
     def suggesting(self) -> bool:
@@ -357,9 +362,6 @@ class LineTool(QgsMapTool):
             self.finish()
         elif event.key() == Qt.Key.Key_Backspace:
             self.remove_last()
-        elif call := self._number_key(event):
-            if not event.isAutoRepeat():
-                call()
         elif event.key() == Qt.Key.Key_Escape:
             if self._points:
                 self.cancel()

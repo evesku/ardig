@@ -84,10 +84,6 @@ class Workspace(QObject):
     """Noe må rettes, så topologien skal kontrolleres."""
     layer_keys_ended = pyqtSignal()
     """Talltastene skal ikke lenger gjelde kartlagene."""
-    comparing = pyqtSignal(bool)
-    """«Sammenlign» slås på eller av."""
-    renewing = pyqtSignal(bool)
-    """«Nye forslag» kan brukes eller ikke, så tasten er opptatt eller ledig."""
     photo_date_chosen = pyqtSignal(object)
     """Datoen til flybildet brukeren vil registrere med."""
     photo_dates_wanted = pyqtSignal(bool)
