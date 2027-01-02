@@ -156,7 +156,7 @@ def _print_colours(records: list[dict], allowed: float) -> None:
     if not colours:
         return
     print(f"\n{'Farge':8}{'Laget':>8}{'Valgt':>8}{'Traff':>14}{'Traff, klikket selv':>22}")
-    for name, title in (("gul", "Gul"), ("blaa", "Blå"), ("rosa", "Rosa")):
+    for name, title in (("gul", "Gul"), ("blaa", "Blå"), ("rosa", "Rosa"), ("ny", "Nye")):
         if name in colours:
             c = colours[name]
             hit, clicked = f"{c.hit} av {c.measured}", f"{c.clicked_hit} av {c.clicked}"

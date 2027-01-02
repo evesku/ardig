@@ -203,7 +203,7 @@ class Window(QMainWindow):
             (function.place or self).addAction(function.action)
             function.action.setIconVisibleInMenu(False)
             if function.key:
-                self.settings.shortcuts.add(function.key, function.action, function.default, function.alternative)
+                self.settings.shortcuts.add(function.key, function.action, function.default, function.alternative, function.shares)
 
     def _add_panels(self) -> None:
         panels = self.workspace.pages = self.settings.panels
