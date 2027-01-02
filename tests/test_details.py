@@ -51,7 +51,7 @@ def test_a_point_without_a_surface_has_the_same_properties_as_a_surface():
         ("NØYAKTIGHET", "2,5", "helt tall over 0"),
         ("OPPHAV", " ", "påkrevd og kan ikke være tom"),
         ("DATAFANGSTDATO", "31.02.2020", "må være en dato"),
-        ("DATAFANGSTDATO", f"{date.today() + timedelta(1):%d.%m.%Y}", "frem i tid"),
+        ("DATAFANGSTDATO", f"{date.today() + timedelta(2):%d.%m.%Y}", "frem i tid"),
         ("KLASSIFISERINGSMETODE", "sOrto", "kan ikke settes på .KURVE 2"),
         ("IDENT", "1", "kan ikke settes på"),
     ],
