@@ -78,6 +78,9 @@ class Visualisation(Module):
             key="eldre_bilde",
             default="Q",
         )
+        # Tasten deles med «Nye forslag», som bare virker når bildene ikke vises.
+        self.workspace.renewing.connect(lambda on: self.older.setEnabled(not on))
+        self.compare_action.toggled.connect(self.workspace.comparing)
         self.newer = add(
             "Nyere bilde",
             lambda: self.compare.step(-1),

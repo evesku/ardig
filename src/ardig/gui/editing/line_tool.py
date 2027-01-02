@@ -7,13 +7,15 @@ from time import perf_counter
 
 from qgis.core import Qgis, QgsPointXY
 from qgis.gui import QgsMapCanvas, QgsMapMouseEvent, QgsMapTool, QgsRubberBand, QgsVertexMarker
-from qgis.PyQt.QtCore import QPoint, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QPoint, Qt, QTimer, pyqtSignal
+from qgis.PyQt.QtGui import QKeySequence
 
 from ...evaluation import FAILURES, ToolRun
 from ...habits import Habits
 from ...session import Session
 from ...topology import EditRejected
 from ..common import ALLOWED, REACH, REJECTED, reason
+from ..keys import pressed
 from ..view.layers import DocumentLayers
 from ..vertices import VertexFinder
 from .learner import Learner
@@ -84,6 +86,9 @@ class LineTool(QgsMapTool):
         self._band.setWidth(3)
         self.setCursor(Qt.CursorShape.CrossCursor)
         canvas.keyPressed.connect(self._key_pressed)
+        canvas.installEventFilter(self)
+        self.number_keys: Callable[[], list[tuple[QKeySequence, Callable[[], None]]]] = lambda: []
+        """Tastene som går foran modulenes mens det tegnes, og det de gjør."""
         self.suggest = False
         """Om brukeren vil ha forslag."""
         self.model: PatternModel | None = None
@@ -105,6 +110,29 @@ class LineTool(QgsMapTool):
         if self._suggestion:
             self._suggestion.changed.connect(self.suggestion_changed)
 
+    def click_at_pointer(self) -> None:
+        """Sett et punkt der pekeren er i kartet, som med venstre museknapp."""
+        canvas = self.canvas()
+        place = canvas.mouseLastXY()
+        if not canvas.viewport().rect().contains(place):
+            return
+        self.canvasPressEvent(QgsMapMouseEvent(
+            canvas, QEvent.Type.MouseButtonPress, place, Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        ))
+
+    def _number_key(self, event) -> Callable[[], None] | None:
+        if not self.isActive() or (key := pressed(event)) is None:
+            return None
+        return next((call for own, call in self.number_keys() if own == key), None)
+
+    def eventFilter(self, watched, event) -> bool:
+        # Tallet åpner ellers en modul. Mens det tegnes, går det til verktøyet i stedet.
+        if event.type() == QEvent.Type.ShortcutOverride and self._number_key(event):
+            event.accept()
+            return True
+        return False
+
     @property
     def suggesting(self) -> bool:
         """Om det vises et forslag som kan godtas."""
@@ -113,6 +141,15 @@ class LineTool(QgsMapTool):
     def take_suggestion(self) -> None:
         if self._suggestion:
             self._suggestion.take()
+
+    @property
+    def renewable(self) -> bool:
+        """Om det kan bes om nye forslag."""
+        return self._suggestion is not None and self._suggestion.renewable
+
+    def new_suggestions(self) -> None:
+        if self._suggestion and (told := self._suggestion.renew()):
+            self.message.emit(told)
 
     def next_suggestion(self) -> None:
         if self._suggestion:
@@ -306,6 +343,7 @@ class LineTool(QgsMapTool):
         """Fjern verktøyet og det som er tegnet. Ellers eier kartet det, og dokumentet blir i minnet."""
         self.cancel()
         self.canvas().keyPressed.disconnect(self._key_pressed)
+        self.canvas().removeEventFilter(self)
         for item in (self._marker, self._band):
             self.canvas().scene().removeItem(item)
         if self._suggestion:
@@ -319,6 +357,9 @@ class LineTool(QgsMapTool):
             self.finish()
         elif event.key() == Qt.Key.Key_Backspace:
             self.remove_last()
+        elif call := self._number_key(event):
+            if not event.isAutoRepeat():
+                call()
         elif event.key() == Qt.Key.Key_Escape:
             if self._points:
                 self.cancel()

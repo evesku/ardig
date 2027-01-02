@@ -30,6 +30,7 @@ from ...edges import (
     beside,
     choices,
     choices_in_shade,
+    other_choices,
     repeats,
     sideways,
     unclear_choice,
@@ -131,6 +132,12 @@ class Suggestion(QObject):
         """Forslagene som vises: navnet, fargen og punktene."""
         self.chosen = 0
         """Hvilket av dem som er valgt."""
+        self._line: list[tuple[float, float]] = []
+        """Linjen det kan lages nye forslag etter."""
+        self._seen_ways: list[list[tuple[float, float]]] = []
+        """Alle forslagene som er vist der linjen slutter nå, med stedet den slutter først."""
+        self._first: list = []
+        """De første forslagene der, så de kan vises igjen."""
         self.key: Callable[[], str] = lambda: ""
         """Tasten som godtar, til å skrive ved det valgte."""
         self._tail: list[tuple[float, float]] = []
@@ -167,6 +174,77 @@ class Suggestion(QObject):
         """Forslaget som er valgt."""
         return self.ways[self.chosen][2] if self.ways else []
 
+    @property
+    def renewable(self) -> bool:
+        """Om det kan bes om nye forslag."""
+        return bool(self._line)
+
+    def renew(self) -> str:
+        """Vis forslag som ikke er vist her før. Svaret er det brukeren skal få vite, eller tomt."""
+        layer = edge_picture.background(self._canvas)
+        if not self._line or layer is None:
+            return ""
+        if self._tail:
+            return "Forslaget er ikke klart ennå"
+        source, end = self._source(layer), self._line[-1]
+        picture = self._picture(source, end)
+        if picture is None:
+            self._fetch(layer, source, end)
+            return "Henter flybildet, prøv igjen om litt"
+        style = self._habits.near(end)
+        ways = self._others(picture, self._line, style)
+        if not ways:
+            if not self._first or self.ways == self._first:
+                return "Fant ingen andre forslag her"
+            self._show(self._first)
+            return "Ingen flere nye forslag her. Viser de første igjen"
+        if self._attempts:
+            made = self._attempts[-1].setdefault("nye", [])
+            made += [_rounded((point.x(), point.y()) for point in way) for _, _, way in ways]
+        self._show(ways)
+        self._prepare(layer, source)
+        return ""
+
+    def _others(self, picture: Picture, line: list[tuple[float, float]], style) -> list:
+        """Inntil to nye forslag fra bildet og nabogrensene, og ett fra det lærte."""
+        end = line[-1]
+        seen = list(self._seen_ways)
+
+        def new(found: list) -> list[QgsPointXY]:
+            way = self._until_boundary(end, found) if found else []
+            if not way or any(repeats(_from(end, way), old) for old in seen):
+                return []
+            seen.append(_from(end, way))
+            return way
+
+        def candidates():
+            yield from other_choices(picture, self._lighten(picture), line, style)
+            if self._neighbours is not None:
+                yield beside(line[-round(NEIGHBOURS) :], self._neighbours(QgsPointXY(*end), NEIGHBOURS), style)
+
+        ways: list = []
+        for found in candidates():
+            if way := new(found):
+                ways.append(("ny", COLOR if not ways else OTHER_COLOR, way))
+                if len(ways) == 2:
+                    break
+        net = self.learner.net if self.learner is not None and not picture.relief else None
+        if net is not None and (way := new(suggest(net, picture, line, style))):
+            ways.append(("ny", LEARNED_COLOR, way))
+        return ways
+
+    def _show(self, ways: list) -> None:
+        """Vis disse forslagene, med det første valgt."""
+        self.ways, self.chosen = list(ways), 0
+        for band in self._bands:
+            band.reset(Qgis.GeometryType.Line)
+        for (_, _, way), band in zip(self.ways, self._bands):
+            for point in (QgsPointXY(*self._line[-1]), *way):
+                band.addPoint(point)
+            self._seen_ways.append(_from(self._line[-1], way))
+        self._mark()
+        self.changed.emit()
+
     def select_next(self) -> None:
         """Velg det neste forslaget, og det første etter det siste."""
         if len(self.ways) > 1:
@@ -196,7 +274,7 @@ class Suggestion(QObject):
 
     def clear(self) -> None:
         """Fjern forslaget, og ikke lag et nytt når bildet kommer."""
-        self._tail, self.ways, self.chosen = [], [], 0
+        self._tail, self.ways, self.chosen, self._line = [], [], 0, []
         for band in self._bands:
             band.reset(Qgis.GeometryType.Line)
         self._tag.hide()
@@ -207,7 +285,8 @@ class Suggestion(QObject):
         if len(line) < 2 or line[-2] != self._end:
             self._refused = []  # En ny linje, et godtatt forslag eller et punkt som er tatt bort.
         elif self.ways:
-            self._refused = [[(point.x(), point.y()) for point in (self._end, *way)] for _, _, way in self.ways]
+            self._refused = list(self._seen_ways)
+        self._seen_ways, self._first = [], []
         self._end = line[-1] if line else None
         self.clear()
         layer = edge_picture.background(self._canvas)
@@ -225,9 +304,11 @@ class Suggestion(QObject):
             tail.insert(0, point)
             length += step
         self._tail = [(point.x(), point.y()) for point in tail]
+        self._line = [(point.x(), point.y()) for point in line]
         # Med en gang, så stedet kommer med også når brukeren klikker videre før bildet er hentet.
         self._note(layer, self._tail, self._habits.near(self._tail[-1]))
         self._find()
+        self.changed.emit()
 
     def _find(self) -> None:
         """Vis forslaget når det finnes et bilde av stedet, ellers hent bildet."""
@@ -288,11 +369,11 @@ class Suggestion(QObject):
         self._note(layer, tail, style, made, alike, turned, shaded, unclear, parallel, net is not None)
         if not self.ways:
             return
-        for (_, _, way), band in zip(self.ways, self._bands):
-            for point in (QgsPointXY(*tail[-1]), *way):
-                band.addPoint(point)
-        self._mark()
-        self.changed.emit()
+        self._first = list(self.ways)
+        # Det rosa som ikke vises fordi det er nesten likt, skal heller ikke komme som nytt.
+        if pink and alike is not None:
+            self._seen_ways.append(_from(tail[-1], pink))
+        self._show(self.ways)
         self._prepare(layer, source)
 
     def _note(

@@ -44,6 +44,8 @@ class Function:
     """Funksjoner med samme navn her er hverandres motsatte. De står sammen, skilt fra resten med en strek."""
     words: str = ""
     """Andre ord funksjonen kan finnes med i «Søk»."""
+    shares: str = ""
+    """Navnet på en funksjon den kan dele tast med, fordi bare én av dem virker av gangen."""
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,7 @@ class Module(QObject):
         group: str = "",
         pair: str = "",
         words: str = "",
+        shares: str = "",
     ) -> QAction:
         """Lag en funksjon, og meld den inn. ``repeats`` er om den gjentas når tasten holdes nede."""
         # Stedet må eie den. Ellers fjernes den fra et sted som er i ferd med å slettes når vinduet lukkes.
@@ -103,7 +106,7 @@ class Module(QObject):
         action.setChecked(checked)
         action.setAutoRepeat(repeats)
         self.functions.append(Function(
-            action, icon, key, default, alternative, listed, mode, place=place, group=group, pair=pair, words=words
+            action, icon, key, default, alternative, listed, mode, place=place, group=group, pair=pair, words=words, shares=shares
         ))
         return action
 

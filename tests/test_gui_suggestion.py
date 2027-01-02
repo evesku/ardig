@@ -375,3 +375,87 @@ def test_the_map_can_follow_the_newest_point(drawing, window):
     assert at(100150, 6600030)
     window.editing.follow.trigger()
     assert not tool.follow
+
+
+def test_new_suggestions_are_different_ones(window, exit_road, application):
+    from ardig.edges import repeats
+
+    tool = exit_road
+    suggestion = tool._suggestion
+    assert wait(application, lambda: suggestion.points and not suggestion._running)
+    first = list(suggestion.ways)
+    seen = list(suggestion._seen_ways)
+    assert window.editing.renew.isEnabled()
+    assert not window.visualisation.older.isEnabled()  # De deler tasten.
+    window.editing.renew.trigger()
+    if suggestion.ways != first:
+        start = suggestion._line[-1]
+        for _, _, way in suggestion.ways:
+            assert not any(repeats([start, *((p.x(), p.y()) for p in way)], old) for old in seen)
+        assert suggestion._attempts[-1]["nye"]
+    for _ in range(5):  # Til slutt er det ikke flere, og de første vises igjen.
+        window.editing.renew.trigger()
+    assert suggestion.points
+    tool.cancel()
+    assert not window.editing.renew.isEnabled()
+    assert window.visualisation.older.isEnabled()
+
+
+def test_q_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    asked = []
+    monkeypatch.setattr(drawing, "new_suggestions", lambda: asked.append(True))
+    window.activateWindow()
+    window.canvas.setFocus()
+    application.processEvents()
+    QTest.keyClick(window.canvas, Qt.Key.Key_Q)
+    assert asked
+
+
+def test_the_number_one_clicks_while_a_boundary_is_drawn(window, drawing, application):
+    from qgis.PyQt.QtCore import QPoint, Qt
+    from qgis.PyQt.QtTest import QTest
+
+    window.activateWindow()
+    window.canvas.setFocus()
+    place = QPoint(window.canvas.width() // 3, window.canvas.height() // 3)
+    QTest.mouseMove(window.canvas.viewport(), place)
+    application.processEvents()
+    before = len(drawing._points)
+    QTest.keyClick(window.canvas, Qt.Key.Key_1)
+    assert len(drawing._points) == before + 1
+    assert window.canvas.mapTool() is drawing  # Modulen ble ikke åpnet i stedet.
+    window.editing.stop_tool()
+    assert not window.editing.set_point.isEnabled()
+
+
+def test_the_number_two_undoes_while_a_boundary_is_drawn(window, drawing, application):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
+
+    window.activateWindow()
+    window.canvas.setFocus()
+    application.processEvents()
+    before = len(drawing._points)
+    QTest.keyClick(window.canvas, Qt.Key.Key_2)
+    assert len(drawing._points) == before - 1
+    assert window.canvas.mapTool() is drawing
+
+
+def test_a_different_way_is_shown_and_logged(window, drawing, application, monkeypatch):
+    from ardig.gui.editing import suggestion
+
+    tool = drawing
+    own = tool._suggestion
+    assert wait(application, lambda: not own._running)
+    east, north = own._line[-1]
+    aside = [(east + 5, north + 5), (east + 15, north + 8)]
+    monkeypatch.setattr(suggestion, "other_choices", lambda *given: iter([aside]))
+    monkeypatch.setattr(own, "_boundary", None)
+    window.editing.renew.trigger()
+    assert [(point.x(), point.y()) for point in own.points] == aside
+    assert len(own._attempts[-1]["nye"]) == 1
+    own.take()
+    assert tool._points[-1].x() == east + 15

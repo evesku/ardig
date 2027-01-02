@@ -8,7 +8,7 @@ en påbegynt linje går videre. ``ahead`` kan også få trekk fra en bildemodell
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import cache
 from math import hypot
 from typing import TYPE_CHECKING, NamedTuple
@@ -377,6 +377,33 @@ def choices_in_shade(
     if found and _length([line[-1], *other[0]]) <= _length([line[-1], *found[0]]) - SHORTEST:
         return found, False
     return other, True
+
+
+SHORTER = (15.0, 8.0)
+"""Så lange stykker av slutten på linjen prøves hver for seg når brukeren ber om nye forslag, i meter."""
+
+
+def other_choices(
+    picture: Picture, lifted: Picture | None, line: Sequence[XY], style: Style | None = None
+) -> Iterator[list[XY]]:
+    """Forslag regnet ut på andre måter, til brukeren ber om nye. Det samme kan komme flere ganger.
+
+    Bare et kortere stykke av slutten på linjen brukes, så det som er lenger bak, ikke
+    veier med. I tillegg prøves bildet uten skygger, skrå retninger og utydelige kanter.
+    """
+    ends = [_last(line, length) for length in SHORTER]
+    for end in ends:
+        yield from choices(picture, end, style)
+    if lifted is not None:
+        yield from choices(lifted, line, style)
+    for end in (line, *ends):
+        yield sideways(picture, end, style)
+        yield unclear_choice(picture, end, style)
+
+
+def _last(line: Sequence[XY], length: float) -> list[XY]:
+    """De siste ``length`` meterne av linjen."""
+    return [tuple(place) for place in _every(line, RESOLUTION, length).tolist()]
 
 
 def _length(line: Sequence[XY]) -> float:

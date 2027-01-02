@@ -43,6 +43,8 @@ class Command:
     hint: str
     alternative: str = ""
     """Standard for tast nummer to. Uten den har funksjonen bare én tast."""
+    shares: str = ""
+    """Navnet på en funksjon den kan dele tast med."""
 
     @property
     def defaults(self) -> dict[str, str]:
@@ -60,19 +62,24 @@ class Shortcuts:
     def __init__(self):
         self.commands: dict[str, Command] = {}
 
-    def add(self, key: str, action: QAction, default: str = "", alternative: str = "") -> None:
+    def add(self, key: str, action: QAction, default: str = "", alternative: str = "", shares: str = "") -> None:
         if key in self.commands:
             raise ValueError(f"Funksjonen {key} finnes fra før")
         default, alternative = (
             QKeySequence(text).toString(QKeySequence.SequenceFormat.PortableText) for text in (default, alternative)
         )
-        self.commands[key] = Command(key, action, default, action.toolTip(), alternative)
+        self.commands[key] = Command(key, action, default, action.toolTip(), alternative, shares)
         if action.isCheckable():
             action.setAutoRepeat(False)
 
     @property
     def defaults(self) -> dict[str, str]:
         return {name: text for command in self.commands.values() for name, text in command.defaults.items()}
+
+    def may_share(self, names: list[str]) -> bool:
+        """Om funksjonene med disse navnene i innstillingene kan ha samme tast."""
+        keys = {name.removesuffix(SECOND) for name in names}
+        return len(names) == len(keys) == 2 and any(self.commands[key].shares in keys for key in keys)
 
     def current(self) -> dict[str, str]:
         """Tastene nå. En funksjon med to har den andre under navnet sitt og ``SECOND``."""
@@ -287,13 +294,16 @@ class ShortcutDialog(QDialog):
         chosen = self.chosen()
         for key, text in chosen.items():
             if text:
-                users.setdefault(text, []).append(self._shortcuts.commands[key.removesuffix(SECOND)].action.text())
+                users.setdefault(text, []).append(key)
         problems = [f"{text} kan ikke velges, for den {RESERVED[text]}." for text in users if text in RESERVED]
-        problems += [
-            f"{text} er valgt for både {' og '.join(names)}." if len(set(names)) > 1 else f"{text} er valgt to ganger for {names[0]}."
-            for text, names in users.items()
-            if len(names) > 1
-        ]
+        for text, keys in users.items():
+            if len(keys) < 2 or self._shortcuts.may_share(keys):
+                continue
+            names = [self._shortcuts.commands[key.removesuffix(SECOND)].action.text() for key in keys]
+            if len(set(names)) > 1:
+                problems.append(f"{text} er valgt for både {' og '.join(names)}.")
+            else:
+                problems.append(f"{text} er valgt to ganger for {names[0]}.")
         self.problem.setText("\n".join(problems))
         self.problem.setVisible(bool(problems))
         self.save_button.setEnabled(not problems)

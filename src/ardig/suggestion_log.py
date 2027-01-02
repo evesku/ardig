@@ -132,7 +132,8 @@ def by_colour(records: Iterable[dict], allowed: float = HIT) -> dict[str, Colour
         for attempt in record["forsok"]:
             accepted = taken(attempt, record["linje"])
             drawn = rest_of(attempt["hale"][-1], record["linje"])
-            for name, way in attempt.get("valg", {}).items():
+            made = [*attempt.get("valg", {}).items(), *(("ny", way) for way in attempt.get("nye", []))]
+            for name, way in made:
                 total = totals.setdefault(name, [0] * len(Colour._fields))
                 chosen = accepted and attempt.get("valgt") == name
                 total[0] += 1
