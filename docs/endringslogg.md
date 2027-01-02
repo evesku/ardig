@@ -2,7 +2,7 @@
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
 ## 02.01.2027
 
-- **Q** og **1** har byttet plass mens du tegner: Q setter et punkt, og 1 gir nye forslag. Q blar ikke til et eldre bilde så lenge du tegner
+- Nye taster mens du tegner: **2** setter et punkt, **Q** angrer, **1** velger neste forslag og **Tab** gir nye forslag. Tasten over Tab godtar som før
 - Mens du tegner en grense, setter **1** et punkt der pekeren er, og **2** angrer
 - **Q** gir nye forslag når de du har fått, ikke passer. Mens «Sammenlign» vises, blar Q til et eldre bilde som før
 - «Foreslå videre» viser det lærte forslaget (rosa) samtidig med det gule og det blå. **Tab** velger neste forslag, og tasten over Tab (|) godtar det valgte. Knappen «Lærte forslag» og «Godta det blå forslaget» på Shift+Tab er borte

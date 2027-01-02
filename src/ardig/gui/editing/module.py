@@ -338,40 +338,27 @@ class Editing(Module):
             self._next_suggestion,
             "Velg det neste forslaget, når det vises flere i kartet",
             key="neste_forslag",
-            default="Tab",
-            listed=False,
-            place=self.canvas,
-            group=ANY,
-        )
-        self.next_one.setEnabled(False)
-        self.renew = add(
-            "Nye forslag",
-            self._new_suggestions,
-            "Vis andre forslag enn dem du har fått der linjen slutter",
-            key="nye_forslag",
             default="1",
             listed=False,
             place=self.canvas,
             group=ANY,
             shares="modul_filer",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
         )
+        self.renew = add(
+            "Nye forslag",
+            self._new_suggestions,
+            "Vis andre forslag enn dem du har fått der linjen slutter",
+            key="nye_forslag",
+            default="Tab",
+            listed=False,
+            place=self.canvas,
+            group=ANY,
+        )
         self.set_point = add(
             "Sett punkt",
             self._click_point,
             "Setter et punkt der pekeren er, som med venstre museknapp, mens du tegner en grense",
             key="sett_punkt",
-            default="Q",
-            repeats=False,
-            listed=False,
-            place=self.canvas,
-            group=ANY,
-            shares="eldre_bilde",  # Mens det tegnes, går tasten hit i stedet for til bildene.
-        )
-        self.step_back = add(
-            "Angre mens du tegner",
-            self.undo,
-            "Tar bort det siste punktet eller forslaget, som Backspace. Uten en linje angres den siste endringen",
-            key="angre_tegning",
             default="2",
             repeats=False,
             listed=False,
@@ -379,7 +366,19 @@ class Editing(Module):
             group=ANY,
             shares="modul_kartlag",
         )
-        for action in (self.renew, self.set_point, self.step_back):
+        self.step_back = add(
+            "Angre mens du tegner",
+            self.undo,
+            "Tar bort det siste punktet eller forslaget, som Backspace. Uten en linje angres den siste endringen",
+            key="angre_tegning",
+            default="Q",
+            repeats=False,
+            listed=False,
+            place=self.canvas,
+            group=ANY,
+            shares="eldre_bilde",  # Mens det tegnes, går tasten hit i stedet for til bildene.
+        )
+        for action in (self.next_one, self.renew, self.set_point, self.step_back):
             action.setEnabled(False)
         self.canvas.mapToolSet.connect(self._drawing_keys_usable)
         self.workspace.actions_outdated.connect(self._drawing_keys_usable)
@@ -647,21 +646,20 @@ class Editing(Module):
                 tool.next_suggestion()
 
     def _suggestion_changed(self) -> None:
-        # Tastene, som Tab, gjør ellers noe annet. Derfor er de bare på mens et forslag vises.
+        # Tasten gjør ellers noe annet. Derfor er den bare på mens et forslag vises.
         shown = any(tool.suggesting for tool in self._drawing_tools if isinstance(tool, LineTool))
         self.take.setEnabled(shown)
-        self.next_one.setEnabled(shown)
 
     def _drawing_keys_usable(self, *_) -> None:
         # Talltastene kan være opptatt av kartlagene.
         usable = isinstance(self.canvas.mapTool(), LineTool) and not self.workspace.layer_keys
-        for action in (self.renew, self.set_point, self.step_back):
+        for action in (self.next_one, self.renew, self.set_point, self.step_back):
             action.setEnabled(usable)
 
     def _drawing_keys(self) -> list:
         return [
             (action.shortcut(), action.trigger)
-            for action in (self.renew, self.set_point, self.step_back)
+            for action in (self.next_one, self.renew, self.set_point, self.step_back)
             if action.isEnabled() and not action.shortcut().isEmpty()
         ]
 

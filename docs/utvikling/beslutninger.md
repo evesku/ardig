@@ -42,7 +42,7 @@ Valgene som styrer utviklingen, og hvorfor. Legg til en linje når noe bestemmes
 - ARDig setter ikke synbarhet 3 selv. En prøve på 01.01.2027 vurderte kanten i flybildet og merket mer på grenser med 0 enn på grenser med 3, så vurderingen kan ikke brukes.
 - Linjen som tegnes, følger alltid pekeren med en gang. Tar kontrollen av den mer enn 30 ms, venter den til pekeren har hvilt et øyeblikk. Et klikk kontrollerer alltid med en gang, og alt kontrolleres når linjen brukes.
 - «Nye forslag» regner på andre måter (kortere stykke av linjen, uten skygger, skrå retninger, utydelig kant, nabogrensen og det lærte), for den vanlige utregningen gir samme svar hver gang. Hvor ofte de nye er til nytte, er ikke målt. Loggen får dem under `nye`.
-- Q, 1 og 2 går til tegneverktøyet mens det tegnes, foran «Eldre bilde» og modulene som har de samme tastene. Brukeren valgte tastene, til venstre hånd.
+- Q, 1, 2 og Tab går til tegneverktøyet mens det tegnes, foran «Eldre bilde» og modulene som har de samme tastene. Brukeren valgte tastene, til venstre hånd.
 - Et forslag som brukeren klikket i stedet for å godta, vises ikke en gang til med det samme, for gjentakelser er som regel like gale. Det huskes bare til neste forslag, og ingenting lagres.
 - En åpen modul henter fram panelene sine og gir dem kolonnen. Det er midlertidig: oppsettet settes tilbake når modulen lukkes og før det lagres, så å bruke modulene ikke endrer oppsettet. Det brukeren selv ordner mens modulen er åpen, settes ikke tilbake.
 - Hjelpen og dokumentasjonen i programmet leses rett fra `docs`, så de ikke kan gå fra hverandre. Hjelpen finner avsnittet om verktøyet ut fra navnet i «anførselstegn», og en test krever at alle verktøy har et. Knappene har bare navnet, så raden får plass på en lav skjerm.

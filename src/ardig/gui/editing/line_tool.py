@@ -128,10 +128,15 @@ class LineTool(QgsMapTool):
 
     def eventFilter(self, watched, event) -> bool:
         # Tasten gjør ellers noe annet, som å åpne en modul. Mens det tegnes, går den til verktøyet.
-        if event.type() == QEvent.Type.ShortcutOverride and self._drawing_key(event):
+        # Trykket tas her, før Qt bruker Tab til å flytte til neste felt.
+        kind = event.type()
+        if kind not in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress) or not (call := self._drawing_key(event)):
+            return False
+        if kind == QEvent.Type.ShortcutOverride:
             event.accept()
-            return True
-        return False
+        elif not event.isAutoRepeat():
+            call()
+        return True
 
     @property
     def suggesting(self) -> bool:
@@ -357,9 +362,6 @@ class LineTool(QgsMapTool):
             self.finish()
         elif event.key() == Qt.Key.Key_Backspace:
             self.remove_last()
-        elif call := self._drawing_key(event):
-            if not event.isAutoRepeat():
-                call()
         elif event.key() == Qt.Key.Key_Escape:
             if self._points:
                 self.cancel()
