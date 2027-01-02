@@ -386,7 +386,6 @@ def test_new_suggestions_are_different_ones(window, exit_road, application):
     first = list(suggestion.ways)
     seen = list(suggestion._seen_ways)
     assert window.editing.renew.isEnabled()
-    assert not window.visualisation.older.isEnabled()  # De deler tasten.
     window.editing.renew.trigger()
     if suggestion.ways != first:
         start = suggestion._line[-1]
@@ -397,11 +396,10 @@ def test_new_suggestions_are_different_ones(window, exit_road, application):
         window.editing.renew.trigger()
     assert suggestion.points
     tool.cancel()
-    assert not window.editing.renew.isEnabled()
-    assert window.visualisation.older.isEnabled()
+    assert not suggestion.renewable
 
 
-def test_q_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
+def test_one_asks_for_new_suggestions_while_drawing(window, drawing, application, monkeypatch):
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtTest import QTest
 
@@ -410,21 +408,22 @@ def test_q_asks_for_new_suggestions_while_drawing(window, drawing, application, 
     window.activateWindow()
     window.canvas.setFocus()
     application.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_Q)
+    QTest.keyClick(window.canvas, Qt.Key.Key_1)
     assert asked
 
 
-def test_the_number_one_clicks_while_a_boundary_is_drawn(window, drawing, application):
+def test_q_clicks_while_a_boundary_is_drawn(window, drawing, application):
     from qgis.PyQt.QtCore import QPoint, Qt
     from qgis.PyQt.QtTest import QTest
 
+    window.visualisation.older.triggered.connect(lambda: pytest.fail("Q bladde i bildene"))
     window.activateWindow()
     window.canvas.setFocus()
     place = QPoint(window.canvas.width() // 3, window.canvas.height() // 3)
     QTest.mouseMove(window.canvas.viewport(), place)
     application.processEvents()
     before = len(drawing._points)
-    QTest.keyClick(window.canvas, Qt.Key.Key_1)
+    QTest.keyClick(window.canvas, Qt.Key.Key_Q)
     assert len(drawing._points) == before + 1
     assert window.canvas.mapTool() is drawing  # Modulen ble ikke åpnet i stedet.
     window.editing.stop_tool()

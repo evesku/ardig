@@ -147,7 +147,6 @@ class Editing(Module):
         self.functions.insert(place, replace(joining, group=ANY))
 
     def _add_functions(self) -> None:
-        self._comparing = False
         add = self.function
         redo = QKeySequence(QKeySequence.StandardKey.Redo).toString()  # Ctrl+Y på Windows
         self.undo_action = add("Angre", self.undo, icon="undo", key="angre", default="Ctrl+Z")
@@ -350,24 +349,23 @@ class Editing(Module):
             self._new_suggestions,
             "Vis andre forslag enn dem du har fått der linjen slutter",
             key="nye_forslag",
-            default="Q",
+            default="1",
             listed=False,
             place=self.canvas,
             group=ANY,
-            shares="eldre_bilde",  # «Eldre bilde» virker bare mens «Sammenlign» vises.
+            shares="modul_filer",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
         )
-        self.renew.setEnabled(False)
         self.set_point = add(
             "Sett punkt",
             self._click_point,
             "Setter et punkt der pekeren er, som med venstre museknapp, mens du tegner en grense",
             key="sett_punkt",
-            default="1",
+            default="Q",
             repeats=False,
             listed=False,
             place=self.canvas,
             group=ANY,
-            shares="modul_filer",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
+            shares="eldre_bilde",  # Mens det tegnes, går tasten hit i stedet for til bildene.
         )
         self.step_back = add(
             "Angre mens du tegner",
@@ -381,11 +379,10 @@ class Editing(Module):
             group=ANY,
             shares="modul_kartlag",
         )
-        for action in (self.set_point, self.step_back):
+        for action in (self.renew, self.set_point, self.step_back):
             action.setEnabled(False)
-        self.canvas.mapToolSet.connect(self._number_keys_usable)
-        self.workspace.actions_outdated.connect(self._number_keys_usable)
-        self.workspace.comparing.connect(self._comparing_changed)
+        self.canvas.mapToolSet.connect(self._drawing_keys_usable)
+        self.workspace.actions_outdated.connect(self._drawing_keys_usable)
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -589,7 +586,7 @@ class Editing(Module):
             if isinstance(tool, LineTool):
                 tool.suggestion_changed.connect(self._suggestion_changed)
                 tool.suggestion_key(lambda: key_text(self.take))
-                tool.number_keys = self._number_keys
+                tool.drawing_keys = self._drawing_keys
         self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
@@ -654,22 +651,16 @@ class Editing(Module):
         shown = any(tool.suggesting for tool in self._drawing_tools if isinstance(tool, LineTool))
         self.take.setEnabled(shown)
         self.next_one.setEnabled(shown)
-        renewable = not self._comparing and any(
-            tool.renewable for tool in self._drawing_tools if isinstance(tool, LineTool)
-        )
-        self.renew.setEnabled(renewable)
-        self.workspace.renewing.emit(renewable)
-
-    def _number_keys_usable(self, *_) -> None:
+    def _drawing_keys_usable(self, *_) -> None:
         # Talltastene kan være opptatt av kartlagene.
         usable = isinstance(self.canvas.mapTool(), LineTool) and not self.workspace.layer_keys
-        self.set_point.setEnabled(usable)
-        self.step_back.setEnabled(usable)
+        for action in (self.renew, self.set_point, self.step_back):
+            action.setEnabled(usable)
 
-    def _number_keys(self) -> list:
+    def _drawing_keys(self) -> list:
         return [
             (action.shortcut(), action.trigger)
-            for action in (self.set_point, self.step_back)
+            for action in (self.renew, self.set_point, self.step_back)
             if action.isEnabled() and not action.shortcut().isEmpty()
         ]
 
@@ -677,10 +668,6 @@ class Editing(Module):
         tool = self.canvas.mapTool()
         if isinstance(tool, LineTool):
             tool.click_at_pointer()
-
-    def _comparing_changed(self, on: bool) -> None:
-        self._comparing = on
-        self._suggestion_changed()
 
     def _new_suggestions(self) -> None:
         for tool in self._drawing_tools:
