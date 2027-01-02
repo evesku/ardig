@@ -651,6 +651,7 @@ class Editing(Module):
         shown = any(tool.suggesting for tool in self._drawing_tools if isinstance(tool, LineTool))
         self.take.setEnabled(shown)
         self.next_one.setEnabled(shown)
+
     def _drawing_keys_usable(self, *_) -> None:
         # Talltastene kan være opptatt av kartlagene.
         usable = isinstance(self.canvas.mapTool(), LineTool) and not self.workspace.layer_keys
