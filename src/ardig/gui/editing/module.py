@@ -357,7 +357,7 @@ class Editing(Module):
             shares="eldre_bilde",  # «Eldre bilde» virker bare mens «Sammenlign» vises.
         )
         self.renew.setEnabled(False)
-        self.click = add(
+        self.set_point = add(
             "Sett punkt",
             self._click_point,
             "Setter et punkt der pekeren er, som med venstre museknapp, mens du tegner en grense",
@@ -381,7 +381,7 @@ class Editing(Module):
             group=ANY,
             shares="modul_kartlag",
         )
-        for action in (self.click, self.step_back):
+        for action in (self.set_point, self.step_back):
             action.setEnabled(False)
         self.canvas.mapToolSet.connect(self._number_keys_usable)
         self.workspace.actions_outdated.connect(self._number_keys_usable)
@@ -663,13 +663,13 @@ class Editing(Module):
     def _number_keys_usable(self, *_) -> None:
         # Talltastene kan være opptatt av kartlagene.
         usable = isinstance(self.canvas.mapTool(), LineTool) and not self.workspace.layer_keys
-        self.click.setEnabled(usable)
+        self.set_point.setEnabled(usable)
         self.step_back.setEnabled(usable)
 
     def _number_keys(self) -> list:
         return [
             (action.shortcut(), action.trigger)
-            for action in (self.click, self.step_back)
+            for action in (self.set_point, self.step_back)
             if action.isEnabled() and not action.shortcut().isEmpty()
         ]
 

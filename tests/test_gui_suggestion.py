@@ -428,7 +428,7 @@ def test_the_number_one_clicks_while_a_boundary_is_drawn(window, drawing, applic
     assert len(drawing._points) == before + 1
     assert window.canvas.mapTool() is drawing  # Modulen ble ikke åpnet i stedet.
     window.editing.stop_tool()
-    assert not window.editing.click.isEnabled()
+    assert not window.editing.set_point.isEnabled()
 
 
 def test_the_number_two_undoes_while_a_boundary_is_drawn(window, drawing, application):
