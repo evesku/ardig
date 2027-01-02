@@ -150,6 +150,21 @@ def _value(text: str) -> tuple[str, float]:
     return name, type(current)(value)
 
 
+def _print_colours(records: list[dict], allowed: float) -> None:
+    """Hvor ofte hver farge er laget, valgt og har truffet. Bare for logger der forslagene har navn."""
+    colours = suggestion_log.by_colour(records, allowed)
+    if not colours:
+        return
+    print(f"\n{'Farge':8}{'Laget':>8}{'Valgt':>8}{'Traff':>14}{'Traff, klikket selv':>22}")
+    for name, title in (("gul", "Gul"), ("blaa", "Blå"), ("rosa", "Rosa")):
+        if name in colours:
+            c = colours[name]
+            hit, clicked = f"{c.hit} av {c.measured}", f"{c.clicked_hit} av {c.clicked}"
+            print(f"{title:8}{c.made:>8}{c.chosen:>8}{hit:>14}{clicked:>22}")
+    hidden = sum("lik" in attempt for record in records for attempt in record["forsok"])
+    print(f"Rosa var nesten lik en annen og ble ikke vist {hidden} ganger. De er med i «Laget».")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ardig.gui.replay", description=__doc__.splitlines()[0])
     parser.add_argument("logg", type=Path, nargs="*", help="loggfiler. Uten noen brukes din egen")
@@ -190,8 +205,9 @@ def main(argv: list[str] | None = None) -> int:
         for attempt in record["forsok"]
         if (missed := suggestion_log.neither(attempt, record["linje"], args.avvik)) is not None
     ]
-    blue = sum(attempt.get("blaa", False) for attempt in attempts)
+    blue = sum(attempt.get("valgt") == "blaa" or attempt.get("blaa", False) for attempt in attempts)
     print(f"Veiskiller med to forslag: {len(forks)}, det blå valgt {blue}, ingen av dem passet {sum(forks)}")
+    _print_colours(records, args.avvik)
 
     model = None
     if patterns_available() and (model_folder() / patterns.FILE).is_file():

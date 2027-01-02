@@ -55,8 +55,6 @@ from .surface_panel import Fold, PropertiesPanel, SurfacePanel, area_type
 
 SUGGEST = "ardig/forslag"
 """Om det foreslås hvordan linjen går videre. Huskes."""
-LEARNED = "ardig/laerte_forslag"
-"""Om forslagene skal komme fra det som er lært av linjene brukeren har tegnet. Huskes."""
 FOLLOW = "ardig/folg_siste_punkt"
 """Om kartet sentreres på det nyeste punktet mens det tegnes. Huskes."""
 ANY, FORMED, LOOSE = "Alle filer", "Krever flater", "Uten flater"
@@ -167,15 +165,6 @@ class Editing(Module):
             checked=QgsSettings().value(SUGGEST, True, type=bool),
         )
         self.learner = Learner(self)
-        self.learned = add(
-            "Lærte forslag (beta)",
-            self._learned_changed,
-            "«Foreslå videre» bruker det som er lært av linjene du har tegnet, og blir bedre når du tegner mer",
-            icon="learn",
-            key="laerte_forslag",
-            checkable=True,
-            checked=QgsSettings().value(LEARNED, False, type=bool),
-        )
         self.follow = add(
             "Følg siste punkt",
             self._follow_changed,
@@ -336,25 +325,25 @@ class Editing(Module):
         self.take = add(
             "Godta forslag",
             self._take_suggestion,
-            "Godta forslaget til hvordan linjen går videre, mens det vises i kartet",
+            "Godta forslaget som er valgt, mens det vises i kartet",
             key="godta_forslag",
-            default="Tab",
+            default="|",
             listed=False,
             place=self.canvas,
             group=ANY,
         )
         self.take.setEnabled(False)
-        self.take_other = add(
-            "Godta det blå forslaget",
-            partial(self._take_suggestion, True),
-            "Godta det andre forslaget, mens det vises to ved et veiskille",
-            key="godta_blaatt_forslag",
-            default="Shift+Tab",
+        self.next_one = add(
+            "Neste forslag",
+            self._next_suggestion,
+            "Velg det neste forslaget, når det vises flere i kartet",
+            key="neste_forslag",
+            default="Tab",
             listed=False,
             place=self.canvas,
             group=ANY,
         )
-        self.take_other.setEnabled(False)
+        self.next_one.setEnabled(False)
         self.new_point = add(
             "Nytt punkt",
             self._new_point_changed,
@@ -557,7 +546,7 @@ class Editing(Module):
             tool.left.connect(self.stop_tool)
             if isinstance(tool, LineTool):
                 tool.suggestion_changed.connect(self._suggestion_changed)
-                tool.suggestion_keys(lambda: (key_text(self.take), key_text(self.take_other)))
+                tool.suggestion_key(lambda: key_text(self.take))
         self._use_suggestions()
         self.canvas.setMapTool(self.move_tool)
 
@@ -595,20 +584,6 @@ class Editing(Module):
         if on and self.session is not None and not (patterns_available() and self.model.present):
             self._get_model()
 
-    def _learned_changed(self) -> None:
-        on = self.learned.isChecked()
-        QgsSettings().setValue(LEARNED, on)
-        self._use_suggestions()
-        if not on:
-            text = "Lærte forslag er av. «Foreslå videre» virker som før"
-        elif not self.suggest.isChecked():
-            text = "Lærte forslag er på, men «Foreslå videre» er av"
-        elif self.learner.net is None:
-            text = f"Det må tegnes mer før forslagene kan læres ({self.learner.progress()}). Fram til da virker de som før"
-        else:
-            text = "Forslagene bruker nå det som er lært av linjene dine"
-        self.workspace.message.emit(text)
-
     def _follow_changed(self) -> None:
         on = self.follow.isChecked()
         QgsSettings().setValue(FOLLOW, on)
@@ -621,16 +596,21 @@ class Editing(Module):
         key = key_text(self.take)
         return f"trykk {key}" if key else "velg en hurtigtast til «Godta forslag»"
 
-    def _take_suggestion(self, other: bool = False) -> None:
+    def _take_suggestion(self) -> None:
         for tool in self._drawing_tools:
             if isinstance(tool, LineTool) and tool.suggesting:
-                tool.take_suggestion(other)
+                tool.take_suggestion()
+
+    def _next_suggestion(self) -> None:
+        for tool in self._drawing_tools:
+            if isinstance(tool, LineTool) and tool.suggesting:
+                tool.next_suggestion()
 
     def _suggestion_changed(self) -> None:
-        # Tasten, som Tab, gjør ellers noe annet. Derfor er den bare på mens et forslag vises.
-        lines = [tool for tool in self._drawing_tools if isinstance(tool, LineTool)]
-        self.take.setEnabled(any(tool.suggesting for tool in lines))
-        self.take_other.setEnabled(any(tool.forked for tool in lines))
+        # Tastene, som Tab, gjør ellers noe annet. Derfor er de bare på mens et forslag vises.
+        shown = any(tool.suggesting for tool in self._drawing_tools if isinstance(tool, LineTool))
+        self.take.setEnabled(shown)
+        self.next_one.setEnabled(shown)
 
     def _get_model(self) -> None:
         """Hent bildemodellen, når brukeren sier ja til det. Forslagene virker også uten."""
@@ -667,7 +647,7 @@ class Editing(Module):
             if isinstance(tool, LineTool):
                 tool.follow = self.follow.isChecked()
                 tool.suggest = self.suggest.isChecked()
-                tool.learner, tool.learned = self.learner, self.learned.isChecked()
+                tool.learner = self.learner
                 tool.model = self.model if self.model.present and patterns_available() else None
                 tool.propose()
 

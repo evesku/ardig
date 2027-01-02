@@ -50,3 +50,12 @@ def test_a_fork_where_neither_way_was_followed_is_counted():
     assert neither(attempt, [[-5, 0], [0, 0], [0, -10]]) is True
     assert neither(attempt, [[-5, 0], [0, 0], [0, 10]]) is False
     assert neither({"hale": [[0, 0]], "vist": [[10, 0]]}, [[-5, 0], [0, 0], [10, 0]]) is None
+
+
+def test_each_colour_is_counted():
+    from ardig.suggestion_log import by_colour
+
+    attempt = {"hale": [[0, 0]], "vist": [[10, 0]], "godtatt": False, "valg": {"gul": [[10, 0]], "rosa": [[0, 10]]}}
+    colours = by_colour([{"linje": [[-5, 0], [0, 0], [0, 10]], "forsok": [attempt]}])
+    assert colours["gul"].made == 1 and colours["gul"].hit == 0 and colours["gul"].clicked == 1
+    assert colours["rosa"].clicked_hit == 1 and colours["rosa"].chosen == 0

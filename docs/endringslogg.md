@@ -2,6 +2,7 @@
 Det som er slått sammen i ARDig, nyest først. Hver endring får en linje her i samme pull request, se [dokumentasjonsrutinen](utvikling/dokumentasjon.md).
 ## 02.01.2027
 
+- «Foreslå videre» viser det lærte forslaget (rosa) samtidig med det gule og det blå. **Tab** velger neste forslag, og tasten over Tab (|) godtar det valgte. Knappen «Lærte forslag» og «Godta det blå forslaget» på Shift+Tab er borte
 - Forslag som kommer fra «Lærte forslag», vises i rosa, så du ser dem fra de vanlige
 
 ## 01.01.2027

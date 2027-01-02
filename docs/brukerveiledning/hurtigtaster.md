@@ -25,8 +25,8 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Ny grense | G |
 | Foreslå videre | Shift+G |
 | Følg siste punkt | Shift+C |
-| Godta forslag | Tab |
-| Godta det blå forslaget | Shift+Tab |
+| Godta forslag | \| |
+| Neste forslag | Tab |
 | Nytt punkt | N |
 | Slå sammen flater | S |
 | Dann flate | Shift+F |
@@ -40,7 +40,7 @@ Dette er tastene ARDig har fra start. «Hurtigtaster» i modulen «Innstillinger
 | Kopier det samme igjen | Ctrl+V |
 | Knytt sammen ender | Shift+H |
 
-Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» virker bare i kartet, og bare mens et forslag vises. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha den tilbake etter et bytte, velger du standardtasten med pilen ved feltet.
+Mens du tegner: **Enter** eller høyreklikk avslutter linjen, **Backspace** fjerner det siste punktet, og **Esc** avbryter. «Godta forslag» og «Neste forslag» virker bare i kartet, og bare mens et forslag vises. Tasten til «Godta forslag» er den over Tab på et norsk tastatur. I «Hurtigtaster» flytter Tab deg til neste felt, så vil du ha den tilbake etter et bytte, velger du standardtasten med pilen ved feltet.
 
 ## Topologi og kontroll
 
