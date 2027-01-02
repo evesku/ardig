@@ -338,33 +338,33 @@ class Editing(Module):
             self._next_suggestion,
             "Velg det neste forslaget, når det vises flere i kartet",
             key="neste_forslag",
-            default="1",
+            default="Tab",
             listed=False,
             place=self.canvas,
             group=ANY,
-            shares="modul_filer",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
         )
         self.renew = add(
             "Nye forslag",
             self._new_suggestions,
             "Vis andre forslag enn dem du har fått der linjen slutter",
             key="nye_forslag",
-            default="2",
+            default="1",
             listed=False,
             place=self.canvas,
             group=ANY,
-            shares="modul_kartlag",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
+            shares="modul_filer",  # Mens det tegnes, går tallet hit i stedet for å åpne modulen.
         )
         self.set_point = add(
             "Sett punkt",
             self._click_point,
             "Setter et punkt der pekeren er, som med venstre museknapp, mens du tegner en grense",
             key="sett_punkt",
-            default="Tab",
+            default="2",
             repeats=False,
             listed=False,
             place=self.canvas,
             group=ANY,
+            shares="modul_kartlag",
         )
         self.step_back = add(
             "Angre mens du tegner",
